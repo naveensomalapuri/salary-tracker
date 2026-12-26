@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Salary Tracker – Naveen Somalapuri</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261002f">
-<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
-<link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css">
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="styles.css?v=20261226a">
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" integrity="sha384-w9ufcIOKS67vY4KePhJtmWDp4+Ai5DMaHvqqF85VvjaGYSW2AhIbqorgKYqIJopv" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css" integrity="sha384-Br8U8P7zdzdZpqG+mfsw0m5gjgW15s3hAWgvk3K02ElfCYeOcWdLdXqixmQQTCmG" crossorigin="anonymous">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js" integrity="sha384-k5vbMeKHbxEZ0AEBTSdR7UjAgWCcUfrS8c0c5b2AfIh7olfhNkyCZYwOfzOQhauK" crossorigin="anonymous"></script>
+<script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js" integrity="sha384-y5ptZo0sYwJgUStlyGnNiHSb6Vlc0DSg8/pdnJFO8mH+UyxwS05IROFz7RU/0s1V" crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -45,13 +45,13 @@
         <span class="header-logo-name">Naveen Somalapuri</span>
       </div>
       <div class="header-actions">
-        <div class="icon-btn" onclick="showMonthPicker()" title="Change Month"><i data-icon="calendar"></i></div>
-        <button class="theme-toggle" onclick="toggleTheme()" title="Toggle Day/Night">
+        <button type="button" class="icon-btn" onclick="showMonthPicker()" title="Change Month" aria-label="Change Month"><i data-icon="calendar"></i></button>
+        <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Toggle Day/Night" aria-label="Toggle day / night theme">
           <div class="toggle-track-day"></div>
           <div class="toggle-thumb"><i data-icon="moon" class="t-moon"></i><i data-icon="sun" class="t-sun"></i></div>
         </button>
-        <div class="icon-btn" onclick="openSettingsModal()" title="Settings"><i data-icon="settings"></i></div>
-        <div class="icon-btn" onclick="signOut()" title="Sign Out"><i data-icon="user"></i></div>
+        <button type="button" class="icon-btn" onclick="openSettingsModal()" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+        <button type="button" class="icon-btn" onclick="signOut()" title="Sign Out" aria-label="Sign Out"><i data-icon="user"></i></button>
       </div>
     </div>
     <div class="month-bar">
@@ -180,6 +180,6 @@
 <!-- TOAST -->
 <div class="toast" id="toast"></div>
 
-<script src="script.js?v=20261002f"></script>
+<script src="script.js?v=20261226a"></script>
 </body>
 </html>

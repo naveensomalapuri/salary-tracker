@@ -1,0 +1,18 @@
+{
+  "name": "salary-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Salary Tracker — static web app (no build step). Dev dependencies are for tests only.",
+  "scripts": {
+    "serve": "node tests/support/static-server.mjs",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --test 'tests/unit/**/*.test.mjs'",
+    "test:coverage": "rm -rf coverage && NODE_V8_COVERAGE=coverage/unit node --test 'tests/unit/**/*.test.mjs' >/dev/null && node tests/support/coverage.mjs coverage/unit && COVERAGE_DIR=coverage/e2e playwright test --project=desktop-chromium >/dev/null && node tests/support/coverage.mjs coverage/e2e && node tests/support/coverage.mjs coverage/unit coverage/e2e",
+    "test:e2e": "playwright test",
+    "lint": "node --check script.js && node tests/support/lint.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "fast-check": "^5.0.1"
+  }
+}

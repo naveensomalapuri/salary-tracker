@@ -20,6 +20,13 @@ let currentFileId = null;
 let currentFileModified = null;  // Drive modifiedTime when we last loaded/saved — used for conflict detection
 let prevMonth     = null;   // { label, totals } of the previous month's file, for the dashboard comparison
 let hasChanges    = false;
+let changeSeq     = 0;      // bumps on every edit — a save only clears "unsaved" if nothing changed meanwhile
+// Bumps whenever the month / session context changes (month switch, sign-out). Async load
+// work captures it at start and drops its result if it changed, so a slow load of March can
+// never bind March's file or rows to April (BUG-004).
+let loadSeq       = 0;
+let loadInFlight  = null;   // { seq, promise } — collapses double taps into one load (BUG-003)
+const isStale = seq => seq !== loadSeq;
 let addRowContext  = null;
 let gisLoaded     = false;
 
@@ -396,6 +403,7 @@ async function signOut() {
   const ok = await showConfirmModal('Sign Out', msg);
   if (!ok) return;
   if (accessToken && typeof google!=='undefined') google.accounts.oauth2.revoke(accessToken,()=>{});
+  loadSeq++;
   accessToken=null; tokenExpiresAt=0; signedIn=false;
   currentFileId=null; currentFileModified=null; gisLoaded=false;
   hasChanges=false;
@@ -483,42 +491,53 @@ function getFileName() {
 }
 
 // ── LOAD / CREATE MONTH FILE ──────────────────────────────────────────────
-async function loadOrCreateCurrentMonth() {
-  if (!accessToken)    { showToast('Please sign in first','error'); return; }
-  if (!MASTER_FILE_ID) { showToast('Set Master JSON File ID in Settings first','error'); openSettingsModal(); return; }
+function loadOrCreateCurrentMonth() {
+  if (!accessToken)    { showToast('Please sign in first','error'); return Promise.resolve(false); }
+  if (!MASTER_FILE_ID) { showToast('Set Master JSON File ID in Settings first','error'); openSettingsModal(); return Promise.resolve(false); }
+  if (loadInFlight && loadInFlight.seq === loadSeq) return loadInFlight.promise;
+  const seq = loadSeq;
+  const promise = loadOrCreateMonth(seq).finally(() => {
+    if (loadInFlight && loadInFlight.promise === promise) loadInFlight = null;
+  });
+  loadInFlight = { seq, promise };
+  return promise;
+}
 
+async function loadOrCreateMonth(seq) {
   const name = getFileName();
   showToast('Looking for '+name+'...','info');
   try {
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
     const files = await driveList(q);
+    if (isStale(seq)) return false;
 
     prevMonth = null;
     let ok;
     if (files.length > 0) {
-      currentFileId = files[0].id;
       showToast('File found! Loading...','success');
-      ok = await loadJsonData();
+      ok = await loadJsonData(files[0].id, seq);
     } else {
-      ok = await createFromMaster(name);
+      ok = await createFromMaster(name, seq);
     }
     // Read the previous month once: it feeds the dashboard comparison and the
     // "Next Month" carry-over — only when this month's file is actually loaded,
     // otherwise carried entries would go into empty data
-    if (ok) {
-      const prev = await loadPreviousMonth();
-      if (prev) await migrateFromPreviousMonth(prev);
+    if (ok && !isStale(seq)) {
+      const prev = await loadPreviousMonth(seq);
+      if (prev && !isStale(seq)) await migrateFromPreviousMonth(prev);
     }
+    return ok && !isStale(seq);
   } catch(e) {
-    showToast(e.message,'error');
+    if (!isStale(seq)) showToast(e.message,'error');
     console.error(e);
+    return false;
   }
 }
 
 // Download the previous month's file (if any) and keep its totals for the comparison.
 // Returns { id, name, label, data } or null.
-async function loadPreviousMonth() {
+async function loadPreviousMonth(seq = loadSeq) {
   let prevM = currentMonth.month - 1;
   let prevY = currentMonth.year;
   if (prevM < 0) { prevM = 11; prevY--; }   // January → previous December
@@ -530,6 +549,7 @@ async function loadPreviousMonth() {
     if (files.length === 0) return null;   // no previous month file — silent no-op
     const prev = { id: files[0].id, name, label: `${MONTHS[prevM]} ${prevY}`,
                    data: JSON.parse(await driveDownloadText(files[0].id)) };
+    if (isStale(seq)) return null;
     prevMonth = { label: prev.label, totals: computeTotals(prev.data) };
     if (currentTab === 'dashboard') switchTab('dashboard');
     return prev;
@@ -601,7 +621,7 @@ async function migrateFromPreviousMonth(prev) {
 
 // Always reads master.json from Drive — no hardcoded data anywhere.
 // Returns true if the month file was created and loaded.
-async function createFromMaster(name) {
+async function createFromMaster(name, seq = loadSeq) {
   showToast('Loading master.json from Drive...','info');
   try {
     // Use MASTER_FILE_ID directly — driveDownloadText handles all fallbacks
@@ -609,9 +629,9 @@ async function createFromMaster(name) {
     showToast('Downloading master.json (ID: ' + MASTER_FILE_ID.slice(0,8) + '...)','info');
     const masterText = await driveDownloadText(MASTER_FILE_ID);
     const masterData = JSON.parse(masterText);
-
-    // Build schemas from master structure
-    buildSchemasFromData(masterData);
+    const problem = masterShapeError(masterData);
+    if (problem) throw new Error('master.json is not usable: ' + problem);
+    if (isStale(seq)) return false;   // month changed while downloading — don't create the old month's file
 
     const newData = JSON.parse(JSON.stringify(masterData));
     newData._month   = MONTHS[currentMonth.month];
@@ -620,6 +640,8 @@ async function createFromMaster(name) {
 
     showToast('Creating ' + name + ' in Drive...','info');
     const result = await driveCreateJson(name, newData, DEST_FOLDER_ID);
+    if (isStale(seq)) return false;
+    buildSchemasFromData(masterData);
     currentFileId       = result.id;
     currentFileModified = result.modifiedTime || null;
 
@@ -629,7 +651,7 @@ async function createFromMaster(name) {
     showToast(name + ' created from master!','success');
     return true;
   } catch(e) {
-    showToast(e.message, 'error');
+    if (!isStale(seq)) showToast(e.message, 'error');
     console.error('createFromMaster error:', e);
     return false;
   }
@@ -637,11 +659,17 @@ async function createFromMaster(name) {
 
 // Returns true on success. On failure the file is unlinked so a later Save
 // can't overwrite the Drive copy with empty data.
-async function loadJsonData() {
+async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
   try {
-    const text = await driveDownloadText(currentFileId);
+    const text = await driveDownloadText(fileId);
     const obj  = JSON.parse(text);
-    currentFileModified = await driveGetModifiedTime(currentFileId);
+    const problem = masterShapeError(obj);
+    if (problem) throw new Error('month file is not usable: ' + problem);
+    const modified = await driveGetModifiedTime(fileId);
+    if (isStale(seq)) return false;   // month switched while loading — this result belongs elsewhere
+    currentFileId       = fileId;
+    currentFileModified = modified;
+    hasChanges = false; document.getElementById('syncBar').classList.remove('visible');
     // Rebuild schemas from the loaded file's actual keys
     buildSchemasFromData(obj);
     loadDataFromObject(obj);
@@ -650,6 +678,7 @@ async function loadJsonData() {
     showToast('Data loaded!','success');
     return true;
   } catch(e) {
+    if (isStale(seq)) return false;
     currentFileId = null; currentFileModified = null;
     resetData(); setFileStatus(false); switchTab(currentTab);
     showToast('Load error: '+e.message,'error');
@@ -682,16 +711,26 @@ function buildPayload() {
   return payload;
 }
 
+// Uploads this month. The file id, name and contents are captured up front so a
+// month switch during the request can't send one month's rows under another's name.
 async function uploadCurrentMonth() {
-  const result = await driveUploadJson(currentFileId, buildPayload(), getFileName());
+  const seq = loadSeq, fileId = currentFileId, name = getFileName();
+  const editsAtStart = changeSeq;
+  if (!fileId) throw new Error('No month file loaded');
+  const result = await driveUploadJson(fileId, buildPayload(), name);
+  if (isStale(seq)) return;
   currentFileModified = result.modifiedTime || null;
-  hasChanges = false;
-  document.getElementById('syncBar').classList.remove('visible');
+  if (changeSeq === editsAtStart) {   // edits made during the upload stay "unsaved"
+    hasChanges = false;
+    document.getElementById('syncBar').classList.remove('visible');
+  }
 }
 
 async function saveToGDrive() {
-  if (!currentFileId) { await loadOrCreateCurrentMonth(); if (!currentFileId) return; }
+  // Nothing to save without a loaded file — load it instead of uploading blind
+  if (!currentFileId) { await loadOrCreateCurrentMonth(); return; }
   const btn = document.getElementById('saveBtn');
+  const seq = loadSeq;
   btn.innerHTML = '<div class="spinner"></div>';
   btn.disabled = true;
   try {
@@ -706,6 +745,7 @@ async function saveToGDrive() {
         if (!ok) return;
       }
     }
+    if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
     await uploadCurrentMonth();
     showToast('Saved to Google Drive!','success');
   } catch(e) {
@@ -759,10 +799,44 @@ async function editMasterJson() {
   }
 }
 
-async function saveMasterJson() {
+const DATA_SECTIONS = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
+// '' when obj is a usable tracker file, otherwise what's wrong. Sections are optional,
+// but when present must be lists of row objects — anything else crashes rendering.
+function masterShapeError(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 'top level must be a JSON object';
+  for (const k of DATA_SECTIONS) {
+    if (obj[k] === undefined) continue;
+    if (!Array.isArray(obj[k])) return `"${k}" must be a list [ ... ]`;
+    const bad = obj[k].findIndex(r => !r || typeof r !== 'object' || Array.isArray(r));
+    if (bad >= 0) return `"${k}" row ${bad + 1} must be an object { ... }`;
+  }
+  return '';
+}
+function parseMasterEditor() {
   let json;
   try { json = JSON.parse(document.getElementById('masterJsonEditor').value); }
-  catch(e) { showToast('Invalid JSON: '+e.message,'error'); return; }
+  catch(e) { showToast('Invalid JSON: '+e.message,'error'); return null; }
+  const problem = masterShapeError(json);
+  if (problem) { showToast('Invalid master.json: '+problem,'error'); return null; }
+  return json;
+}
+function formatMasterJson() {
+  const json = parseMasterEditor();
+  if (!json) return;
+  document.getElementById('masterJsonEditor').value = JSON.stringify(json, null, 2);
+  showToast('Formatted','success');
+}
+function validateMasterJson() {
+  const json = parseMasterEditor();
+  if (!json) return;
+  const present = DATA_SECTIONS.filter(k => Array.isArray(json[k]));
+  const rows = present.reduce((n, k) => n + json[k].length, 0);
+  showToast(`Valid JSON — ${plural(present.length, 'section')}, ${plural(rows, 'row')}`,'success');
+}
+
+async function saveMasterJson() {
+  const json = parseMasterEditor();
+  if (!json) return;
   try {
     showToast('Saving...','info');
     await driveUploadJson(MASTER_FILE_ID, json, 'master.json');
@@ -839,11 +913,22 @@ function toNum(v) {
   const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
   return isFinite(n) ? n : 0;
 }
-// Round to paise so float noise (0.1+0.2) never leaks into totals or stored balances
-function round2(n)          { return Math.round((n + Number.EPSILON) * 100) / 100; }
+// Strict check for what a user may type into an amount field: digits with optional
+// Indian/Western grouping commas, ₹ and spaces, a leading minus and up to 2+ decimals.
+// Rejects "12abc", "0x10", "1e3", "Infinity" — which parseFloat would silently mangle.
+const MONEY_RE = /^-?\d[\d,]*(\.\d+)?$|^-?\.\d+$/;
+function isMoneyText(v)     { return MONEY_RE.test(String(v ?? '').replace(/[₹\s]/g, '')); }
+// Integer paise. Money is always added up in whole paise, so totals are exact
+// (no 0.1 + 0.2 drift) for any amount below ₹90 trillion.
+function toPaise(v)         { const n = toNum(v); return (Math.sign(n) * Math.round(Math.abs(n) * 100 + 1e-7)) || 0; }   // || 0: never −0
+// Round to paise, half away from zero (₹1.005 → 1.01, −₹1.005 → −1.01)
+function round2(n)          { return toPaise(n) / 100; }
 // Status / type match ignores case and stray spaces ("paid " counts as "Paid")
 function sameText(a, b)     { return String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase(); }
-function sum(arr,f)         { return round2(arr.reduce((s,r)=>s+toNum(r[f]),0)); }
+// Each amount is rounded to paise, then the paise are summed exactly
+function sum(arr,f)         { return arr.reduce((s,r)=>s+toPaise(r[f]),0) / 100; }
+// Exact sum of already-numeric rupee values
+function addMoney(...vals)  { return vals.reduce((s,v)=>s+toPaise(v),0) / 100; }
 function sumIf(arr,f,cf,cv) { return sum(arr.filter(r=>sameText(r[cf],cv)), f); }
 function fmt(n) {
   const v = round2(toNum(n));
@@ -857,7 +942,7 @@ function moneyInput(cls, raw, onchange, style = '') {
     onfocus="this.value=this.dataset.raw;this.select()" onblur="this.value=moneyText(this.dataset.raw)" onchange="${onchange}"${style ? ` style="${style}"` : ''}>`;
 }
 // Lending balance = amount − returned (what is still owed on the entry)
-function lendBalance(r)     { return round2(toNum(r.amount) - toNum(r.returned)); }
+function lendBalance(r)     { return (toPaise(r.amount) - toPaise(r.returned)) / 100; }
 
 // ── TABS ─────────────────────────────────────────────────────────────────
 function switchTab(tab) {
@@ -889,23 +974,24 @@ function computeTotals(d = data) {
     savingsTarget:  sum(d.savings || [], 'targetAmount'),
     cat: {},
   };
-  t.incomeExpected = round2(t.incomePaid + t.incomePending + t.incomeDelayed);
+  t.incomeExpected = addMoney(t.incomePaid, t.incomePending, t.incomeDelayed);
   EXPENSE_SECTIONS.forEach(k => t.cat[k] = { paid: by(k,'Paid'), pending: by(k,'Pending'), delayed: by(k,'Delayed') });
-  const total = f => round2(EXPENSE_SECTIONS.reduce((s, k) => s + t.cat[k][f], 0));
+  const total = f => addMoney(...EXPENSE_SECTIONS.map(k => t.cat[k][f]));
   t.expPaid    = total('paid');
   t.expPending = total('pending');
   t.expDelayed = total('delayed');
 
   // A Withdrawn row is money taken back out of savings: it lowers net savings and
   // returns to the balance. Net savings can go negative when drawing on older savings.
-  t.netSaved = round2(t.saved - t.withdrawn);
+  t.netSaved = addMoney(t.saved, -t.withdrawn);
 
   // Net Balance = Paid Income − Paid Expenses − Net Saved
-  t.net = round2(t.incomePaid - t.expPaid - t.netSaved);
+  t.net = addMoney(t.incomePaid, -t.expPaid, -t.netSaved);
   // Projected month-end: as if every expected income arrives and every bill / planned saving goes out
-  t.projected = round2(t.incomeExpected - (t.expPaid + t.expPending + t.expDelayed) - (t.netSaved + t.savingsPending));
+  t.expAll    = addMoney(t.expPaid, t.expPending, t.expDelayed);
+  t.projected = addMoney(t.incomeExpected, -t.expAll, -t.netSaved, -t.savingsPending);
   // Share of received income already spent or saved (null when nothing received yet)
-  t.usedPct = t.incomePaid > 0 ? (t.expPaid + t.netSaved) / t.incomePaid * 100 : null;
+  t.usedPct = t.incomePaid > 0 ? addMoney(t.expPaid, t.netSaved) / t.incomePaid * 100 : null;
   t.savingsPct = t.savingsTarget > 0 ? Math.max(0, t.netSaved) / t.savingsTarget * 100 : null;
 
   // Loans: Fixed / Semi Fixed rows with a loan number or a total loan amount.
@@ -918,7 +1004,7 @@ function computeTotals(d = data) {
   t.loanRemaining = sum(loans, 'pendingAmount');
   t.loanTotal     = sum(withTotal, 'totalLoanAmount');
   t.loanRepaidPct = t.loanTotal > 0
-    ? Math.min(100, Math.max(0, (t.loanTotal - sum(withTotal, 'pendingAmount')) / t.loanTotal * 100)) : null;
+    ? Math.min(100, Math.max(0, addMoney(t.loanTotal, -sum(withTotal, 'pendingAmount')) / t.loanTotal * 100)) : null;
   t.emiPct        = t.incomeExpected > 0 ? t.emi / t.incomeExpected * 100 : null;
   // Interest rate weighted by what's still outstanding ("8.5%", "8.5 % p.a." → 8.5)
   const ratedBase = sum(rated, 'pendingAmount');
@@ -928,29 +1014,29 @@ function computeTotals(d = data) {
   const groups = new Map();
   EXPENSE_SECTIONS.forEach(k => (d[k] || []).filter(r => sameText(r.status, 'Paid')).forEach(r => {
     const name = String(r.category ?? '').trim() || 'Uncategorized';
-    const g = groups.get(name.toLowerCase()) || { name, amount: 0, subs: new Map() };
-    g.amount += toNum(r.amount);
+    const g = groups.get(name.toLowerCase()) || { name, paise: 0, subs: new Map() };
+    g.paise += toPaise(r.amount);
     const sub = String(r.subcategory ?? '').trim();
     if (sub) {
-      const sg = g.subs.get(sub.toLowerCase()) || { name: sub, amount: 0 };
-      sg.amount += toNum(r.amount);
+      const sg = g.subs.get(sub.toLowerCase()) || { name: sub, paise: 0 };
+      sg.paise += toPaise(r.amount);
       g.subs.set(sub.toLowerCase(), sg);
     }
     groups.set(name.toLowerCase(), g);
   }));
   t.categories = [...groups.values()]
-    .map(g => ({ name: g.name, amount: round2(g.amount),
-                 subs: [...g.subs.values()].map(x => ({ name: x.name, amount: round2(x.amount) }))
+    .map(g => ({ name: g.name, amount: g.paise / 100,
+                 subs: [...g.subs.values()].map(x => ({ name: x.name, amount: x.paise / 100 }))
                                            .filter(x => x.amount > 0).sort((a, b) => b.amount - a.amount) }))
     .filter(g => g.amount > 0)
     .sort((a, b) => b.amount - a.amount);
 
-  // Lending: what's still open is amount − returned on entries not marked Fully Paid.
+  // Lending: what's still open is amount − returned on entries not marked Fully Paid
+  // that still have something outstanding (same rule as the due-date alerts).
   // Money owed TO you and money YOU owe are kept apart — adding them together means nothing.
   const lend = d.lending || [];
-  const open = r => !sameText(r.status, 'Fully Paid');
-  const openBal = type => round2(lend.filter(r => sameText(r.type, type) && open(r))
-                                     .reduce((s, r) => s + Math.max(0, lendBalance(r)), 0));
+  const open = isLendOpen;
+  const openBal = type => addMoney(...lend.filter(r => sameText(r.type, type) && open(r)).map(lendBalance));
   t.lent      = sumIf(lend, 'amount', 'type', 'Lent');
   t.borrowed  = sumIf(lend, 'amount', 'type', 'Borrowed');
   t.toReceive = openBal('Lent');
@@ -960,15 +1046,23 @@ function computeTotals(d = data) {
   return t;
 }
 
+// A lending entry is open until it is marked Fully Paid or nothing is left to return
+function isLendOpen(r) { return !sameText(r.status, 'Fully Paid') && lendBalance(r) > 0; }
+
 // ── DUE-DATE ALERTS ───────────────────────────────────────────────────────
 const DUE_SOON_DAYS = 3;
 // "Date To Pay" is free text: a day of the month ("5", "5th", "every 5th") falls in the
 // month being viewed; full dates ("2026-10-05", "05/10/2026" as dd/mm/yyyy) are taken as-is.
+// A real calendar date or null — "31/02/2026" is rejected rather than rolled over to 3 March
+function calendarDate(y, mo, d) {
+  const dt = new Date(y, mo - 1, d);
+  return (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) ? dt : null;
+}
 function parseDueDate(v) {
   const s = String(v ?? '').trim();
   let m;
-  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/)))           return new Date(+m[1], +m[2]-1, +m[3]);
-  if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))) return new Date(+m[3], +m[2]-1, +m[1]);
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/)))           return calendarDate(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))) return calendarDate(+m[3], +m[2], +m[1]);
   if ((m = s.match(/^(?:on\s+|every\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+of\s+(?:every|each)\s+month)?$/i))) {
     const day = +m[1];
     if (day < 1 || day > 31) return null;
@@ -989,7 +1083,7 @@ function computeDueAlerts(d = data, today = new Date()) {
     if (due) out.push({ name: r.source || '—', what: sectionLabel[k], amount: toNum(r.amount), due, days: days(due) });
   }));
   (d.lending || []).forEach(r => {
-    if (sameText(r.status, 'Fully Paid') || lendBalance(r) <= 0) return;
+    if (!isLendOpen(r)) return;
     const due = parseDueDate(r.dueDate);
     const what = sameText(r.type, 'Borrowed') ? 'To pay back' : 'To receive';
     if (due) out.push({ name: r.personName || '—', what, amount: lendBalance(r), due, days: days(due) });
@@ -997,16 +1091,20 @@ function computeDueAlerts(d = data, today = new Date()) {
   return out.filter(a => a.days <= DUE_SOON_DAYS).sort((a, b) => a.days - b.days);
 }
 
+function noFileCardHtml() {
+  return !currentFileId ? `<div class="load-card">
+    <div class="load-card-title">${icon('folderOpen')} ${MONTHS[currentMonth.month]} ${currentMonth.year}</div>
+    <div class="load-card-sub">No file loaded. Tap below to load or create from master template.</div>
+    <button class="btn btn-primary" style="width:100%" onclick="loadOrCreateCurrentMonth()">${icon('filePlus')} Load / Create Month File</button>
+  </div>` : '';
+}
+
 function renderDashboard(c) {
   const t = computeTotals();
   const usedBar = t.usedPct === null ? 0 : Math.min(100, t.usedPct);  // bar is capped, the % text is not
   const over    = t.usedPct !== null && t.usedPct > 100;
 
-  const noFile = !currentFileId ? `<div class="load-card">
-    <div class="load-card-title">${icon('folderOpen')} ${MONTHS[currentMonth.month]} ${currentMonth.year}</div>
-    <div class="load-card-sub">No file loaded. Tap below to load or create from master template.</div>
-    <button class="btn btn-primary" style="width:100%" onclick="loadOrCreateCurrentMonth()">${icon('filePlus')} Load / Create Month File</button>
-  </div>` : '';
+  const noFile = noFileCardHtml();
 
   const money = (v, color) => `<td style="text-align:right;color:var(${color});font-family:var(--font-mono)">${v>0?fmt(v):'-'}</td>`;
   const catLabels = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
@@ -1016,12 +1114,12 @@ function renderDashboard(c) {
       <div class="stat-card income">
         <div class="stat-label">Income Received</div>
         <div class="stat-value income">${fmt(t.incomePaid)}</div>
-        <div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Expected total: <span style="color:var(--text)">${fmt(t.incomePaid + t.incomePending + t.incomeDelayed)}</span></div>
+        <div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Expected total: <span style="color:var(--text)">${fmt(t.incomeExpected)}</span></div>
       </div>
       <div class="stat-card expenses">
         <div class="stat-label">Total Expenses (Paid)</div>
         <div class="stat-value expenses">${fmt(t.expPaid)}</div>
-        ${t.expPending + t.expDelayed > 0 ? `<div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Still to pay: <span style="color:var(--pending)">${fmt(t.expPending + t.expDelayed)}</span></div>` : ''}
+        ${addMoney(t.expPending, t.expDelayed) > 0 ? `<div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Still to pay: <span style="color:var(--pending)">${fmt(addMoney(t.expPending, t.expDelayed))}</span></div>` : ''}
       </div>
       <div class="stat-card" style="background:linear-gradient(135deg,rgba(0,229,160,.08),rgba(0,229,160,.03));border-color:rgba(0,229,160,.25)">
         <div class="stat-label">${t.withdrawn > 0 ? 'Net Savings' : 'Total Savings'}</div>
@@ -1140,7 +1238,8 @@ function renderDashboard(c) {
           These will move to ${MONTHS[(currentMonth.month+1)%12]} when you open it.
         </div>
       </div>`;
-    })()}`;
+    })()}
+    ${currentFileId ? `<button class="btn btn-export dash-export" onclick="exportExcel()">${icon('sheet')} Export Excel</button>` : ''}`;
 }
 
 // ── DASHBOARD SECTIONS ────────────────────────────────────────────────────
@@ -1181,10 +1280,10 @@ function categoryChartHtml(t) {
   if (cats.length > CATEGORY_LIMIT) {
     const rest = cats.slice(CATEGORY_LIMIT - 1);
     cats = [...cats.slice(0, CATEGORY_LIMIT - 1),
-            { name: `Other (${rest.length})`, amount: round2(rest.reduce((s, c) => s + c.amount, 0)),
+            { name: `Other (${rest.length})`, amount: addMoney(...rest.map(c => c.amount)),
               subs: rest.map(c => ({ name: c.name, amount: c.amount })) }];
   }
-  const total = round2(cats.reduce((s, c) => s + c.amount, 0));
+  const total = addMoney(...cats.map(c => c.amount));
   const max   = Math.max(...cats.map(c => c.amount));
   const row = c => {
     const pct = c.amount / total * 100;
@@ -1243,7 +1342,7 @@ function comparisonHtml(t) {
     ['Net Balance',     t.net,        p.net,        true],
   ];
   const change = (cur, prev, upIsGood) => {
-    const diff = round2(cur - prev);
+    const diff = addMoney(cur, -prev);
     if (diff === 0) return `<span style="color:var(--muted)">No change</span>`;
     const good = (diff > 0) === upIsGood;
     const pct  = prev !== 0 ? ` (${Math.abs(diff / prev * 100).toFixed(Math.abs(diff / prev) < .1 ? 1 : 0)}%)` : '';
@@ -1300,12 +1399,22 @@ function cardDetailsHtml(key, row) {
     `<span class="row-card-chip${v ? '' : ' empty'}">${icon(name)} ${escHtml(v || '—')}</span>`
   ).join('');
 }
+// <option>s for a select cell. A stored value that isn't in the list (e.g. "paid" typed in
+// master.json) is kept as an extra option so the cell shows what is really saved.
+function selectOptions(col, current) {
+  const opts = col.opts || [];
+  const cur  = String(current ?? '');
+  const extra = cur !== '' && !opts.includes(cur) ? [cur] : [];
+  return `<option value="">—</option>` + [...extra, ...opts]
+    .map(o => `<option value="${escAttr(o)}"${o === cur ? ' selected' : ''}>${escHtml(o)}</option>`).join('');
+}
 function statusSlug(s) { return (s||'empty').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-'); }
 function isMobileView() { return window.matchMedia('(max-width: 767px)').matches; }
-function escAttr(v) { return (v ?? '').toString().replace(/"/g,'&quot;'); }
+function escAttr(v) { return escHtml(v); }
 function escHtml(v) { return (v ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 function renderSheet(c, key, title) {
+  if (!currentFileId) { c.innerHTML = noFileCardHtml(); return; }
   const rows    = data[key]    || [];
   // If all rows have been deleted, restore schema from master cache so new rows get correct headers
   if (rows.length === 0 && SCHEMAS_MASTER[key] && SCHEMAS_MASTER[key].length > 1) {
@@ -1336,7 +1445,7 @@ function renderSheetTable(c, key, title, rows, schema) {
         const v=escHtml(row[col.key]);
         if (col.type==='sno')      return `<td style="color:var(--muted);font-size:.68rem;min-width:22px">${ri+1}</td>`;
         if (col.type==='readonly') return `<td style="font-family:var(--font-mono);font-size:.8rem;color:var(--accent3);min-width:80px;text-align:right">${moneyText(row[col.key])||'—'}</td>`;
-        if (col.type==='select')   return `<td><select class="inline-select" style="color:${stColor[row[col.key]]||'var(--text)'}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)"><option value="">—</option>${(col.opts||[]).map(o=>`<option ${o===row[col.key]?'selected':''}>${escHtml(o)}</option>`).join('')}</select></td>`;
+        if (col.type==='select')   return `<td><select class="inline-select" style="color:${stColor[row[col.key]]||'var(--text)'}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)">${selectOptions(col, row[col.key])}</select></td>`;
         if (col.type==='number')   return `<td>${moneyInput('inline-input', row[col.key], `updateCell('${key}','${id}','${col.key}',this.value,this)`, 'width:118px;text-align:right')}</td>`;
         if (col.type==='date')     return `<td><input class="inline-input" type="date" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)" style="width:118px"></td>`;
         if (col.type==='textarea') return `<td><input class="inline-input" type="text" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)" style="min-width:120px"></td>`;
@@ -1359,10 +1468,14 @@ function renderSheetTable(c, key, title, rows, schema) {
     </div>`;
 
   // Only init DataTables when there are actual rows — prevents DataTables from interfering with empty-state row
+  // The init is deferred, so bind it to THIS table: if the user switched tab in the meantime the
+  // element is gone and initialising '#dataTable' would hit another tab's table (BUG-017)
   if (rows.length > 0) {
+    const table = c.querySelector('#dataTable');
     setTimeout(()=>{
-      if ($.fn.DataTable.isDataTable('#dataTable')) $('#dataTable').DataTable().destroy();
-      $('#dataTable').DataTable({
+      if (!table || !table.isConnected) return;
+      if ($.fn.DataTable.isDataTable(table)) $(table).DataTable().destroy();
+      $(table).DataTable({
         paging:true, searching:false, ordering:false,
         pageLength:10, lengthChange:true,
         scrollX:true, scrollY:'60vh', scrollCollapse:true, fixedHeader:true
@@ -1381,7 +1494,7 @@ function renderCardField(col, row, key, id) {
   if (col.type === 'readonly') {
     input = `<div class="form-readonly">${moneyText(row[col.key]) || '—'}</div>`;
   } else if (col.type === 'select') {
-    input = `<select class="form-select" onchange="${onchange}"><option value="">—</option>${(col.opts||[]).map(o=>`<option ${o===row[col.key]?'selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
+    input = `<select class="form-select" onchange="${onchange}">${selectOptions(col, row[col.key])}</select>`;
   } else if (col.type === 'number') {
     input = moneyInput('form-input', row[col.key], onchange);
   } else if (col.type === 'date') {
@@ -1457,7 +1570,7 @@ window.addEventListener('resize', () => {
 function validateEdit(key, row, field, value) {
   const col = (SCHEMAS[key] || []).find(c => c.key === field);
   if (!col || col.type !== 'number' || String(value ?? '').trim() === '') return '';
-  if (!isFinite(parseFloat(String(value).replace(/[₹,\s]/g, '')))) return 'Please enter a valid number';
+  if (!isMoneyText(value)) return 'Please enter a valid number';
   if (toNum(value) < 0) return `${col.label.replace(/\s*\(₹\)/, '')} can't be negative`;
   if (key === 'lending' && (field === 'amount' || field === 'returned')) {
     const amount   = field === 'amount'   ? toNum(value) : toNum(row.amount);
@@ -1465,6 +1578,13 @@ function validateEdit(key, row, field, value) {
     if (returned > amount) return `Returned (${fmt(returned)}) can't be more than Amount (${fmt(amount)})`;
   }
   return '';
+}
+
+// Amounts are stored as plain rupee strings rounded to paise ("1,250.555" → "1250.56")
+function normalizeValue(key, field, value) {
+  const col = (SCHEMAS[key] || []).find(c => c.key === field);
+  if (col && col.type === 'number' && String(value ?? '').trim() !== '') return String(round2(toNum(value)));
+  return value;
 }
 
 function updateCell(key, rowId, field, value, el) {
@@ -1476,8 +1596,7 @@ function updateCell(key, rowId, field, value, el) {
     if (el) el.value = el.dataset.raw ?? row[field] ?? '';   // put the previous value back
     return;
   }
-  const col = (SCHEMAS[key] || []).find(c => c.key === field);
-  if (col && col.type === 'number' && String(value ?? '').trim() !== '') value = String(round2(toNum(value)));  // "1,250" → "1250"
+  value = normalizeValue(key, field, value);
   if (el && el.dataset.raw !== undefined) el.dataset.raw = value;
   row[field] = value;
 
@@ -1608,30 +1727,30 @@ async function syncDeleteToMaster(key, label, deletedRow) {
 }
 // ── CONFIRM MODAL (replaces browser confirm()) ───────────────────────────
 // Returns a Promise<boolean> — resolves true on confirm, false on cancel.
+// Only one question is ever pending. Closing the dialog any way other than "Yes"
+// (No, tapping outside, Escape, or a newer question) answers it with false — so a
+// dismissed "Delete X?" can never be confirmed later by an unrelated Yes (BUG-002).
+let confirmResolve = null;
 function showConfirmModal(title, bodyHtml) {
+  if (confirmResolve) answerConfirm(false);
   return new Promise(resolve => {
+    confirmResolve = resolve;
     document.getElementById('confirmModalTitle').textContent = title;
     document.getElementById('confirmModalBody').innerHTML   = bodyHtml;
     openModal('confirmModal');
-
-    // Wire buttons fresh each time (avoids stale listeners)
-    const btnYes = document.getElementById('confirmModalYes');
-    const btnNo  = document.getElementById('confirmModalNo');
-
-    function done(result) {
-      closeModal('confirmModal');
-      btnYes.replaceWith(btnYes.cloneNode(true)); // remove old listeners
-      btnNo .replaceWith(btnNo .cloneNode(true));
-      resolve(result);
-    }
-
-    document.getElementById('confirmModalYes').addEventListener('click', () => done(true),  { once:true });
-    document.getElementById('confirmModalNo') .addEventListener('click', () => done(false), { once:true });
+    setTimeout(() => document.getElementById('confirmModalNo')?.focus(), 0);
   });
+}
+function answerConfirm(result) {
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  closeModal('confirmModal');
+  if (resolve) resolve(result);
 }
 
 function markDirty() {
   hasChanges = true;
+  changeSeq++;
   document.getElementById('syncBar').classList.add('visible');
   // Re-render dashboard immediately if it's the current tab so totals stay live
   if (currentTab === 'dashboard') {
@@ -1650,6 +1769,8 @@ async function discardChanges() {
 
 // ── ADD ROW ───────────────────────────────────────────────────────────────
 function showAddRow(key, title) {
+  // Rows added before a month file is loaded would be dropped on load (BUG-005)
+  if (!currentFileId) { showToast('Load this month\'s file first','error'); switchTab(currentTab); return; }
   addRowContext = key;
   document.getElementById('addRowTitle').textContent = 'Add '+title;
   const schema = (SCHEMAS[key] || []).filter(c => c.type !== 'sno' && c.type !== 'readonly');
@@ -1675,6 +1796,7 @@ function showAddRow(key, title) {
   openModal('addRowModal');
 }
 async function submitAddRow() {
+  if (!document.getElementById('addRowModal').classList.contains('open') || !currentFileId) return;  // double tap
   const key=addRowContext, schema=SCHEMAS[key]||[], form=document.getElementById('addRowForm');
 
   // ── Validation ────────────────────────────────────────────────────────
@@ -1720,7 +1842,7 @@ async function submitAddRow() {
     if (col.type === 'sno')      { row.sno = (data[key]||[]).length + 1; return; }
     if (col.type === 'readonly') return;
     const el = form.querySelector('[name="' + col.key + '"]');
-    row[col.key] = el ? el.value : '';
+    row[col.key] = normalizeValue(key, col.key, el ? el.value : '');
   });
   if (key === 'lending') row.balance = String(lendBalance(row));
 
@@ -1763,7 +1885,7 @@ async function syncAddToMaster(key, newRow) {
       masterRow[k] = MASTER_MONTH_ONLY_FIELDS.includes(k) ? '' : newRow[k];
     });
     masterRow.sno = masterData[key].length + 1;
-    masterRow.status = 'Pending'; // always reset to Pending in master
+    masterRow.status = key === 'lending' ? '' : 'Pending'; // reset in master ('Pending' isn't a lending status)
 
     masterData[key].push(masterRow);
 
@@ -1801,8 +1923,11 @@ async function applyMonth() {
     );
     if (!ok) { closeModal('monthModal'); return; }
   }
+  loadSeq++;   // abandon any load still running for the old month
   currentMonth={...pickerMonth}; updateMonthDisplay(); closeModal('monthModal');
-  currentFileId=null; resetData(); setFileStatus(false); switchTab(currentTab);
+  currentFileId=null; currentFileModified=null;
+  hasChanges=false; document.getElementById('syncBar').classList.remove('visible');
+  resetData(); setFileStatus(false); switchTab(currentTab);
 }
 function updateMonthDisplay() {
   document.getElementById('monthDisplay').textContent=MONTHS[currentMonth.month]+' '+currentMonth.year;
@@ -1846,6 +1971,8 @@ function setFileStatus(linked) {
 function resetData() { data={}; SCHEMAS={}; prevMonth=null; }
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+// Closing without choosing — the confirm dialog counts that as "No"
+function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else closeModal(id); }
 
 let toastTimer;
 function showToast(msg, type='info') {
@@ -1871,6 +1998,14 @@ document.addEventListener('DOMContentLoaded', function() {
   updateMonthDisplay();
   renderMonthGrid();
   document.querySelectorAll('.modal-overlay').forEach(el=>{
-    el.addEventListener('click', e=>{ if(e.target===el) el.classList.remove('open'); });
+    el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
+    el.addEventListener('click', e=>{ if(e.target===el) dismissModal(el.id); });
+  });
+  document.getElementById('confirmModalYes').addEventListener('click', () => answerConfirm(true));
+  document.getElementById('confirmModalNo') .addEventListener('click', () => answerConfirm(false));
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const open = [...document.querySelectorAll('.modal-overlay.open')].pop();
+    if (open) dismissModal(open.id);
   });
 });

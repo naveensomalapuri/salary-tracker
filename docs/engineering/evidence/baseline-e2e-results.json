@@ -1,0 +1,847 @@
+{
+  "config": {
+    "argv": [
+      "/opt/homebrew/Cellar/node/25.8.1_1/bin/node",
+      "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/node_modules/.bin/playwright",
+      "test",
+      "regressions",
+      "--project=desktop-chromium"
+    ],
+    "configFile": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/playwright.config.mjs",
+    "rootDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": true,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 5
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 5
+        },
+        "id": "desktop-chromium",
+        "name": "desktop-chromium",
+        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 5
+        },
+        "id": "mobile-chromium",
+        "name": "mobile-chromium",
+        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 5
+        },
+        "name": "desktop-chromium",
+        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "snapshotDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://127.0.0.1:4173",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          }
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": "desktop-chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "test-results/e2e-results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 5,
+    "webServer": {
+      "command": "node tests/support/static-server.mjs",
+      "url": "http://127.0.0.1:4173",
+      "reuseExistingServer": true
+    }
+  },
+  "suites": [
+    {
+      "title": "regressions.spec.mjs",
+      "file": "regressions.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "BUG-001 Master JSON Format / Validate buttons work",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 7201,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#masterJsonEditor')\nTimeout: 5000ms\n\u001b[32m- Expected  - 4\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[32m- {\u001b[39m\n\u001b[32m- \u001b[7m  \u001b[27m\"income\":\u001b[7m \u001b[27m[],\u001b[39m\n\u001b[32m- \u001b[7m  \u001b[27m\"savings\":\u001b[7m \u001b[27m[]\u001b[39m\n\u001b[32m- }\u001b[39m\n\u001b[31m+ {\"income\":[],\"savings\":[]}\u001b[39m\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" locator('#masterJsonEditor') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#masterJsonEditor')\u001b[22m\n\u001b[2m    14 × locator resolved to <textarea spellcheck=\"false\" id=\"masterJsonEditor\"></textarea>\u001b[22m\n\u001b[2m       - unexpected value \"{\"income\":[],\"savings\":[]}\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#masterJsonEditor')\nTimeout: 5000ms\n\u001b[32m- Expected  - 4\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[32m- {\u001b[39m\n\u001b[32m- \u001b[7m  \u001b[27m\"income\":\u001b[7m \u001b[27m[],\u001b[39m\n\u001b[32m- \u001b[7m  \u001b[27m\"savings\":\u001b[7m \u001b[27m[]\u001b[39m\n\u001b[32m- }\u001b[39m\n\u001b[31m+ {\"income\":[],\"savings\":[]}\u001b[39m\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" locator('#masterJsonEditor') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#masterJsonEditor')\u001b[22m\n\u001b[2m    14 × locator resolved to <textarea spellcheck=\"false\" id=\"masterJsonEditor\"></textarea>\u001b[22m\n\u001b[2m       - unexpected value \"{\"income\":[],\"savings\":[]}\"\u001b[22m\n\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:27:51",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 51,
+                      "line": 27
+                    },
+                    "snippet": " \u001b[90m 25 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'#masterJsonEditor'\u001b[39m)\u001b[33m.\u001b[39mfill(\u001b[32m'{\"income\":[],\"savings\":[]}'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 26 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[35m/Format/\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 27 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mlocator(\u001b[32m'#masterJsonEditor'\u001b[39m))\u001b[33m.\u001b[39mtoHaveValue(\u001b[32m'{\\n  \"income\": [],\\n  \"savings\": []\\n}'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                   \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 28 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[35m/Validate/\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 29 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mlocator(\u001b[32m'#toast'\u001b[39m))\u001b[33m.\u001b[39mtoContainText(\u001b[35m/valid/i\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 30 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'#masterJsonEditor'\u001b[39m)\u001b[33m.\u001b[39mfill(\u001b[32m'{bad json'\u001b[39m)\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 51,
+                        "line": 27
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#masterJsonEditor')\nTimeout: 5000ms\n\u001b[32m- Expected  - 4\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[32m- {\u001b[39m\n\u001b[32m- \u001b[7m  \u001b[27m\"income\":\u001b[7m \u001b[27m[],\u001b[39m\n\u001b[32m- \u001b[7m  \u001b[27m\"savings\":\u001b[7m \u001b[27m[]\u001b[39m\n\u001b[32m- }\u001b[39m\n\u001b[31m+ {\"income\":[],\"savings\":[]}\u001b[39m\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" locator('#masterJsonEditor') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#masterJsonEditor')\u001b[22m\n\u001b[2m    14 × locator resolved to <textarea spellcheck=\"false\" id=\"masterJsonEditor\"></textarea>\u001b[22m\n\u001b[2m       - unexpected value \"{\"income\":[],\"savings\":[]}\"\u001b[22m\n\n\n  25 |   await page.locator('#masterJsonEditor').fill('{\"income\":[],\"savings\":[]}');\n  26 |   await page.getByRole('button', { name: /Format/ }).click();\n> 27 |   await expect(page.locator('#masterJsonEditor')).toHaveValue('{\\n  \"income\": [],\\n  \"savings\": []\\n}');\n     |                                                   ^\n  28 |   await page.getByRole('button', { name: /Validate/ }).click();\n  29 |   await expect(page.locator('#toast')).toContainText(/valid/i);\n  30 |   await page.locator('#masterJsonEditor').fill('{bad json');\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:27:51"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:23.083Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-001-Master-JSON-Format-Validate-buttons-work-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-001-Master-JSON-Format-Validate-buttons-work-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-001-Master-JSON-Format-Validate-buttons-work-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 51,
+                    "line": 27
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-124c14d4c9b7116134b9",
+          "file": "regressions.spec.mjs",
+          "line": 18,
+          "column": 1
+        },
+        {
+          "title": "BUG-002 dismissing a confirm by tapping outside must not let a later \"Yes\" confirm it",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "failed",
+                  "duration": 6848,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).not.\u001b[22mtoHaveClass\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#confirmModal')\nExpected pattern: not \u001b[32m/open/\u001b[39m\nReceived string: \u001b[31m\"modal-overlay \u001b[7mopen\u001b[27m\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"not toHaveClass\" locator('#confirmModal') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#confirmModal')\u001b[22m\n\u001b[2m    14 × locator resolved to <div id=\"confirmModal\" class=\"modal-overlay open\">…</div>\u001b[22m\n\u001b[2m       - unexpected value \"modal-overlay open\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).not.\u001b[22mtoHaveClass\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#confirmModal')\nExpected pattern: not \u001b[32m/open/\u001b[39m\nReceived string: \u001b[31m\"modal-overlay \u001b[7mopen\u001b[27m\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"not toHaveClass\" locator('#confirmModal') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#confirmModal')\u001b[22m\n\u001b[2m    14 × locator resolved to <div id=\"confirmModal\" class=\"modal-overlay open\">…</div>\u001b[22m\n\u001b[2m       - unexpected value \"modal-overlay open\"\u001b[22m\n\n    at Object.confirm (/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/fake-google.mjs:175:33)\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:53:3",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/fake-google.mjs",
+                      "column": 33,
+                      "line": 175
+                    },
+                    "snippet": "\u001b[90m   at \u001b[39mfake-google.mjs:175\n\n \u001b[90m 173 |\u001b[39m         \u001b[36mawait\u001b[39m expect(modal)\u001b[33m.\u001b[39mtoHaveClass(\u001b[35m/open/\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 174 |\u001b[39m         \u001b[36mawait\u001b[39m modal\u001b[33m.\u001b[39mlocator(yes \u001b[33m?\u001b[39m \u001b[32m'#confirmModalYes'\u001b[39m \u001b[33m:\u001b[39m \u001b[32m'#confirmModalNo'\u001b[39m)\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 175 |\u001b[39m         \u001b[36mawait\u001b[39m expect(modal)\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoHaveClass(\u001b[35m/open/\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                 \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 176 |\u001b[39m       }\u001b[33m,\u001b[39m\n \u001b[90m 177 |\u001b[39m       \u001b[36masync\u001b[39m dashText() { \u001b[36mreturn\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'#content'\u001b[39m)\u001b[33m.\u001b[39minnerText()\u001b[33m;\u001b[39m }\u001b[33m,\u001b[39m\n \u001b[90m 178 |\u001b[39m     }\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/fake-google.mjs",
+                        "column": 33,
+                        "line": 175
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).not.\u001b[22mtoHaveClass\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#confirmModal')\nExpected pattern: not \u001b[32m/open/\u001b[39m\nReceived string: \u001b[31m\"modal-overlay \u001b[7mopen\u001b[27m\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"not toHaveClass\" locator('#confirmModal') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#confirmModal')\u001b[22m\n\u001b[2m    14 × locator resolved to <div id=\"confirmModal\" class=\"modal-overlay open\">…</div>\u001b[22m\n\u001b[2m       - unexpected value \"modal-overlay open\"\u001b[22m\n\n\n   at fake-google.mjs:175\n\n  173 |         await expect(modal).toHaveClass(/open/);\n  174 |         await modal.locator(yes ? '#confirmModalYes' : '#confirmModalNo').click();\n> 175 |         await expect(modal).not.toHaveClass(/open/);\n      |                                 ^\n  176 |       },\n  177 |       async dashText() { return page.locator('#content').innerText(); },\n  178 |     };\n    at Object.confirm (/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/fake-google.mjs:175:33)\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:53:3"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:23.099Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-002-dismis-cfd47--let-a-later-Yes-confirm-it-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-002-dismis-cfd47--let-a-later-Yes-confirm-it-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-002-dismis-cfd47--let-a-later-Yes-confirm-it-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/fake-google.mjs",
+                    "column": 33,
+                    "line": 175
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-52a37b0ad460081ba5c0",
+          "file": "regressions.spec.mjs",
+          "line": 36,
+          "column": 1
+        },
+        {
+          "title": "BUG-003 double-tapping Load / Create must not create duplicate month files",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
+                  "status": "failed",
+                  "duration": 4105,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoHaveLength\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected length: \u001b[32m1\u001b[39m\nReceived length: \u001b[31m2\u001b[39m\nReceived array:  \u001b[31m[{\"content\": {\"_created\": \"2026-03-04T04:30:00.000Z\", \"_month\": \"April\", \"_year\": 2026, \"fixed\": [{\"amount\": \"\", \"category\": \"Loan\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"5\", \"interestRate\": \"8.5%\", \"loanNumber\": \"HL-1\", \"paymentMode\": \"Auto Debit\", \"pendingAmount\": \"800000\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Home Loan\", \"status\": \"Pending\", \"totalLoanAmount\": \"1000000\"}], \"income\": [{\"accountReceived\": \"Test Bank\", \"amount\": \"\", \"category\": \"Salary\", \"dateReceived\": \"\", \"month\": \"\", \"paymentMode\": \"NEFT\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Employer Ltd\", \"status\": \"Pending\"}], \"lending\": [], \"nextmonth\": [], \"savings\": [{\"accountUsed\": \"Test Bank\", \"amount\": \"\", \"category\": \"Deposit\", \"date\": \"\", \"paymentMode\": \"Auto Debit\", \"remarks\": \"\", \"sno\": 1, \"source\": \"RD\", \"status\": \"Pending\", \"targetAmount\": \"5000\"}], \"semifixed\": [{\"amount\": \"\", \"category\": \"Housing\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"1\", \"interestRate\": \"\", \"loanNumber\": \"\", \"paymentMode\": \"UPI\", \"pendingAmount\": \"\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Rent\", \"status\": \"Pending\"}], \"unexpected\": [], \"variable\": []}, \"id\": \"file-2\", \"modifiedTime\": \"2026-03-01T00:00:03.000Z\", \"name\": \"April-2026_Salary_Tracker.json\", \"parents\": [\"folder-id\"]}, {\"content\": {\"_created\": \"2026-03-04T04:30:00.000Z\", \"_month\": \"April\", \"_year\": 2026, \"fixed\": [{\"amount\": \"\", \"category\": \"Loan\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"5\", \"interestRate\": \"8.5%\", \"loanNumber\": \"HL-1\", \"paymentMode\": \"Auto Debit\", \"pendingAmount\": \"800000\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Home Loan\", \"status\": \"Pending\", \"totalLoanAmount\": \"1000000\"}], \"income\": [{\"accountReceived\": \"Test Bank\", \"amount\": \"\", \"category\": \"Salary\", \"dateReceived\": \"\", \"month\": \"\", \"paymentMode\": \"NEFT\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Employer Ltd\", \"status\": \"Pending\"}], \"lending\": [], \"nextmonth\": [], \"savings\": [{\"accountUsed\": \"Test Bank\", \"amount\": \"\", \"category\": \"Deposit\", \"date\": \"\", \"paymentMode\": \"Auto Debit\", \"remarks\": \"\", \"sno\": 1, \"source\": \"RD\", \"status\": \"Pending\", \"targetAmount\": \"5000\"}], \"semifixed\": [{\"amount\": \"\", \"category\": \"Housing\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"1\", \"interestRate\": \"\", \"loanNumber\": \"\", \"paymentMode\": \"UPI\", \"pendingAmount\": \"\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Rent\", \"status\": \"Pending\"}], \"unexpected\": [], \"variable\": []}, \"id\": \"file-3\", \"modifiedTime\": \"2026-03-01T00:00:04.000Z\", \"name\": \"April-2026_Salary_Tracker.json\", \"parents\": [\"folder-id\"]}]\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoHaveLength\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected length: \u001b[32m1\u001b[39m\nReceived length: \u001b[31m2\u001b[39m\nReceived array:  \u001b[31m[{\"content\": {\"_created\": \"2026-03-04T04:30:00.000Z\", \"_month\": \"April\", \"_year\": 2026, \"fixed\": [{\"amount\": \"\", \"category\": \"Loan\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"5\", \"interestRate\": \"8.5%\", \"loanNumber\": \"HL-1\", \"paymentMode\": \"Auto Debit\", \"pendingAmount\": \"800000\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Home Loan\", \"status\": \"Pending\", \"totalLoanAmount\": \"1000000\"}], \"income\": [{\"accountReceived\": \"Test Bank\", \"amount\": \"\", \"category\": \"Salary\", \"dateReceived\": \"\", \"month\": \"\", \"paymentMode\": \"NEFT\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Employer Ltd\", \"status\": \"Pending\"}], \"lending\": [], \"nextmonth\": [], \"savings\": [{\"accountUsed\": \"Test Bank\", \"amount\": \"\", \"category\": \"Deposit\", \"date\": \"\", \"paymentMode\": \"Auto Debit\", \"remarks\": \"\", \"sno\": 1, \"source\": \"RD\", \"status\": \"Pending\", \"targetAmount\": \"5000\"}], \"semifixed\": [{\"amount\": \"\", \"category\": \"Housing\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"1\", \"interestRate\": \"\", \"loanNumber\": \"\", \"paymentMode\": \"UPI\", \"pendingAmount\": \"\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Rent\", \"status\": \"Pending\"}], \"unexpected\": [], \"variable\": []}, \"id\": \"file-2\", \"modifiedTime\": \"2026-03-01T00:00:03.000Z\", \"name\": \"April-2026_Salary_Tracker.json\", \"parents\": [\"folder-id\"]}, {\"content\": {\"_created\": \"2026-03-04T04:30:00.000Z\", \"_month\": \"April\", \"_year\": 2026, \"fixed\": [{\"amount\": \"\", \"category\": \"Loan\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"5\", \"interestRate\": \"8.5%\", \"loanNumber\": \"HL-1\", \"paymentMode\": \"Auto Debit\", \"pendingAmount\": \"800000\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Home Loan\", \"status\": \"Pending\", \"totalLoanAmount\": \"1000000\"}], \"income\": [{\"accountReceived\": \"Test Bank\", \"amount\": \"\", \"category\": \"Salary\", \"dateReceived\": \"\", \"month\": \"\", \"paymentMode\": \"NEFT\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Employer Ltd\", \"status\": \"Pending\"}], \"lending\": [], \"nextmonth\": [], \"savings\": [{\"accountUsed\": \"Test Bank\", \"amount\": \"\", \"category\": \"Deposit\", \"date\": \"\", \"paymentMode\": \"Auto Debit\", \"remarks\": \"\", \"sno\": 1, \"source\": \"RD\", \"status\": \"Pending\", \"targetAmount\": \"5000\"}], \"semifixed\": [{\"amount\": \"\", \"category\": \"Housing\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"1\", \"interestRate\": \"\", \"loanNumber\": \"\", \"paymentMode\": \"UPI\", \"pendingAmount\": \"\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Rent\", \"status\": \"Pending\"}], \"unexpected\": [], \"variable\": []}, \"id\": \"file-3\", \"modifiedTime\": \"2026-03-01T00:00:04.000Z\", \"name\": \"April-2026_Salary_Tracker.json\", \"parents\": [\"folder-id\"]}]\u001b[39m\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:69:31",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 31,
+                      "line": 69
+                    },
+                    "snippet": " \u001b[90m 67 |\u001b[39m   \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39mwaitLoaded()\u001b[33m;\u001b[39m\n \u001b[90m 68 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForTimeout(\u001b[35m1500\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 69 |\u001b[39m   expect(drive\u001b[33m.\u001b[39mbyName(\u001b[33mAPRIL\u001b[39m))\u001b[33m.\u001b[39mtoHaveLength(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                               \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 70 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 71 |\u001b[39m\n \u001b[90m 72 |\u001b[39m test(\u001b[32m'BUG-004 switching month while a load is in flight must not bind the old file to the new month'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page\u001b[33m,\u001b[39m drive\u001b[33m,\u001b[39m app }) \u001b[33m=>\u001b[39m {"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 31,
+                        "line": 69
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoHaveLength\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected length: \u001b[32m1\u001b[39m\nReceived length: \u001b[31m2\u001b[39m\nReceived array:  \u001b[31m[{\"content\": {\"_created\": \"2026-03-04T04:30:00.000Z\", \"_month\": \"April\", \"_year\": 2026, \"fixed\": [{\"amount\": \"\", \"category\": \"Loan\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"5\", \"interestRate\": \"8.5%\", \"loanNumber\": \"HL-1\", \"paymentMode\": \"Auto Debit\", \"pendingAmount\": \"800000\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Home Loan\", \"status\": \"Pending\", \"totalLoanAmount\": \"1000000\"}], \"income\": [{\"accountReceived\": \"Test Bank\", \"amount\": \"\", \"category\": \"Salary\", \"dateReceived\": \"\", \"month\": \"\", \"paymentMode\": \"NEFT\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Employer Ltd\", \"status\": \"Pending\"}], \"lending\": [], \"nextmonth\": [], \"savings\": [{\"accountUsed\": \"Test Bank\", \"amount\": \"\", \"category\": \"Deposit\", \"date\": \"\", \"paymentMode\": \"Auto Debit\", \"remarks\": \"\", \"sno\": 1, \"source\": \"RD\", \"status\": \"Pending\", \"targetAmount\": \"5000\"}], \"semifixed\": [{\"amount\": \"\", \"category\": \"Housing\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"1\", \"interestRate\": \"\", \"loanNumber\": \"\", \"paymentMode\": \"UPI\", \"pendingAmount\": \"\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Rent\", \"status\": \"Pending\"}], \"unexpected\": [], \"variable\": []}, \"id\": \"file-2\", \"modifiedTime\": \"2026-03-01T00:00:03.000Z\", \"name\": \"April-2026_Salary_Tracker.json\", \"parents\": [\"folder-id\"]}, {\"content\": {\"_created\": \"2026-03-04T04:30:00.000Z\", \"_month\": \"April\", \"_year\": 2026, \"fixed\": [{\"amount\": \"\", \"category\": \"Loan\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"5\", \"interestRate\": \"8.5%\", \"loanNumber\": \"HL-1\", \"paymentMode\": \"Auto Debit\", \"pendingAmount\": \"800000\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Home Loan\", \"status\": \"Pending\", \"totalLoanAmount\": \"1000000\"}], \"income\": [{\"accountReceived\": \"Test Bank\", \"amount\": \"\", \"category\": \"Salary\", \"dateReceived\": \"\", \"month\": \"\", \"paymentMode\": \"NEFT\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Employer Ltd\", \"status\": \"Pending\"}], \"lending\": [], \"nextmonth\": [], \"savings\": [{\"accountUsed\": \"Test Bank\", \"amount\": \"\", \"category\": \"Deposit\", \"date\": \"\", \"paymentMode\": \"Auto Debit\", \"remarks\": \"\", \"sno\": 1, \"source\": \"RD\", \"status\": \"Pending\", \"targetAmount\": \"5000\"}], \"semifixed\": [{\"amount\": \"\", \"category\": \"Housing\", \"dateEnd\": \"\", \"datePaid\": \"\", \"dateStart\": \"\", \"dateToPay\": \"1\", \"interestRate\": \"\", \"loanNumber\": \"\", \"paymentMode\": \"UPI\", \"pendingAmount\": \"\", \"remarks\": \"\", \"sno\": 1, \"source\": \"Rent\", \"status\": \"Pending\"}], \"unexpected\": [], \"variable\": []}, \"id\": \"file-3\", \"modifiedTime\": \"2026-03-01T00:00:04.000Z\", \"name\": \"April-2026_Salary_Tracker.json\", \"parents\": [\"folder-id\"]}]\u001b[39m\n\n  67 |   await app.waitLoaded();\n  68 |   await page.waitForTimeout(1500);\n> 69 |   expect(drive.byName(APRIL)).toHaveLength(1);\n     |                               ^\n  70 | });\n  71 |\n  72 | test('BUG-004 switching month while a load is in flight must not bind the old file to the new month', async ({ page, drive, app }) => {\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:69:31"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:23.066Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-003-double-f3b1a-reate-duplicate-month-files-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-003-double-f3b1a-reate-duplicate-month-files-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-003-double-f3b1a-reate-duplicate-month-files-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 31,
+                    "line": 69
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-d995b275af773c7c0a34",
+          "file": "regressions.spec.mjs",
+          "line": 59,
+          "column": 1
+        },
+        {
+          "title": "BUG-004 switching month while a load is in flight must not bind the old file to the new month",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
+                  "status": "failed",
+                  "duration": 4157,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: not \u001b[32m\"1,000.00\"\u001b[39m\nReceived string:        \u001b[31m\"Income Received\u001b[39m\n\u001b[31m₹\u001b[7m1,000.00\u001b[27m\u001b[39m\n\u001b[31mExpected total: ₹1,000.00\u001b[39m\n\u001b[31mTotal Expenses (Paid)\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mTotal Savings\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mPending: ₹0.00\u001b[39m\n\u001b[31mTarget: ₹5,000.00\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mNet Balance\u001b[39m\n\u001b[31m₹1,000.00\u001b[39m\n\u001b[31mReceived − Paid Expenses − Saved\u001b[39m\n\u001b[31mPending Income\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mProjected Month-End\u001b[39m\n\u001b[31m₹1,000.00\u001b[39m\n\u001b[31mIf all expected income arrives and every bill & saving is done\u001b[39m\n\u001b[31mSpent + Saved vs Income Received\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mEXPENSE BREAKDOWN\u001b[39m\n\u001b[31mCategory\tPaid\tPending\tDelayed\u001b[39m\n\u001b[31mFixed\t-\t-\t-\u001b[39m\n\u001b[31mSemi Fixed\t-\t-\t-\u001b[39m\n\u001b[31mVariable\t-\t-\t-\u001b[39m\n\u001b[31mUnexpected\t-\t-\t-\u001b[39m\n\u001b[31mTotal Expenses\t₹0.00\t₹0.00\t₹0.00\u001b[39m\n\u001b[31mSavings (Saved / Pending)\t-\t-\t-\u001b[39m\n\u001b[31m LOANS & EMIS— 1 loan\u001b[39m\n\u001b[31mEMIS THIS MONTH\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mPRINCIPAL REMAINING\u001b[39m\n\u001b[31m₹8,00,000.00\u001b[39m\n\u001b[31mREPAID\u001b[39m\n\u001b[31m20.0%\u001b[39m\n\u001b[31mAVG INTEREST\u001b[39m\n\u001b[31m8.50%\u001b[39m\n\u001b[31mEMI burden vs expected income\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mWithin the 40% guideline\"\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: not \u001b[32m\"1,000.00\"\u001b[39m\nReceived string:        \u001b[31m\"Income Received\u001b[39m\n\u001b[31m₹\u001b[7m1,000.00\u001b[27m\u001b[39m\n\u001b[31mExpected total: ₹1,000.00\u001b[39m\n\u001b[31mTotal Expenses (Paid)\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mTotal Savings\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mPending: ₹0.00\u001b[39m\n\u001b[31mTarget: ₹5,000.00\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mNet Balance\u001b[39m\n\u001b[31m₹1,000.00\u001b[39m\n\u001b[31mReceived − Paid Expenses − Saved\u001b[39m\n\u001b[31mPending Income\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mProjected Month-End\u001b[39m\n\u001b[31m₹1,000.00\u001b[39m\n\u001b[31mIf all expected income arrives and every bill & saving is done\u001b[39m\n\u001b[31mSpent + Saved vs Income Received\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mEXPENSE BREAKDOWN\u001b[39m\n\u001b[31mCategory\tPaid\tPending\tDelayed\u001b[39m\n\u001b[31mFixed\t-\t-\t-\u001b[39m\n\u001b[31mSemi Fixed\t-\t-\t-\u001b[39m\n\u001b[31mVariable\t-\t-\t-\u001b[39m\n\u001b[31mUnexpected\t-\t-\t-\u001b[39m\n\u001b[31mTotal Expenses\t₹0.00\t₹0.00\t₹0.00\u001b[39m\n\u001b[31mSavings (Saved / Pending)\t-\t-\t-\u001b[39m\n\u001b[31m LOANS & EMIS— 1 loan\u001b[39m\n\u001b[31mEMIS THIS MONTH\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mPRINCIPAL REMAINING\u001b[39m\n\u001b[31m₹8,00,000.00\u001b[39m\n\u001b[31mREPAID\u001b[39m\n\u001b[31m20.0%\u001b[39m\n\u001b[31mAVG INTEREST\u001b[39m\n\u001b[31m8.50%\u001b[39m\n\u001b[31mEMI burden vs expected income\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mWithin the 40% guideline\"\u001b[39m\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:82:20",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 20,
+                      "line": 82
+                    },
+                    "snippet": " \u001b[90m 80 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mlocator(\u001b[32m'#monthDisplay'\u001b[39m))\u001b[33m.\u001b[39mtoHaveText(\u001b[32m'April 2026'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 81 |\u001b[39m   \u001b[36mconst\u001b[39m text \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39mdashText()\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 82 |\u001b[39m   expect(text)\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoContain(\u001b[32m'1,000.00'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                    \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 83 |\u001b[39m   \u001b[90m// and the March file must still exist under its own name\u001b[39m\n \u001b[90m 84 |\u001b[39m   expect(drive\u001b[33m.\u001b[39mbyName(\u001b[33mMARCH\u001b[39m))\u001b[33m.\u001b[39mtoHaveLength(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 85 |\u001b[39m   \u001b[90m// Saving (which loads April first if needed) must never rename March\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 20,
+                        "line": 82
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoContain\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // indexOf\u001b[22m\n\nExpected substring: not \u001b[32m\"1,000.00\"\u001b[39m\nReceived string:        \u001b[31m\"Income Received\u001b[39m\n\u001b[31m₹\u001b[7m1,000.00\u001b[27m\u001b[39m\n\u001b[31mExpected total: ₹1,000.00\u001b[39m\n\u001b[31mTotal Expenses (Paid)\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mTotal Savings\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mPending: ₹0.00\u001b[39m\n\u001b[31mTarget: ₹5,000.00\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mNet Balance\u001b[39m\n\u001b[31m₹1,000.00\u001b[39m\n\u001b[31mReceived − Paid Expenses − Saved\u001b[39m\n\u001b[31mPending Income\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mProjected Month-End\u001b[39m\n\u001b[31m₹1,000.00\u001b[39m\n\u001b[31mIf all expected income arrives and every bill & saving is done\u001b[39m\n\u001b[31mSpent + Saved vs Income Received\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mEXPENSE BREAKDOWN\u001b[39m\n\u001b[31mCategory\tPaid\tPending\tDelayed\u001b[39m\n\u001b[31mFixed\t-\t-\t-\u001b[39m\n\u001b[31mSemi Fixed\t-\t-\t-\u001b[39m\n\u001b[31mVariable\t-\t-\t-\u001b[39m\n\u001b[31mUnexpected\t-\t-\t-\u001b[39m\n\u001b[31mTotal Expenses\t₹0.00\t₹0.00\t₹0.00\u001b[39m\n\u001b[31mSavings (Saved / Pending)\t-\t-\t-\u001b[39m\n\u001b[31m LOANS & EMIS— 1 loan\u001b[39m\n\u001b[31mEMIS THIS MONTH\u001b[39m\n\u001b[31m₹0.00\u001b[39m\n\u001b[31mPRINCIPAL REMAINING\u001b[39m\n\u001b[31m₹8,00,000.00\u001b[39m\n\u001b[31mREPAID\u001b[39m\n\u001b[31m20.0%\u001b[39m\n\u001b[31mAVG INTEREST\u001b[39m\n\u001b[31m8.50%\u001b[39m\n\u001b[31mEMI burden vs expected income\u001b[39m\n\u001b[31m0.0%\u001b[39m\n\u001b[31mWithin the 40% guideline\"\u001b[39m\n\n  80 |   await expect(page.locator('#monthDisplay')).toHaveText('April 2026');\n  81 |   const text = await app.dashText();\n> 82 |   expect(text).not.toContain('1,000.00');\n     |                    ^\n  83 |   // and the March file must still exist under its own name\n  84 |   expect(drive.byName(MARCH)).toHaveLength(1);\n  85 |   // Saving (which loads April first if needed) must never rename March\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:82:20"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:23.085Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-004-switch-6dd36-e-old-file-to-the-new-month-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-004-switch-6dd36-e-old-file-to-the-new-month-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-004-switch-6dd36-e-old-file-to-the-new-month-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 20,
+                    "line": 82
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-43ee2c17fc5cb19de1d8",
+          "file": "regressions.spec.mjs",
+          "line": 72,
+          "column": 1
+        },
+        {
+          "title": "BUG-005 entries cannot be added when no month file is loaded (they would be silently lost)",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
+                  "status": "failed",
+                  "duration": 2125,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mfalse\u001b[39m\nReceived: \u001b[31mtrue\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mfalse\u001b[39m\nReceived: \u001b[31mtrue\u001b[39m\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:104:23",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 23,
+                      "line": 104
+                    },
+                    "snippet": " \u001b[90m 102 |\u001b[39m     \u001b[90m// Either the form is refused, or the add flow must load the month first — never an orphan row\u001b[39m\n \u001b[90m 103 |\u001b[39m     \u001b[36mconst\u001b[39m modalOpen \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'#addRowModal'\u001b[39m)\u001b[33m.\u001b[39mevaluate(el \u001b[33m=>\u001b[39m el\u001b[33m.\u001b[39mclassList\u001b[33m.\u001b[39mcontains(\u001b[32m'open'\u001b[39m))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 104 |\u001b[39m     expect(modalOpen)\u001b[33m.\u001b[39mtoBe(\u001b[36mfalse\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                       \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 105 |\u001b[39m   }\n \u001b[90m 106 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByText(\u001b[35m/Load \\/ Create Month File/\u001b[39m))\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m\n \u001b[90m 107 |\u001b[39m })\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 23,
+                        "line": 104
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mfalse\u001b[39m\nReceived: \u001b[31mtrue\u001b[39m\n\n  102 |     // Either the form is refused, or the add flow must load the month first — never an orphan row\n  103 |     const modalOpen = await page.locator('#addRowModal').evaluate(el => el.classList.contains('open'));\n> 104 |     expect(modalOpen).toBe(false);\n      |                       ^\n  105 |   }\n  106 |   await expect(page.getByText(/Load \\/ Create Month File/)).toBeVisible();\n  107 | });\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:104:23"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:23.086Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-005-entrie-36487-hey-would-be-silently-lost--desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-005-entrie-36487-hey-would-be-silently-lost--desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-005-entrie-36487-hey-would-be-silently-lost--desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 23,
+                    "line": 104
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-0491927477e078dd30ec",
+          "file": "regressions.spec.mjs",
+          "line": 94,
+          "column": 1
+        },
+        {
+          "title": "BUG-006 Excel export is available without unsaved changes",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 4,
+                  "status": "timedOut",
+                  "duration": 30136,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 19,
+                        "line": 113
+                      },
+                      "message": "Error: page.waitForEvent: Test timeout of 30000ms exceeded.\n=========================== logs ===========================\nwaiting for event \"download\"\n============================================================\n\n  111 |   drive.put(MARCH, monthFile({ income: [{ _id: 'i1', sno: 1, source: 'Pay', amount: '1000', status: 'Paid' }] }));\n  112 |   await app.open(); await app.signIn(); await app.waitLoaded();\n> 113 |   const dl = page.waitForEvent('download');\n      |                   ^\n  114 |   await page.getByRole('button', { name: /Excel/ }).filter({ visible: true }).first().click();\n  115 |   expect((await dl).suggestedFilename()).toBe('March-2026_Salary_Tracker.xlsx');\n  116 | });\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:113:19"
+                    },
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 87,
+                        "line": 114
+                      },
+                      "message": "Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /Excel/ }).visible().first()\u001b[22m\n\u001b[2m    - locator resolved to <button class=\"btn btn-export\" onclick=\"exportExcel()\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - element is outside of the viewport\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - element is outside of the viewport\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    57 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - element is outside of the viewport\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\n\n  112 |   await app.open(); await app.signIn(); await app.waitLoaded();\n  113 |   const dl = page.waitForEvent('download');\n> 114 |   await page.getByRole('button', { name: /Excel/ }).filter({ visible: true }).first().click();\n      |                                                                                       ^\n  115 |   expect((await dl).suggestedFilename()).toBe('March-2026_Salary_Tracker.xlsx');\n  116 | });\n  117 |\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:114:87"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:25.859Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-006-Excel--5e04d-ble-without-unsaved-changes-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-006-Excel--5e04d-ble-without-unsaved-changes-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-006-Excel--5e04d-ble-without-unsaved-changes-desktop-chromium/trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-eba6d006a275a4e1acac",
+          "file": "regressions.spec.mjs",
+          "line": 109,
+          "column": 1
+        },
+        {
+          "title": "BUG-007 switching month after confirming discard clears the unsaved-changes state",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 2,
+                  "status": "failed",
+                  "duration": 6943,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).not.\u001b[22mtoHaveClass\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#syncBar')\nExpected pattern: not \u001b[32m/visible/\u001b[39m\nReceived string: \u001b[31m\"sync-bar \u001b[7mvisible\u001b[27m\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"not toHaveClass\" locator('#syncBar') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#syncBar')\u001b[22m\n\u001b[2m    14 × locator resolved to <div id=\"syncBar\" class=\"sync-bar visible\">…</div>\u001b[22m\n\u001b[2m       - unexpected value \"sync-bar visible\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).not.\u001b[22mtoHaveClass\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#syncBar')\nExpected pattern: not \u001b[32m/visible/\u001b[39m\nReceived string: \u001b[31m\"sync-bar \u001b[7mvisible\u001b[27m\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"not toHaveClass\" locator('#syncBar') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#syncBar')\u001b[22m\n\u001b[2m    14 × locator resolved to <div id=\"syncBar\" class=\"sync-bar visible\">…</div>\u001b[22m\n\u001b[2m       - unexpected value \"sync-bar visible\"\u001b[22m\n\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:128:46",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 46,
+                      "line": 128
+                    },
+                    "snippet": " \u001b[90m 126 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Apply'\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n \u001b[90m 127 |\u001b[39m   \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39mconfirm(\u001b[36mtrue\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 128 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mlocator(\u001b[32m'#syncBar'\u001b[39m))\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoHaveClass(\u001b[35m/visible/\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                              \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 129 |\u001b[39m   expect(\u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mevaluate(() \u001b[33m=>\u001b[39m hasChanges))\u001b[33m.\u001b[39mtoBe(\u001b[36mfalse\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 130 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 131 |\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 46,
+                        "line": 128
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).not.\u001b[22mtoHaveClass\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator: locator('#syncBar')\nExpected pattern: not \u001b[32m/visible/\u001b[39m\nReceived string: \u001b[31m\"sync-bar \u001b[7mvisible\u001b[27m\"\u001b[39m\nTimeout: 5000ms\n\nCall log:\n\u001b[2m  - Expect \"not toHaveClass\" locator('#syncBar') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('#syncBar')\u001b[22m\n\u001b[2m    14 × locator resolved to <div id=\"syncBar\" class=\"sync-bar visible\">…</div>\u001b[22m\n\u001b[2m       - unexpected value \"sync-bar visible\"\u001b[22m\n\n\n  126 |   await page.getByRole('button', { name: 'Apply' }).click();\n  127 |   await app.confirm(true);\n> 128 |   await expect(page.locator('#syncBar')).not.toHaveClass(/visible/);\n      |                                              ^\n  129 |   expect(await page.evaluate(() => hasChanges)).toBe(false);\n  130 | });\n  131 |\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:128:46"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:27.899Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-007-switch-88779-s-the-unsaved-changes-state-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-007-switch-88779-s-the-unsaved-changes-state-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-007-switch-88779-s-the-unsaved-changes-state-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 46,
+                    "line": 128
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-d8bff50a84c22ae46b95",
+          "file": "regressions.spec.mjs",
+          "line": 118,
+          "column": 1
+        },
+        {
+          "title": "BUG-013 a stored status outside the dropdown list is still shown, not blanked",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 3,
+                  "status": "failed",
+                  "duration": 5529,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('tr[data-id=\"v1\"] select').last()\nExpected: \u001b[32m\"paid\"\u001b[39m\nReceived: \u001b[31m\"\"\u001b[39m\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" locator('tr[data-id=\"v1\"] select').last() with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('tr[data-id=\"v1\"] select').last()\u001b[22m\n\u001b[2m    14 × locator resolved to <select class=\"inline-select\" onchange=\"updateCell('variable','v1','status',this.value,this)\">…</select>\u001b[22m\n\u001b[2m       - unexpected value \"\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('tr[data-id=\"v1\"] select').last()\nExpected: \u001b[32m\"paid\"\u001b[39m\nReceived: \u001b[31m\"\"\u001b[39m\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" locator('tr[data-id=\"v1\"] select').last() with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('tr[data-id=\"v1\"] select').last()\u001b[22m\n\u001b[2m    14 × locator resolved to <select class=\"inline-select\" onchange=\"updateCell('variable','v1','status',this.value,this)\">…</select>\u001b[22m\n\u001b[2m       - unexpected value \"\"\u001b[22m\n\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:138:21",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 21,
+                      "line": 138
+                    },
+                    "snippet": " \u001b[90m 136 |\u001b[39m   \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39mtab(\u001b[32m'Variable'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 137 |\u001b[39m   \u001b[36mconst\u001b[39m sel \u001b[33m=\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'tr[data-id=\"v1\"] select'\u001b[39m)\u001b[33m.\u001b[39mlast()\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 138 |\u001b[39m   \u001b[36mawait\u001b[39m expect(sel)\u001b[33m.\u001b[39mtoHaveValue(\u001b[32m'paid'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                     \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 139 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 140 |\u001b[39m\n \u001b[90m 141 |\u001b[39m test(\u001b[32m'BUG-014 text containing HTML entities round-trips unchanged through inline editing'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m ({ page\u001b[33m,\u001b[39m drive\u001b[33m,\u001b[39m app }) \u001b[33m=>\u001b[39m {"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 21,
+                        "line": 138
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveValue\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  locator('tr[data-id=\"v1\"] select').last()\nExpected: \u001b[32m\"paid\"\u001b[39m\nReceived: \u001b[31m\"\"\u001b[39m\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveValue\" locator('tr[data-id=\"v1\"] select').last() with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for locator('tr[data-id=\"v1\"] select').last()\u001b[22m\n\u001b[2m    14 × locator resolved to <select class=\"inline-select\" onchange=\"updateCell('variable','v1','status',this.value,this)\">…</select>\u001b[22m\n\u001b[2m       - unexpected value \"\"\u001b[22m\n\n\n  136 |   await app.tab('Variable');\n  137 |   const sel = page.locator('tr[data-id=\"v1\"] select').last();\n> 138 |   await expect(sel).toHaveValue('paid');\n      |                     ^\n  139 | });\n  140 |\n  141 | test('BUG-014 text containing HTML entities round-trips unchanged through inline editing', async ({ page, drive, app }) => {\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:138:21"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:27.908Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-013-a-stor-ae60c--is-still-shown-not-blanked-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-013-a-stor-ae60c--is-still-shown-not-blanked-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-013-a-stor-ae60c--is-still-shown-not-blanked-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 21,
+                    "line": 138
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-0aefefa10d2a4fe80425",
+          "file": "regressions.spec.mjs",
+          "line": 132,
+          "column": 1
+        },
+        {
+          "title": "BUG-014 text containing HTML entities round-trips unchanged through inline editing",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 8,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 384,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:30.575Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-e5afdce3d8b0b2f5af9a",
+          "file": "regressions.spec.mjs",
+          "line": 141,
+          "column": 1
+        },
+        {
+          "title": "BUG-016 header actions are keyboard-operable buttons and Escape closes dialogs",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 5376,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'Change Month' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByRole('button', { name: 'Change Month' }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'Change Month' })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'Change Month' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByRole('button', { name: 'Change Month' }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'Change Month' })\u001b[22m\n\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:154:54",
+                    "location": {
+                      "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                      "column": 54,
+                      "line": 154
+                    },
+                    "snippet": " \u001b[90m 152 |\u001b[39m   \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39mopen()\u001b[33m;\u001b[39m \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39msignIn()\u001b[33m;\u001b[39m \u001b[36mawait\u001b[39m app\u001b[33m.\u001b[39mwaitLoaded()\u001b[33m;\u001b[39m\n \u001b[90m 153 |\u001b[39m   \u001b[36mfor\u001b[39m (\u001b[36mconst\u001b[39m name \u001b[36mof\u001b[39m [\u001b[32m'Change Month'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'Settings'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'Sign Out'\u001b[39m]) {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 154 |\u001b[39m     \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name }))\u001b[33m.\u001b[39mtoBeVisible()\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                      \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 155 |\u001b[39m   }\n \u001b[90m 156 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Settings'\u001b[39m })\u001b[33m.\u001b[39mfocus()\u001b[33m;\u001b[39m\n \u001b[90m 157 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mkeyboard\u001b[33m.\u001b[39mpress(\u001b[32m'Enter'\u001b[39m)\u001b[33m;\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                        "column": 54,
+                        "line": 154
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByRole('button', { name: 'Change Month' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByRole('button', { name: 'Change Month' }) with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('button', { name: 'Change Month' })\u001b[22m\n\n\n  152 |   await app.open(); await app.signIn(); await app.waitLoaded();\n  153 |   for (const name of ['Change Month', 'Settings', 'Sign Out']) {\n> 154 |     await expect(page.getByRole('button', { name })).toBeVisible();\n      |                                                      ^\n  155 |   }\n  156 |   await page.getByRole('button', { name: 'Settings' }).focus();\n  157 |   await page.keyboard.press('Enter');\n    at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs:154:54"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T07:02:30.956Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-016-header-98b99-s-and-Escape-closes-dialogs-desktop-chromium/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-016-header-98b99-s-and-Escape-closes-dialogs-desktop-chromium/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results/regressions-BUG-016-header-98b99-s-and-Escape-closes-dialogs-desktop-chromium/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/regressions.spec.mjs",
+                    "column": 54,
+                    "line": 154
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-64db1e8cc9f4733e905a",
+          "file": "regressions.spec.mjs",
+          "line": 149,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-26T07:02:22.626Z",
+    "duration": 33562.844,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 9,
+    "flaky": 0
+  }
+}
