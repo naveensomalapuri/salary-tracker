@@ -124,6 +124,21 @@ describe('Edge cases', () => {
   });
 });
 
+describe('Exactness of paise conversion (audit F5)', () => {
+  test('decimal strings are rounded on their written digits, not via binary floats', () => {
+    for (const [v, p] of [['1.0049999999', 100], ['1.005', 101], ['76676795.195', 7667679520], ['41175982038714.88', 4117598203871488],
+                          ['-1.005', -101], ['0.005', 1], ['-0.004', 0], ['₹1,00,000.505', 10000051], ['5.', 500], ['.5', 50]])
+      assert.equal(app.toPaise(v), p, v);
+  });
+  test('numbers use their shortest decimal form', () => {
+    assert.equal(app.toPaise(0.1 + 0.2), 30); assert.equal(app.toPaise(1.005), 101); assert.equal(app.toPaise(-0), 0);
+    assert.equal(app.toPaise(1e21), 1e23); assert.equal(app.toPaise(NaN), 0);
+  });
+  test('normalised large amount keeps its paise', () => {
+    assert.equal(app.normalizeValue('income', 'amount', '999999999999.99'), '999999999999.99');
+  });
+});
+
 describe('Rounding & parsing helpers', () => {
   test('round2 rounds half away from zero, symmetrically', () => {
     assert.equal(app.round2(1.005), 1.01); assert.equal(app.round2(-1.005), -1.01);
@@ -140,8 +155,10 @@ describe('Rounding & parsing helpers', () => {
     assert.equal(app.fmt(-1500), '−₹1,500.00'); assert.equal(app.fmt('abc'), '₹0.00');
   });
   test('isMoneyText accepts real amounts and rejects what parseFloat would mangle', () => {
-    for (const ok of ['1250', '1,250', '₹ 1,250.50', '0.5', '.5', '-10', '1,00,000']) assert.ok(app.isMoneyText(ok), ok);
-    for (const bad of ['12abc', '0x10', '1e3', 'Infinity', 'NaN', '', '1.2.3', '--1', 'abc']) assert.ok(!app.isMoneyText(bad), bad);
+    for (const ok of ['1250', '1,250', '₹ 1,250.50', '0.5', '.5', '5.', '-10', '1,00,000', '12,34,567', '1,234,567.89'])
+      assert.ok(app.isMoneyText(ok), ok);
+    for (const bad of ['12abc', '0x10', '1e3', 'Infinity', 'NaN', '', '1.2.3', '--1', 'abc', '1,2,3', '1,,2', '5,', ',5', '1,5', '.', '-'])
+      assert.ok(!app.isMoneyText(bad), bad);
   });
   test('lendBalance = amount − returned, exact', () => {
     assert.equal(app.lendBalance({ amount: '1000.10', returned: '0.20' }), 999.9);
@@ -150,8 +167,13 @@ describe('Rounding & parsing helpers', () => {
 });
 
 describe('Property-based: implementation agrees with the independent reference model', () => {
+  // milli-rupee strings exercise the third-decimal rounding; bigint keeps them exact
+  const milli = (min, max) => fc.bigInt({ min: BigInt(min), max: BigInt(max) }).map(m =>
+    (m < 0n ? '-' : '') + (m < 0n ? -m : m) / 1000n + '.' + String((m < 0n ? -m : m) % 1000n).padStart(3, '0'));
   const amount = fc.oneof(
     fc.integer({ min: 0, max: 10_000_000_00 }).map(p => (p / 100).toFixed(2)),
+    milli(0, 1e13),                     // up to ₹1,000 crore, 3 decimals
+    milli(-1e9, 1e9),                   // negatives (hand-edited files)
     fc.integer({ min: 0, max: 1_000_000 }).map(String),
     fc.integer({ min: 0, max: 99_999_999 }).map(p => '₹' + (p / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })),
     fc.constantFrom('', '0', '0.01', '0.10', '0.20', '999999999.99'),
@@ -184,8 +206,12 @@ describe('Property-based: implementation agrees with the independent reference m
     }), { numRuns: 1000 });
   });
 
+  // Non-negative amounts only: that is all the UI can produce. With hand-edited negative
+  // amounts the category chart drops net-negative groups (documented OPEN-03).
+  const nonNegMonth = month.map(d => Object.fromEntries(Object.entries(d).map(([k, rows]) =>
+    [k, rows.map(r => ({ ...r, amount: String(r.amount).replace(/^-/, '') }))])));
   test('identities: net = paid − exp − netSaved; Σcategory = expPaid; breakdown rows sum to totals', () => {
-    fc.assert(fc.property(month, d => {
+    fc.assert(fc.property(nonNegMonth, d => {
       const t = totals(d);
       assert.equal(paise(t.net), paise(t.incomePaid) - paise(t.expPaid) - paise(t.netSaved));
       assert.equal(t.categories.reduce((s, c) => s + paise(c.amount), 0n), paise(t.expPaid));

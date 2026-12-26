@@ -16,7 +16,7 @@ A mobile-first web app to manage your monthly finances directly from your phone.
 | 📈 **Insights** | Projected month-end balance, spending by category, loan / EMI summary and a comparison with last month |
 | ➕ **Add / Delete rows** | Mobile-friendly form to add entries, one-tap delete |
 | ☁️ **Save to Drive** | One tap saves your JSON back to Google Drive (warns if the file was changed on another device since you loaded it) |
-| 📊 **Export Excel** | Download a formatted `.xlsx` anytime from the sync bar |
+| 📊 **Export Excel** | Download a formatted `.xlsx` anytime from the Dashboard (or the sync bar) |
 | 🌙 **Day / Night mode** | Toggle between dark and light theme — preference is remembered |
 | 📅 **Month picker** | Switch any month/year freely |
 | 📱 **Mobile first** | Built for phone, works on desktop too |
@@ -85,7 +85,7 @@ The breakdown table shows **Paid**, **Pending**, and **Delayed** per expense cat
 
 **Compared to last month** reads the previous month's file and shows income, paid expenses (per category), net savings and net balance side by side; for money going out, an increase is shown as bad.
 
-**Lending & Borrowing** is shown separately: Total Lent, Total Borrowed, **To Receive** (open Lent balances) and **To Pay** (open Borrowed balances). Balance = Amount − Returned, and entries marked Fully Paid count as settled. Next Month is also excluded from the totals.
+**Lending & Borrowing** is shown separately: Total Lent, Total Borrowed, **To Receive** (open Lent balances) and **To Pay** (open Borrowed balances). Balance = Amount − Returned; an entry is settled when it is marked Fully Paid or nothing is left to return. Next Month is also excluded from the totals.
 
 The Excel export uses exactly the same numbers, and amount columns are exported as real numbers so you can SUM them in Excel.
 
@@ -172,6 +172,21 @@ New month files are created from `master.json` in your Drive (there is no built-
 | Google Identity Services | OAuth 2.0 sign-in |
 | SheetJS (xlsx.js) | Excel export only |
 | GitHub Pages | Free hosting |
+
+## 🧪 Tests (development only)
+
+The app itself still needs no build. Tests need Node 20+:
+
+```
+npm install
+npx playwright install chromium
+npm run lint          # inline handlers resolve, CDN assets pinned with SRI
+npm run test:unit     # financial formulas vs an independent reference model, property-based
+npm run test:e2e      # browser journeys (desktop + mobile) against an in-memory fake Google Drive
+npm run test:coverage # V8 coverage of script.js
+```
+
+No real Google account or financial data is used by any test. See `docs/engineering/`.
 
 ---
 

@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Mutation check: reverts each safety guard in script.js on its own (in a temp copy)
+and confirms at least one unit or desktop E2E test fails. Run from the repo root:
+    python3 tests/support/mutate.py
+"""
+import os, shutil, subprocess, sys, tempfile
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+SRC = open(os.path.join(ROOT, 'script.js'), encoding='utf-8').read()
+
+MUTANTS = {
+ 'loadJsonData stale':        ("    if (isStale(seq)) return false;   // month switched while loading", "    if (false) return false;   //"),
+ 'after-search stale':        ("    const files = await driveList(q);\n    if (isStale(seq)) return false;\n\n    prevMonth", "    const files = await driveList(q);\n\n    prevMonth"),
+ 'createFromMaster stale':    ("    if (isStale(seq)) return false;   // month changed while downloading", "    if (false) return false;   //"),
+ 'create lock':               ("    while (creatingFiles.has(name)) {", "    while (false) {"),
+ 'same-month no-op':          ("pickerMonth.month === currentMonth.month && pickerMonth.year === currentMonth.year", "false"),
+ 'single-flight':             ("  if (loadInFlight && loadInFlight.seq === loadSeq) return loadInFlight.promise;", ""),
+ 'applyMonth loadSeq++':      ("  loadSeq++;   // abandon any load still running for the old month", ""),
+ 'signOut loadSeq++':         ("  loadSeq++;\n  accessToken=null;", "  accessToken=null;"),
+ 'discard loadSeq++':         ("  loadSeq++;   // abandon any load / carry-over", "  //"),
+ 'save stale guard':          ("    if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }", ""),
+ 'upload stale':              ("  const result = await driveUploadJson(fileId, buildPayload(), name);\n  if (isStale(seq)) return;", "  const result = await driveUploadJson(fileId, buildPayload(), name);"),
+ 'changeSeq guard':           ("  if (changeSeq === editsAtStart) {", "  if (true) {"),
+ 'carry-over unsaved path':   ("    if (hasChanges) {\n      if (migrated > 0) {", "    if (false) {\n      if (migrated > 0) {"),
+ 'backdrop -> No':            ("if(e.target===el) dismissModal(el.id);", "if(e.target===el) closeModal(el.id);"),
+ 'strict amount regex':       ("  if (!isMoneyText(value)) return 'Please enter a valid number';", ""),
+ 'exact toPaise':             ("  const frac = (m[3] || '').padEnd(3, '0');", "  return Math.round(toNum(v)*100) || 0;\n  const frac = (m[3] || '').padEnd(3, '0');"),
+ 'calendar date check':       ("(dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) ? dt : null", "dt"),
+ 'max amount':                ("  if (toNum(value) > MAX_AMOUNT)", "  if (false)"),
+ 'loan in paise':             ("|| toPaise(r.totalLoanAmount) > 0));", "|| toNum(r.totalLoanAmount) > 0));"),
+ 'null section tolerated':    ("    if (obj[k] == null) continue;", "    if (obj[k] === undefined) continue;"),
+ 'DataTables element binding':("      if (!table || !table.isConnected) return;\n      if ($.fn.DataTable.isDataTable(table)) $(table).DataTable().destroy();\n      $(table).DataTable({",
+                               "      if ($.fn.DataTable.isDataTable('#dataTable')) $('#dataTable').DataTable().destroy();\n      $('#dataTable').DataTable({"),
+}
+
+tmp = tempfile.mkdtemp(prefix='st-mut-')
+for f in ['package.json', 'playwright.config.mjs', 'index.html', 'styles.css']:
+    shutil.copy(os.path.join(ROOT, f), tmp)
+shutil.copytree(os.path.join(ROOT, 'tests'), os.path.join(tmp, 'tests'))
+os.symlink(os.path.join(ROOT, 'node_modules'), os.path.join(tmp, 'node_modules'))
+
+missed = 0
+for name, (a, b) in MUTANTS.items():
+    if SRC.count(a) != 1:
+        print(f'STALE    {name}: pattern not found exactly once — update this script'); missed += 1; continue
+    open(os.path.join(tmp, 'script.js'), 'w', encoding='utf-8').write(SRC.replace(a, b))
+    u = subprocess.run("node --test 'tests/unit/**/*.test.mjs'", shell=True, cwd=tmp, capture_output=True, text=True).stdout
+    e = subprocess.run('npx playwright test --project=desktop-chromium', shell=True, cwd=tmp, capture_output=True, text=True).stdout
+    uf = next((l.split()[-1] for l in u.splitlines() if l.startswith('ℹ fail')), '?')
+    ef = sum('✘' in l for l in e.splitlines())
+    caught = uf not in ('0', '?') or ef > 0
+    missed += not caught
+    print(f"{'CAUGHT' if caught else 'MISSED'}   {name:28s} unit-fail={uf} e2e-fail={ef}", flush=True)
+shutil.rmtree(tmp, ignore_errors=True)
+sys.exit(1 if missed else 0)

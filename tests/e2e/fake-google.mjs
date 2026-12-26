@@ -40,7 +40,7 @@ export class FakeDrive {
     this.failNext = null;     // { kind, status } — fail the next matching request
     this.held = null;         // { kind, promise } — matching requests wait for it (deterministic races)
   }
-  // Hold requests of `kind` ('list' | 'download') until the returned function is called
+  // Hold requests of `kind` ('list' | 'download' | 'create') until the returned function is called
   hold(kind) { let release; this.held = { kind, promise: new Promise(r => { release = r; }) }; return () => { this.held = null; release(); }; }
   async waitHeld(kind) { if (this.held && this.held.kind === kind) await this.held.promise; }
   tick() { this.clock += 1000; return new Date(this.clock).toISOString(); }
@@ -126,6 +126,8 @@ export class FakeDrive {
       }
       // CREATE
       if (method === 'POST' && url.pathname === '/upload/drive/v3/files') {
+        this.log.push({ method, kind: 'create-start' });
+        await this.waitHeld('create');
         if (fail('create')) return;
         const [meta, content] = parseMultipart(req.postDataBuffer(), req.headers()['content-type']);
         const id = this.put(meta.name, content, { parents: meta.parents || [] });

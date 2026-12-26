@@ -27,6 +27,9 @@ let changeSeq     = 0;      // bumps on every edit — a save only clears "unsav
 let loadSeq       = 0;
 let loadInFlight  = null;   // { seq, promise } — collapses double taps into one load (BUG-003)
 const isStale = seq => seq !== loadSeq;
+// File name → promise of an in-progress create. Any load of that month waits for it and
+// searches again, so a stale load's create can't race a fresh one into a duplicate file.
+const creatingFiles = new Map();
 let addRowContext  = null;
 let gisLoaded     = false;
 
@@ -507,6 +510,10 @@ async function loadOrCreateMonth(seq) {
   const name = getFileName();
   showToast('Looking for '+name+'...','info');
   try {
+    while (creatingFiles.has(name)) {
+      await creatingFiles.get(name).catch(() => {});
+      if (isStale(seq)) return false;
+    }
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
     const files = await driveList(q);
@@ -555,7 +562,7 @@ async function loadPreviousMonth(seq = loadSeq) {
     return prev;
   } catch (e) {
     console.error('Previous month error:', e);
-    showToast('Could not read previous month: ' + e.message, 'error');
+    if (!isStale(seq)) showToast('Could not read previous month: ' + e.message, 'error');
     return null;
   }
 }
@@ -568,6 +575,7 @@ async function loadPreviousMonth(seq = loadSeq) {
 async function migrateFromPreviousMonth(prev) {
   const { id: prevId, name: prevName, data: prevData } = prev;
   const prevLabel = prev.label;
+  const targetMonth = MONTHS[currentMonth.month];   // captured: the toast must name where rows went
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
@@ -605,13 +613,24 @@ async function migrateFromPreviousMonth(prev) {
       migrated++;
     });
 
+    // The user already has unsaved edits: auto-saving would upload them without being
+    // asked (and could resurrect edits they're about to discard). Show the carried rows as
+    // unsaved instead; the previous month stays Staged until this month is saved, and the
+    // _carriedFromId check above prevents duplicates on the next load.
+    if (hasChanges) {
+      if (migrated > 0) {
+        markDirty(); switchTab(currentTab);
+        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep`, 'info');
+      }
+      return;
+    }
     // Persist the carried rows in this month before marking the sources Migrated
     if (migrated > 0) await uploadCurrentMonth();
     await driveUploadJson(prevId, prevData, prevName);
 
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
-      showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${MONTHS[currentMonth.month]} and saved`, 'success');
+      showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved`, 'success');
     }
   } catch (e) {
     console.error('Migration error:', e);
@@ -639,7 +658,10 @@ async function createFromMaster(name, seq = loadSeq) {
     newData._created = new Date().toISOString();
 
     showToast('Creating ' + name + ' in Drive...','info');
-    const result = await driveCreateJson(name, newData, DEST_FOLDER_ID);
+    const creating = driveCreateJson(name, newData, DEST_FOLDER_ID);
+    creatingFiles.set(name, creating);
+    let result;
+    try { result = await creating; } finally { creatingFiles.delete(name); }
     if (isStale(seq)) return false;
     buildSchemasFromData(masterData);
     currentFileId       = result.id;
@@ -805,7 +827,7 @@ const DATA_SECTIONS = ['income','savings','fixed','semifixed','variable','unexpe
 function masterShapeError(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 'top level must be a JSON object';
   for (const k of DATA_SECTIONS) {
-    if (obj[k] === undefined) continue;
+    if (obj[k] == null) continue;   // missing or null section = empty (as before)
     if (!Array.isArray(obj[k])) return `"${k}" must be a list [ ... ]`;
     const bad = obj[k].findIndex(r => !r || typeof r !== 'object' || Array.isArray(r));
     if (bad >= 0) return `"${k}" row ${bad + 1} must be an object { ... }`;
@@ -913,14 +935,33 @@ function toNum(v) {
   const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
   return isFinite(n) ? n : 0;
 }
-// Strict check for what a user may type into an amount field: digits with optional
-// Indian/Western grouping commas, ₹ and spaces, a leading minus and up to 2+ decimals.
-// Rejects "12abc", "0x10", "1e3", "Infinity" — which parseFloat would silently mangle.
-const MONEY_RE = /^-?\d[\d,]*(\.\d+)?$|^-?\.\d+$/;
-function isMoneyText(v)     { return MONEY_RE.test(String(v ?? '').replace(/[₹\s]/g, '')); }
-// Integer paise. Money is always added up in whole paise, so totals are exact
-// (no 0.1 + 0.2 drift) for any amount below ₹90 trillion.
-function toPaise(v)         { const n = toNum(v); return (Math.sign(n) * Math.round(Math.abs(n) * 100 + 1e-7)) || 0; }   // || 0: never −0
+// Strict check for what a user may type into an amount field: ₹ and spaces allowed, a
+// leading minus, digits either ungrouped or grouped the Western (1,234,567) or Indian
+// (12,34,567) way, and an optional decimal part ("5." and ".5" are fine).
+// Rejects "12abc", "0x10", "1e3", "Infinity", "1,2,3", "1,5" — which would be mis-read.
+const MONEY_RE = /^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})?(\.\d*)?$/;
+function isMoneyText(v) {
+  const s = String(v ?? '').replace(/[₹\s]/g, '');
+  return MONEY_RE.test(s) && /\d/.test(s);
+}
+// Largest single amount accepted from the user. Keeps every sum of a month's rows far
+// inside the exact-integer range of paise (2^53 paise ≈ ₹90 trillion).
+const MAX_AMOUNT = 1e12;   // ₹1,00,000 crore
+// Integer paise, rounded half away from zero on the decimal digits as written — so
+// "1.005" → 101 and "1.0049999" → 100 exactly, with no binary floating-point step.
+// Numbers are first turned into their shortest round-trip decimal string (0.1+0.2 →
+// "0.30000000000000004" → 30). Exact while the result is below 2^53 paise.
+function toPaise(v) {
+  let s = typeof v === 'number' ? (isFinite(v) ? String(v) : '0') : String(v ?? '').replace(/[₹,\s]/g, '');
+  const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(s);
+  if (!m || (m[2] === '' && !m[3])) {              // exponent form or a lenient legacy read ("12abc")
+    const n = toNum(v);
+    return (Math.sign(n) * Math.round(Math.abs(n) * 100)) || 0;
+  }
+  const frac = (m[3] || '').padEnd(3, '0');
+  let p = Number(m[2] || '0') * 100 + Number(frac.slice(0, 2)) + (frac.charCodeAt(2) >= 53 ? 1 : 0);   // '5' = 53
+  return (m[1] ? -p : p) || 0;                       // || 0: never −0
+}
 // Round to paise, half away from zero (₹1.005 → 1.01, −₹1.005 → −1.01)
 function round2(n)          { return toPaise(n) / 100; }
 // Status / type match ignores case and stray spaces ("paid " counts as "Paid")
@@ -996,9 +1037,10 @@ function computeTotals(d = data) {
 
   // Loans: Fixed / Semi Fixed rows with a loan number or a total loan amount.
   // Amount is the monthly EMI, Pending Amount the principal still outstanding.
-  const loans = LOAN_SECTIONS.flatMap(k => (d[k] || []).filter(r => String(r.loanNumber ?? '').trim() !== '' || toNum(r.totalLoanAmount) > 0));
-  const withTotal = loans.filter(r => toNum(r.totalLoanAmount) > 0);
-  const rated     = loans.filter(r => toNum(r.interestRate) > 0 && toNum(r.pendingAmount) > 0);
+  // (amounts are judged after rounding to paise, like every other money value: "0.001" is ₹0.00)
+  const loans = LOAN_SECTIONS.flatMap(k => (d[k] || []).filter(r => String(r.loanNumber ?? '').trim() !== '' || toPaise(r.totalLoanAmount) > 0));
+  const withTotal = loans.filter(r => toPaise(r.totalLoanAmount) > 0);
+  const rated     = loans.filter(r => toNum(r.interestRate) > 0 && toPaise(r.pendingAmount) > 0);
   t.loanCount     = loans.length;
   t.emi           = sum(loans, 'amount');
   t.loanRemaining = sum(loans, 'pendingAmount');
@@ -1572,6 +1614,7 @@ function validateEdit(key, row, field, value) {
   if (!col || col.type !== 'number' || String(value ?? '').trim() === '') return '';
   if (!isMoneyText(value)) return 'Please enter a valid number';
   if (toNum(value) < 0) return `${col.label.replace(/\s*\(₹\)/, '')} can't be negative`;
+  if (toNum(value) > MAX_AMOUNT) return `${col.label.replace(/\s*\(₹\)/, '')} is too large (max ${fmt(MAX_AMOUNT)})`;
   if (key === 'lending' && (field === 'amount' || field === 'returned')) {
     const amount   = field === 'amount'   ? toNum(value) : toNum(row.amount);
     const returned = field === 'returned' ? toNum(value) : toNum(row.returned);
@@ -1763,8 +1806,9 @@ function markDirty() {
 async function discardChanges() {
   const ok = await showConfirmModal('Discard Changes?', 'All unsaved changes will be lost. This cannot be undone.');
   if (!ok) return;
+  loadSeq++;   // abandon any load / carry-over still running on the edited data
   hasChanges=false; document.getElementById('syncBar').classList.remove('visible');
-  if (currentFileId) loadJsonData(); else { resetData(); switchTab(currentTab); }
+  if (currentFileId) loadOrCreateCurrentMonth(); else { resetData(); switchTab(currentTab); }
 }
 
 // ── ADD ROW ───────────────────────────────────────────────────────────────
@@ -1813,7 +1857,7 @@ async function submitAddRow() {
   }
 
   const amountField = form.querySelector('[name="amount"]');
-  if (amountField && toNum(amountField.value) <= 0) {
+  if (amountField && toPaise(amountField.value) <= 0) {   // "0.001" would be stored as 0
     amountField.classList.add('input-error');
     if (!hasError) { amountField.focus(); showToast('Amount must be greater than 0', 'error'); }
     hasError = true;
@@ -1916,6 +1960,8 @@ function changeYear(d) {
   document.getElementById('yearDisplay').textContent = pickerMonth.year;
 }
 async function applyMonth() {
+  // Re-picking the month already open changes nothing — don't throw away the loaded file
+  if (pickerMonth.month === currentMonth.month && pickerMonth.year === currentMonth.year) { closeModal('monthModal'); return; }
   if (hasChanges) {
     const ok = await showConfirmModal(
       'Unsaved Changes',

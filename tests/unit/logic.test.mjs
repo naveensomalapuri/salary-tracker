@@ -75,6 +75,10 @@ describe('Edit validation & normalisation (BUG-008, BUG-011)', () => {
     for (const v of ['12abc', '0x10', '1e3', 'Infinity', 'abc'])
       assert.equal(app.validateEdit('income', {}, 'amount', v), 'Please enter a valid number', v);
   });
+  test('rejects amounts above the per-entry maximum', () => {
+    assert.match(app.validateEdit('income', {}, 'amount', '1000000000001'), /too large/);
+    assert.equal(app.validateEdit('income', {}, 'amount', '1000000000000'), '');
+  });
   test('rejects negatives, allows blank and formatted values', () => {
     assert.match(app.validateEdit('income', {}, 'amount', '-5'), /can't be negative/);
     assert.equal(app.validateEdit('income', {}, 'amount', ''), '');
@@ -110,6 +114,7 @@ describe('Persistence shape', () => {
     assert.match(app.masterShapeError({ income: {} }), /"income" must be a list/);
     assert.match(app.masterShapeError({ fixed: [1] }), /"fixed" row 1/);
     assert.match(app.masterShapeError(null), /object/);
+    assert.equal(app.masterShapeError({ lending: null }), '');   // null section = empty, as before (audit F4)
   });
   test('loadDataFromObject: unsafe _ids are regenerated, lending balance derived', () => {
     app.loadDataFromObject({
@@ -182,5 +187,93 @@ describe('Rendering safety', () => {
     assert.match(html, /<option value="paid" selected>paid<\/option>/);
     assert.match(app.selectOptions({ opts: ['Paid'] }, 'Paid'), /<option value="Paid" selected>/);
     assert.doesNotMatch(app.selectOptions({ opts: ['Paid'] }, ''), /selected/);
+  });
+});
+
+describe('F-12 / F-13 dashboard display formulas', () => {
+  test('F-13 month comparison: exact difference, % of previous, direction colouring', () => {
+    const app = appInMonth(2, 2026);
+    app.__set('currentFileId', 'f');
+    const prev = app.computeTotals({ income: [{ amount: '50000', status: 'Paid' }], variable: [{ amount: '1000', status: 'Paid' }] });
+    app.__set('prevMonth', { label: 'February 2026', totals: prev });
+    const cur = app.computeTotals({ income: [{ amount: '55000.10', status: 'Paid' }], variable: [{ amount: '1000', status: 'Paid' }] });
+    const html = app.comparisonHtml(cur);
+    // income +5000.10 on 50000 = 10.0002% → "10%" (0 decimals when ≥ 10%), shown as good (--paid)
+    assert.match(html, /--paid\)"><svg[^]*?<\/svg>₹5,000\.10 \(10%\)/);
+    // expenses unchanged
+    assert.match(html, /Expenses Paid[^]*?No change/);
+    // net balance rises by the same 5000.10
+    assert.match(html, /Net Balance[^]*?₹5,000\.10/);
+  });
+  test('F-13 expenses going up are shown as bad; prev = 0 shows no %', () => {
+    const app = appInMonth(2, 2026);
+    app.__set('currentFileId', 'f');
+    app.__set('prevMonth', { label: 'February 2026', totals: app.computeTotals({}) });
+    const html = app.comparisonHtml(app.computeTotals({ fixed: [{ amount: '300', status: 'Paid' }] }));
+    assert.match(html, /Expenses Paid[^]*?--delayed\)"><svg[^]*?<\/svg>₹300\.00<\/span>/);
+  });
+  test('F-12 "Still to pay" = Pending + Delayed expenses', () => {
+    const app = appInMonth(2, 2026);
+    app.__set('data', { fixed: [{ amount: '0.10', status: 'Pending' }], variable: [{ amount: '0.20', status: 'Delayed' }] });
+    const c = { innerHTML: '' };
+    app.renderDashboard(c);
+    assert.match(c.innerHTML, /Still to pay: <span[^>]*>₹0\.30</);
+  });
+});
+
+describe('Save guards (audit: guards not covered by any test)', () => {
+  function saveApp() {
+    const app = appInMonth(2, 2026);
+    app.__set('currentFileId', 'f-march');
+    app.__set('currentFileModified', 't0');
+    app.__set('data', { income: [{ _id: 'i1', amount: '1' }] });
+    app.switchTab = () => {};
+    return app;
+  }
+  test('edits made during an upload stay unsaved (changeSeq)', async () => {
+    const app = saveApp();
+    app.__set('hasChanges', true);
+    app.driveUploadJson = async () => { app.markDirty(); return { modifiedTime: 't1' }; };
+    await app.uploadCurrentMonth();
+    assert.equal(app.__get('hasChanges'), true);
+    assert.equal(app.__get('currentFileModified'), 't1');
+  });
+  test('an upload that finishes after a month switch does not touch the new month state', async () => {
+    const app = saveApp();
+    app.__set('hasChanges', true);
+    app.driveUploadJson = async () => { app.__set('loadSeq', app.__get('loadSeq') + 1); app.__set('currentFileModified', null); return { modifiedTime: 't1' }; };
+    await app.uploadCurrentMonth();
+    assert.equal(app.__get('currentFileModified'), null);
+    assert.equal(app.__get('hasChanges'), true);
+  });
+  test('uploads go to the file and name captured at the start', async () => {
+    const app = saveApp();
+    const calls = [];
+    app.driveUploadJson = async (id, obj, name) => { calls.push([id, name, obj.income.length]); return {}; };
+    const p = app.uploadCurrentMonth();
+    app.__set('currentFileId', 'f-april'); app.__set('currentMonth', { month: 3, year: 2026 }); app.__set('data', {});
+    await p;
+    assert.deepEqual(calls, [['f-march', 'March-2026_Salary_Tracker.json', 1]]);
+  });
+  test('save aborts if the month changed while the conflict check was running', async () => {
+    const app = saveApp();
+    let uploaded = false;
+    app.driveGetModifiedTime = async () => { app.__set('loadSeq', app.__get('loadSeq') + 1); return 't0'; };
+    app.driveUploadJson = async () => { uploaded = true; return {}; };
+    await app.saveToGDrive();
+    assert.equal(uploaded, false);
+    assert.ok(app.__toasts.some(t => /nothing was saved/.test(t.msg)));
+  });
+  test('carry-over with unsaved edits adds rows as unsaved and uploads nothing', async () => {
+    const app = saveApp();
+    app.__set('hasChanges', true);
+    const uploads = [];
+    app.uploadCurrentMonth = async () => uploads.push('current');
+    app.driveUploadJson = async () => { uploads.push('prev'); return {}; };
+    await app.migrateFromPreviousMonth({ id: 'p', name: 'Feb', label: 'February 2026', data: { nextmonth: [
+      { _id: 'n1', source: 'X', amount: '5', targetSection: 'Variable', status: 'Staged' }] } });
+    assert.deepEqual(uploads, []);
+    assert.equal(plain(app.__get('data')).variable.length, 1);
+    assert.equal(app.__get('hasChanges'), true);
   });
 });

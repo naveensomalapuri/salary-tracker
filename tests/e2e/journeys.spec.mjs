@@ -4,7 +4,8 @@ import { test, expect, masterTemplate, MASTER_ID } from './fake-google.mjs';
 
 const MARCH = 'March-2026_Salary_Tracker.json';
 const FEB = 'February-2026_Salary_Tracker.json';
-const EVIDENCE = 'docs/engineering/evidence/screenshots';
+// Screenshots go to test-results/ unless EVIDENCE_DIR is set (so test runs don't dirty tracked files)
+const EVIDENCE = process.env.EVIDENCE_DIR || 'test-results/screenshots';
 
 async function addEntry(page, app, tab, fields, { master = false } = {}) {
   await app.tab(tab);
