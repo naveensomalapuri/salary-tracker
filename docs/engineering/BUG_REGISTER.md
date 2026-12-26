@@ -120,7 +120,7 @@ The independent auditor reproduced two races of the class above that the first f
 ### BUG-027 — P3 — Stale toasts: previous-month error after a month switch; carry-over toast named the wrong month
 - **Fix:** guarded / captured target month; the carry-over error toast was still unguarded after round 2 (second audit) and is now guarded too. **Status:** Fixed (code review).
 
-## Found by the second independent audit (round 3) — fixed
+## Found by the second independent audit (round 3) and third review (round 4) — fixed
 
 The second auditor verified F1/F4/F5/F6 fixed by execution and reproduced the race-guard mutation results, then found two **regressions introduced by round 2**:
 
@@ -137,6 +137,13 @@ The second auditor verified F1/F4/F5/F6 fixed by execution and reproduced the ra
 
 ### BUG-030 — P3 — Inline edits accepted amounts that round to ₹0.00 (`0.001`); Add Entry used `type=number`, which accepts `1e3` and then reported it as invalid
 - **Fix:** inline validation rejects sub-paisa positives; Add Entry amount fields are text inputs (`inputmode="decimal"`) using the same validation. **Test:** unit. **Status:** Fixed.
+
+### BUG-031 — P1 — Carried rows could be lost: a Save already uploading when the carry-over arrived marked the source Migrated without saving the rows
+- **Found by:** third (narrow) independent review — executed; the same race was also identified in self-review while that review ran.
+- **Repro:** edit March → tap Save (upload in flight, payload has no carried rows) → February's carry-over lands → upload completes → February marked Migrated, March on Drive has no carried row; the row exists only in memory and is lost on Discard / close / sign-out, and is never re-carried.
+- **Root cause:** `uploadCurrentMonth` built its payload before the await but read `pendingCarrySource` after it.
+- **Fix:** capture the pending carry before building the payload; complete it only if it is still the same pending carry and the same load generation.
+- **Test:** RACE-10 (fails on `5bd84be`, passes now); the reviewer's own repro also passes now. Mutant "carry captured pre-upload" caught. **Status:** Fixed.
 
 ### TEST-02 — J-01 flake under full-suite load (audit-2)
 Cause: the test typed into the desktop table during the 50 ms before DataTables re-parents it. A human can't act in that window, so this is a test-timing issue, not a product defect (not proven either way beyond that analysis). The test now waits for DataTables like a user would; a 3× stress run (228 executions) produced no failures.

@@ -355,3 +355,29 @@ test('RACE-09 (audit-2 #2/#3) Discard whose reload fails leaves nothing discarde
   await app.waitLoaded();
   expect(drive.content(MARCH).income[0].amount).toBe('100');
 });
+
+test('RACE-10 (audit-3) carried rows arriving while a Save is uploading are not marked Migrated until saved', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(FEB, { ...masterTemplate(), nextmonth: [{ _id: 'n1', source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }] });
+  drive.put(MARCH, monthFile({ income: [{ _id: 'i1', sno: 1, source: 'Pay', amount: '100', status: 'Paid' }] }));
+  await app.open();
+  const releaseFeb = await gateFebruary(page);
+  // hold March's upload (file-2) until the carry-over has landed
+  let releaseUpload; const uploadGate = new Promise(r => { releaseUpload = r; });
+  await page.route('https://www.googleapis.com/upload/drive/v3/files/file-2?*', async r => { await uploadGate; await r.fallback(); });
+  await app.signIn(); await app.waitLoaded();
+  await page.evaluate(() => updateCell('income', 'i1', 'amount', '200'));
+  await page.locator('#saveBtn').click();                                   // upload in flight (no carried row in payload)
+  releaseFeb();
+  await expect.poll(() => page.evaluate(() => (data.variable || []).length)).toBe(1);
+  releaseUpload();
+  await expect.poll(() => drive.content(MARCH).income[0].amount).toBe('200');
+  await page.waitForTimeout(500);
+  expect(drive.content(MARCH).variable).toHaveLength(0);
+  expect(drive.content(FEB).nextmonth[0].status).toBe('Staged');           // not yet — row only in memory
+  await expect(page.locator('#syncBar')).toHaveClass(/visible/);
+  // the next save completes it
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.content(FEB).nextmonth[0].status).toBe('Migrated');
+  expect(drive.content(MARCH).variable).toHaveLength(1);
+});

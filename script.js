@@ -749,6 +749,9 @@ function buildPayload() {
 async function uploadCurrentMonth() {
   const seq = loadSeq, fileId = currentFileId, name = getFileName();
   const editsAtStart = changeSeq;
+  // Only a carry-over that is already in `data` when the payload is built can be completed
+  // by this upload — rows carried in while it's in flight aren't in the payload (BUG-031)
+  const carry = pendingCarrySource;
   if (!fileId) throw new Error('No month file loaded');
   const result = await driveUploadJson(fileId, buildPayload(), name);
   if (isStale(seq)) return;
@@ -760,8 +763,7 @@ async function uploadCurrentMonth() {
   // This month (with whatever carried rows the user kept) is now on Drive — mark the
   // previous month's staged rows Migrated. If this fails, the next load retries it and
   // the _carriedFromId check stops kept rows being duplicated.
-  const carry = pendingCarrySource;
-  if (carry && carry.seq === seq) {
+  if (carry && pendingCarrySource === carry && carry.seq === seq) {
     pendingCarrySource = null;
     try { await driveUploadJson(carry.id, carry.data, carry.name); }
     catch (e) { console.error('Carry-over source update failed:', e); }
