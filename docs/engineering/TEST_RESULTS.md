@@ -7,8 +7,8 @@ Environment: macOS (Darwin 25.6), Node 25.8.1, Playwright 1.66.1 / Chromium head
 | Suite | Command | Result |
 |---|---|---|
 | Lint | `npm run lint` | PASS — 24 inline handlers resolved, 6 external assets SRI-pinned |
-| Unit | `npm run test:unit` | **62 / 62 passed** on two runs with different random seeds (incl. ~4,600 property-based cases per run) |
-| E2E desktop + mobile | `npm run test:e2e` | **70 / 70 passed** (35 tests × 2 viewports), two consecutive full runs. Races are forced deterministically with held requests. |
+| Unit | `npm run test:unit` | **64 / 64 passed** (incl. ~4,600 property-based cases per run; random seeds differ per run) |
+| E2E desktop + mobile | `npm run test:e2e` | **76 / 76 passed** (38 tests × 2 viewports) on 4 consecutive full runs, plus a `--repeat-each=3` stress run: **228 / 228**. Races are forced deterministically with held requests. Note: the second auditor saw **one J-01 failure (69/70)** on the round-2 code under load — see TEST-02. |
 | Dependency audit | `npm audit` | 0 vulnerabilities (dev dependencies) |
 | Syntax | `node --check script.js` | PASS |
 
@@ -20,7 +20,7 @@ V8 block coverage of `script.js`, merged from the unit run and the desktop E2E r
 
 | Source | Bytes executed | Lines fully executed |
 |---|---|---|
-| **Combined (unit + desktop E2E)** | **88.6%** | **81.8% (1,416 / 1,730)** |
+| **Combined (unit + desktop E2E)** | **88.7%** | **82.1% (1,433 / 1,745)** |
 
 Mobile-only renderers (`renderSheetCards`, `renderCardField`, `cardDetailsHtml`) count as unexecuted here because the coverage run uses the desktop project; the mobile E2E project does exercise them. Genuinely untested: `ensureFreshToken` refresh loop, Drive 403/404 error messages, master.json search fallback (`downloadMaster` by name), `beforeunload`, the legacy master-id migration, Settings save.
 
@@ -39,13 +39,15 @@ BUG-004 evidence on original: after the race and Save, Drive contained `April-20
 
 ## Mutation testing (each guard reverted on its own, unit + desktop E2E run)
 
-21 mutants, **all caught**: load stale checks (after search, after download, before create), create lock, same-month no-op, single-flight, month-switch / sign-out / discard generation bumps, save stale guard, upload stale guard, `changeSeq`, carry-over unsaved-edit path, backdrop → "No", strict amount regex, exact `toPaise`, calendar-date check, DataTables element binding (the two halves of that fix each make the other redundant; reverting both is caught). Reproduce with `python3 tests/support/mutate.py` (copies the repo to a temp dir; takes ~5 min).
+25 mutants, **all caught** (round 3 added: Discard unlinks before reload, deferred carry-over marking, ids for id-less staged rows, inline sub-paisa rejection): load stale checks (after search, after download, before create), create lock, same-month no-op, single-flight, month-switch / sign-out / discard generation bumps, save stale guard, upload stale guard, `changeSeq`, carry-over unsaved-edit path, backdrop → "No", strict amount regex, exact `toPaise`, calendar-date check, DataTables element binding (the two halves of that fix each make the other redundant; reverting both is caught). Reproduce with `python3 tests/support/mutate.py` (copies the repo to a temp dir; takes ~5 min).
 
-Before the audit round only 2 of 10 race guards were caught — that gap is closed.
+Before the first audit only 2 of 10 race guards were caught — that gap is closed. The second auditor independently re-ran the mutation script and 5 race mutants by hand: all caught by their intended tests.
 
 ## Independent audit
 
-A separate agent audited round 1 without my conclusions (correctness review, its own executions, mutation testing, XSS sweep with payloads in every string field on both viewports). It found 2 reproducible races (BUG-021/022), 1 regression I introduced (BUG-023), precision/validation gaps (BUG-024/025), stale toasts (BUG-027) and test-quality gaps (TEST-01); XSS sweep found nothing. All were fixed in round 2 and re-verified above.
+A separate agent audited round 1 without my conclusions (correctness review, its own executions, mutation testing, XSS sweep with payloads in every string field on both viewports). It found 2 reproducible races (BUG-021/022), 1 regression I introduced (BUG-023), precision/validation gaps (BUG-024/025), stale toasts (BUG-027) and test-quality gaps (TEST-01); XSS sweep found nothing. All were fixed in round 2.
+
+A **second** independent audit of round 2 verified those fixes by execution but found two P2 regressions the round-2 changes introduced (BUG-028, BUG-029), a still-unguarded toast, inline `0.001`, and the J-01 flake. All fixed in round 3; the three new tests (RACE-07/08/09) were confirmed to **fail on the round-2 commit** and pass now.
 
 ## Performance (measured)
 

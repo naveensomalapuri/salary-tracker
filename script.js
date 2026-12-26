@@ -30,6 +30,9 @@ const isStale = seq => seq !== loadSeq;
 // File name → promise of an in-progress create. Any load of that month waits for it and
 // searches again, so a stale load's create can't race a fresh one into a duplicate file.
 const creatingFiles = new Map();
+// Carry-over whose source rows still need marking Migrated once the user saves this month
+// (set when carried rows arrived on top of unsaved edits). { seq, id, name, data }
+let pendingCarrySource = null;
 let addRowContext  = null;
 let gisLoaded     = false;
 
@@ -576,6 +579,7 @@ async function migrateFromPreviousMonth(prev) {
   const { id: prevId, name: prevName, data: prevData } = prev;
   const prevLabel = prev.label;
   const targetMonth = MONTHS[currentMonth.month];   // captured: the toast must name where rows went
+  const seq = loadSeq;
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
@@ -585,6 +589,9 @@ async function migrateFromPreviousMonth(prev) {
       const targetKey = NEXTMONTH_TARGET_MAP[src.targetSection] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
+      // Hand-edited staged rows may lack an _id — give them one (saved with the source
+      // file) so a retry can always recognise rows it already carried
+      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
 
       // Already carried over by an earlier run that failed before updating the previous file
       if (src._id && data[targetKey].some(r => r._carriedFromId === src._id)) return;
@@ -617,7 +624,10 @@ async function migrateFromPreviousMonth(prev) {
     // asked (and could resurrect edits they're about to discard). Show the carried rows as
     // unsaved instead; the previous month stays Staged until this month is saved, and the
     // _carriedFromId check above prevents duplicates on the next load.
+    // The source is marked Migrated right after the user's next successful save of this
+    // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
     if (hasChanges) {
+      pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
         showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep`, 'info');
@@ -634,7 +644,7 @@ async function migrateFromPreviousMonth(prev) {
     }
   } catch (e) {
     console.error('Migration error:', e);
-    showToast('Migration check failed: ' + e.message, 'error');
+    if (!isStale(seq)) showToast('Migration check failed: ' + e.message, 'error');
   }
 }
 
@@ -691,6 +701,7 @@ async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
     if (isStale(seq)) return false;   // month switched while loading — this result belongs elsewhere
     currentFileId       = fileId;
     currentFileModified = modified;
+    pendingCarrySource  = null;
     hasChanges = false; document.getElementById('syncBar').classList.remove('visible');
     // Rebuild schemas from the loaded file's actual keys
     buildSchemasFromData(obj);
@@ -745,6 +756,15 @@ async function uploadCurrentMonth() {
   if (changeSeq === editsAtStart) {   // edits made during the upload stay "unsaved"
     hasChanges = false;
     document.getElementById('syncBar').classList.remove('visible');
+  }
+  // This month (with whatever carried rows the user kept) is now on Drive — mark the
+  // previous month's staged rows Migrated. If this fails, the next load retries it and
+  // the _carriedFromId check stops kept rows being duplicated.
+  const carry = pendingCarrySource;
+  if (carry && carry.seq === seq) {
+    pendingCarrySource = null;
+    try { await driveUploadJson(carry.id, carry.data, carry.name); }
+    catch (e) { console.error('Carry-over source update failed:', e); }
   }
 }
 
@@ -1614,6 +1634,7 @@ function validateEdit(key, row, field, value) {
   if (!col || col.type !== 'number' || String(value ?? '').trim() === '') return '';
   if (!isMoneyText(value)) return 'Please enter a valid number';
   if (toNum(value) < 0) return `${col.label.replace(/\s*\(₹\)/, '')} can't be negative`;
+  if (toNum(value) > 0 && toPaise(value) === 0) return `${col.label.replace(/\s*\(₹\)/, '')} is less than ₹0.01`;
   if (toNum(value) > MAX_AMOUNT) return `${col.label.replace(/\s*\(₹\)/, '')} is too large (max ${fmt(MAX_AMOUNT)})`;
   if (key === 'lending' && (field === 'amount' || field === 'returned')) {
     const amount   = field === 'amount'   ? toNum(value) : toNum(row.amount);
@@ -1808,7 +1829,12 @@ async function discardChanges() {
   if (!ok) return;
   loadSeq++;   // abandon any load / carry-over still running on the edited data
   hasChanges=false; document.getElementById('syncBar').classList.remove('visible');
-  if (currentFileId) loadOrCreateCurrentMonth(); else { resetData(); switchTab(currentTab); }
+  // Drop the edited rows and unlink the file BEFORE reloading: if the reload fails or is
+  // slow, nothing discarded can still be on screen or reach Drive through a later Save
+  const hadFile = !!currentFileId;
+  currentFileId = null; currentFileModified = null;
+  resetData(); setFileStatus(false); switchTab(currentTab);
+  if (hadFile) loadOrCreateCurrentMonth();
 }
 
 // ── ADD ROW ───────────────────────────────────────────────────────────────
@@ -1832,7 +1858,7 @@ function showAddRow(key, title) {
         input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${(col.opts||[]).map(o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
       }
       else if (col.type==='date')     input = `<input type="date" class="form-input" name="${col.key}">`;
-      else if (col.type==='number')   input = `<input type="number" class="form-input" name="${col.key}" step="0.01" min="0">`;
+      else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off">`;
       else if (col.type==='textarea') input = `<textarea class="form-input" name="${col.key}" rows="2" placeholder="${col.label}"></textarea>`;
       else                            input = `<input type="text" class="form-input" name="${col.key}" placeholder="${col.label}">`;
       return `<div class="form-group"><label class="form-label">${col.label}${reqMark}</label>${input}</div>`;
@@ -2014,7 +2040,7 @@ function setFileStatus(linked) {
   el.className='file-status'+(linked?' linked':'');
   el.innerHTML=`<div class="dot"></div><span>${linked?getFileName():'No file'}</span>`;
 }
-function resetData() { data={}; SCHEMAS={}; prevMonth=null; }
+function resetData() { data={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; }
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 // Closing without choosing — the confirm dialog counts that as "No"

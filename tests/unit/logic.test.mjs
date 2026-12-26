@@ -277,3 +277,25 @@ describe('Save guards (audit: guards not covered by any test)', () => {
     assert.equal(app.__get('hasChanges'), true);
   });
 });
+
+describe('Round-3 fixes', () => {
+  test('inline amount that rounds to ₹0.00 is rejected', () => {
+    const app = appInMonth(2, 2026);
+    assert.match(app.validateEdit('income', {}, 'amount', '0.001'), /less than ₹0\.01/);
+    assert.equal(app.validateEdit('income', {}, 'amount', '0'), '');
+    assert.equal(app.validateEdit('income', {}, 'amount', '0.005'), '');   // rounds to ₹0.01
+  });
+  test('deferred carry-over: source marked Migrated only after the month is saved', async () => {
+    const app = appInMonth(2, 2026);
+    app.__set('currentFileId', 'f'); app.__set('hasChanges', true);
+    app.__set('data', { variable: [] }); app.switchTab = () => {};
+    const uploads = [];
+    app.driveUploadJson = async (id, obj) => { uploads.push([id, plain(obj).nextmonth?.map(r => [r.status, !!r._id])]); return {}; };
+    await app.migrateFromPreviousMonth({ id: 'feb', name: 'F', label: 'February 2026', data: { nextmonth: [
+      { source: 'X', amount: '5', targetSection: 'Variable', status: 'Staged' }] } });
+    assert.deepEqual(uploads, []);
+    await app.uploadCurrentMonth();
+    assert.deepEqual(uploads.map(u => u[0]), ['f', 'feb']);
+    assert.deepEqual(uploads[1][1], [['Migrated', true]]);   // id-less row got a stable _id
+  });
+});

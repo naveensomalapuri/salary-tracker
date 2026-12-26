@@ -103,7 +103,7 @@ The independent auditor reproduced two races of the class above that the first f
 ### BUG-022 — P2 — Carry-over auto-save uploaded unsaved edits, including edits the user then discarded
 - **Repro (auditor, executed):** month loads; previous-month download pending; user edits ₹100→₹5,000 and Discards; previous month lands; carry-over calls `uploadCurrentMonth()` → Drive holds ₹5,000.
 - **Fix:** if there are unsaved edits when carried rows arrive, they're added as unsaved (user saves), nothing is uploaded and the source stays Staged (idempotency key prevents duplicates later). Discard bumps `loadSeq` and reloads through the normal path.
-- **Test:** RACE-05, RACE-06, unit "carry-over with unsaved edits". **Status:** Fixed.
+- **Test:** RACE-05, RACE-06, unit "carry-over with unsaved edits". **Status:** Fixed for the reported scenario — but the round-2 fix itself introduced BUG-028 and BUG-029 (found by the second audit, fixed in round 3).
 
 ### BUG-023 — P3 — Regression introduced in round 1: `"section": null` made a file unloadable
 - **Fix:** null sections treated as empty again. **Test:** unit. **Status:** Fixed.
@@ -118,7 +118,28 @@ The independent auditor reproduced two races of the class above that the first f
 - **Found by:** widened property test. **Fix:** judged in paise. **Status:** Fixed.
 
 ### BUG-027 — P3 — Stale toasts: previous-month error after a month switch; carry-over toast named the wrong month
-- **Fix:** guarded / captured target month. **Status:** Fixed (code review).
+- **Fix:** guarded / captured target month; the carry-over error toast was still unguarded after round 2 (second audit) and is now guarded too. **Status:** Fixed (code review).
+
+## Found by the second independent audit (round 3) — fixed
+
+The second auditor verified F1/F4/F5/F6 fixed by execution and reproduced the race-guard mutation results, then found two **regressions introduced by round 2**:
+
+### BUG-028 — P2 — Regression: a carried row the user deleted came back and was auto-saved
+- **Repro (auditor, executed):** edit while the previous month is still downloading → carried row arrives unsaved, February stays Staged → user deletes the carried row and saves → next load re-carries it and auto-saves (₹450 expense the user deleted reappears).
+- **Root cause:** the unsaved carry-over path never marked the source Migrated after the user's own save.
+- **Fix:** `pendingCarrySource` — after the user's next successful save of this month, the previous month's staged rows are marked Migrated. Hand-edited staged rows without an `_id` now get a stable one, so retries can always recognise rows already carried (also fixes the related id-less duplicate).
+- **Test:** RACE-07, RACE-08 (both fail on round-2 code, pass now), unit "deferred carry-over". **Status:** Fixed.
+
+### BUG-029 — P2 — Regression: if the Discard reload failed, discarded edits stayed on screen as "saved" and a later Save wrote them to Drive
+- **Root cause:** round 2 routed Discard through `loadOrCreateCurrentMonth`, whose failure path only shows a toast; the edited data and file link survived.
+- **Fix:** Discard unlinks the file and clears the data *before* reloading; a failed or slow reload shows the Load card and nothing discarded can be saved (also closes the "Save during Discard reload" window, audit-2 #3).
+- **Test:** RACE-09 (fails on round-2 code), RACE-06. **Status:** Fixed.
+
+### BUG-030 — P3 — Inline edits accepted amounts that round to ₹0.00 (`0.001`); Add Entry used `type=number`, which accepts `1e3` and then reported it as invalid
+- **Fix:** inline validation rejects sub-paisa positives; Add Entry amount fields are text inputs (`inputmode="decimal"`) using the same validation. **Test:** unit. **Status:** Fixed.
+
+### TEST-02 — J-01 flake under full-suite load (audit-2)
+Cause: the test typed into the desktop table during the 50 ms before DataTables re-parents it. A human can't act in that window, so this is a test-timing issue, not a product defect (not proven either way beyond that analysis). The test now waits for DataTables like a user would; a 3× stress run (228 executions) produced no failures.
 
 ### TEST-01 — Test-quality findings from the audit
 BUG-002's test didn't isolate the backdrop fix → added BUG-002b. BUG-005's test had a conditional assertion → made unconditional. Property generators couldn't detect the precision fix → widened. E2E runs overwrote tracked screenshots → now written to `test-results/` unless `EVIDENCE_DIR` is set.

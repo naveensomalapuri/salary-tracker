@@ -43,6 +43,9 @@ test('J-01 month lifecycle: add income/expenses/savings/lending → dashboard �
   // Inline edit of a master row: Home Loan EMI paid (fixed, from master), Rent paid (semifixed)
   await app.tab('Fixed Exp');
   const mobile = await app.isMobile();
+  // Desktop: DataTables is set up 50 ms after render and re-parents the table — wait for it
+  // before typing, as a person would (avoids a timing flake seen under full-suite load)
+  if (!mobile) await expect(page.locator('.dataTables_wrapper #dataTable')).toBeVisible();
   const first = mobile ? page.locator('.row-card').first() : page.locator('#dataTable tbody tr').first();
   if (mobile) await first.locator('summary').click();
   // Fixed money columns in order: Total Loan Amount(0), Amount(1), Pending Amount(2)

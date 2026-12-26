@@ -190,12 +190,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3892,
+                  "duration": 4040,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:27.273Z",
+                  "startTime": "2026-12-26T09:02:57.912Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -211,14 +211,14 @@
               "results": [
                 {
                   "workerIndex": 5,
-                  "parallelIndex": 4,
+                  "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 3403,
+                  "duration": 3313,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:34.631Z",
+                  "startTime": "2026-12-26T09:03:05.977Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -247,12 +247,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 1170,
+                  "duration": 1203,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:27.277Z",
+                  "startTime": "2026-12-26T09:02:57.930Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -268,14 +268,14 @@
               "results": [
                 {
                   "workerIndex": 6,
-                  "parallelIndex": 1,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 1035,
+                  "duration": 891,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:34.774Z",
+                  "startTime": "2026-12-26T09:03:05.998Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -285,7 +285,7 @@
           ],
           "id": "4a79390d111f42c6b290-c642a90a01d3025863de",
           "file": "journeys.spec.mjs",
-          "line": 95,
+          "line": 98,
           "column": 1
         },
         {
@@ -304,12 +304,12 @@
                   "workerIndex": 2,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 1116,
+                  "duration": 1146,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:27.270Z",
+                  "startTime": "2026-12-26T09:02:57.914Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -325,14 +325,14 @@
               "results": [
                 {
                   "workerIndex": 7,
-                  "parallelIndex": 2,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 938,
+                  "duration": 853,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:34.810Z",
+                  "startTime": "2026-12-26T09:03:06.539Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -342,7 +342,7 @@
           ],
           "id": "4a79390d111f42c6b290-f2bec679e6de56178945",
           "file": "journeys.spec.mjs",
-          "line": 113,
+          "line": 116,
           "column": 1
         },
         {
@@ -361,12 +361,12 @@
                   "workerIndex": 3,
                   "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 938,
+                  "duration": 925,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:27.294Z",
+                  "startTime": "2026-12-26T09:02:57.918Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -382,14 +382,14 @@
               "results": [
                 {
                   "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 894,
+                  "duration": 826,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:35.042Z",
+                  "startTime": "2026-12-26T09:03:07.132Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -399,7 +399,7 @@
           ],
           "id": "4a79390d111f42c6b290-8b1b2730d6ab38f3fe88",
           "file": "journeys.spec.mjs",
-          "line": 123,
+          "line": 126,
           "column": 1
         },
         {
@@ -418,12 +418,12 @@
                   "workerIndex": 4,
                   "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 899,
+                  "duration": 916,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:27.266Z",
+                  "startTime": "2026-12-26T09:02:57.905Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -441,12 +441,12 @@
                   "workerIndex": 9,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 879,
+                  "duration": 791,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:35.629Z",
+                  "startTime": "2026-12-26T09:03:07.290Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -456,7 +456,7 @@
           ],
           "id": "4a79390d111f42c6b290-9f73dd5e128bbeffbe0b",
           "file": "journeys.spec.mjs",
-          "line": 138,
+          "line": 141,
           "column": 1
         },
         {
@@ -475,12 +475,12 @@
                   "workerIndex": 4,
                   "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 1256,
+                  "duration": 1235,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:28.358Z",
+                  "startTime": "2026-12-26T09:02:59.016Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -495,15 +495,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 7,
-                  "parallelIndex": 2,
+                  "workerIndex": 6,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 1372,
+                  "duration": 1233,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:35.887Z",
+                  "startTime": "2026-12-26T09:03:06.997Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -513,7 +513,7 @@
           ],
           "id": "4a79390d111f42c6b290-0aecb1cf2278daf66b70",
           "file": "journeys.spec.mjs",
-          "line": 151,
+          "line": 154,
           "column": 1
         },
         {
@@ -532,12 +532,12 @@
                   "workerIndex": 3,
                   "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 516,
+                  "duration": 504,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:28.403Z",
+                  "startTime": "2026-12-26T09:02:59.024Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -552,15 +552,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 6,
+                  "workerIndex": 7,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 578,
+                  "duration": 517,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:35.945Z",
+                  "startTime": "2026-12-26T09:03:07.525Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -570,7 +570,7 @@
           ],
           "id": "4a79390d111f42c6b290-40cfc0b079f5e5ea5f85",
           "file": "journeys.spec.mjs",
-          "line": 168,
+          "line": 171,
           "column": 1
         },
         {
@@ -589,12 +589,12 @@
                   "workerIndex": 2,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 757,
+                  "duration": 756,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:28.582Z",
+                  "startTime": "2026-12-26T09:02:59.248Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -609,15 +609,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 7,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 778,
+                  "duration": 835,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:36.104Z",
+                  "startTime": "2026-12-26T09:03:08.047Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -627,7 +627,7 @@
           ],
           "id": "4a79390d111f42c6b290-163de8c302df179b6e36",
           "file": "journeys.spec.mjs",
-          "line": 179,
+          "line": 182,
           "column": 1
         },
         {
@@ -646,12 +646,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 734,
+                  "duration": 730,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:28.631Z",
+                  "startTime": "2026-12-26T09:02:59.303Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -666,15 +666,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 6,
-                  "parallelIndex": 1,
+                  "workerIndex": 8,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 778,
+                  "duration": 880,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:36.530Z",
+                  "startTime": "2026-12-26T09:03:08.104Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -684,7 +684,7 @@
           ],
           "id": "4a79390d111f42c6b290-9c50f97ec79b7d638616",
           "file": "journeys.spec.mjs",
-          "line": 195,
+          "line": 198,
           "column": 1
         },
         {
@@ -703,12 +703,12 @@
                   "workerIndex": 3,
                   "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 692,
+                  "duration": 656,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:28.925Z",
+                  "startTime": "2026-12-26T09:02:59.535Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -723,15 +723,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 9,
-                  "parallelIndex": 0,
+                  "workerIndex": 6,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 670,
+                  "duration": 668,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:36.632Z",
+                  "startTime": "2026-12-26T09:03:08.236Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -741,7 +741,7 @@
           ],
           "id": "4a79390d111f42c6b290-48a5ebe427935289b200",
           "file": "journeys.spec.mjs",
-          "line": 211,
+          "line": 214,
           "column": 1
         },
         {
@@ -760,12 +760,12 @@
                   "workerIndex": 2,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 1455,
+                  "duration": 1524,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:29.342Z",
+                  "startTime": "2026-12-26T09:03:00.010Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -780,15 +780,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 4386,
+                  "duration": 4427,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:36.887Z",
+                  "startTime": "2026-12-26T09:03:08.303Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -798,7 +798,7 @@
           ],
           "id": "4a79390d111f42c6b290-34a4abc1db303be708eb",
           "file": "journeys.spec.mjs",
-          "line": 224,
+          "line": 227,
           "column": 1
         },
         {
@@ -817,12 +817,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 973,
+                  "duration": 938,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:29.369Z",
+                  "startTime": "2026-12-26T09:03:00.037Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -838,14 +838,14 @@
               "results": [
                 {
                   "workerIndex": 7,
-                  "parallelIndex": 2,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 1107,
+                  "duration": 1162,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:37.264Z",
+                  "startTime": "2026-12-26T09:03:08.885Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -855,7 +855,7 @@
           ],
           "id": "4a79390d111f42c6b290-7ebcdb2ad2daf6ea4057",
           "file": "journeys.spec.mjs",
-          "line": 246,
+          "line": 249,
           "column": 1
         },
         {
@@ -871,72 +871,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 4,
-                  "parallelIndex": 4,
-                  "status": "passed",
-                  "duration": 620,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-26T08:35:29.621Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            },
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "mobile-chromium",
-              "projectName": "mobile-chromium",
-              "results": [
-                {
-                  "workerIndex": 9,
-                  "parallelIndex": 0,
-                  "status": "passed",
-                  "duration": 659,
-                  "errors": [],
-                  "stdout": [],
-                  "stderr": [],
-                  "retry": 0,
-                  "startTime": "2026-12-26T08:35:37.308Z",
-                  "annotations": [],
-                  "attachments": []
-                }
-              ],
-              "status": "expected"
-            }
-          ],
-          "id": "4a79390d111f42c6b290-cd4ceae166bff737add0",
-          "file": "journeys.spec.mjs",
-          "line": 267,
-          "column": 1
-        },
-        {
-          "title": "J-14 master JSON editor refuses a malformed structure and saves a valid one",
-          "ok": true,
-          "tags": [],
-          "tests": [
-            {
-              "timeout": 30000,
-              "annotations": [],
-              "expectedStatus": "passed",
-              "projectId": "desktop-chromium",
-              "projectName": "desktop-chromium",
-              "results": [
-                {
                   "workerIndex": 3,
                   "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 786,
+                  "duration": 718,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:29.622Z",
+                  "startTime": "2026-12-26T09:03:00.195Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -952,14 +895,71 @@
               "results": [
                 {
                   "workerIndex": 6,
-                  "parallelIndex": 1,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 812,
+                  "duration": 702,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:37.313Z",
+                  "startTime": "2026-12-26T09:03:08.908Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "4a79390d111f42c6b290-cd4ceae166bff737add0",
+          "file": "journeys.spec.mjs",
+          "line": 270,
+          "column": 1
+        },
+        {
+          "title": "J-14 master JSON editor refuses a malformed structure and saves a valid one",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
+                  "status": "passed",
+                  "duration": 781,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:00.254Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-chromium",
+              "projectName": "mobile-chromium",
+              "results": [
+                {
+                  "workerIndex": 8,
+                  "parallelIndex": 4,
+                  "status": "passed",
+                  "duration": 780,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:08.988Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -969,7 +969,7 @@
           ],
           "id": "4a79390d111f42c6b290-bb6db45a37fe4c10bcc7",
           "file": "journeys.spec.mjs",
-          "line": 279,
+          "line": 282,
           "column": 1
         },
         {
@@ -985,15 +985,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 4,
-                  "parallelIndex": 4,
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 539,
+                  "duration": 460,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:30.248Z",
+                  "startTime": "2026-12-26T09:03:00.920Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1008,15 +1008,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 9,
-                  "parallelIndex": 0,
+                  "workerIndex": 5,
+                  "parallelIndex": 2,
                   "status": "passed",
                   "duration": 499,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:37.974Z",
+                  "startTime": "2026-12-26T09:03:09.401Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1026,7 +1026,7 @@
           ],
           "id": "4a79390d111f42c6b290-7c8379e3e41c97fab455",
           "file": "journeys.spec.mjs",
-          "line": 296,
+          "line": 299,
           "column": 1
         }
       ]
@@ -1053,12 +1053,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 809,
+                  "duration": 787,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:30.357Z",
+                  "startTime": "2026-12-26T09:03:00.990Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1074,14 +1074,14 @@
               "results": [
                 {
                   "workerIndex": 6,
-                  "parallelIndex": 1,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 744,
+                  "duration": 764,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:38.138Z",
+                  "startTime": "2026-12-26T09:03:09.623Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1107,15 +1107,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 3,
-                  "parallelIndex": 3,
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 870,
+                  "duration": 888,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:30.425Z",
+                  "startTime": "2026-12-26T09:03:01.050Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1130,15 +1130,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 5,
+                  "workerIndex": 8,
                   "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 757,
+                  "duration": 747,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:38.144Z",
+                  "startTime": "2026-12-26T09:03:09.783Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1164,15 +1164,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 4,
-                  "parallelIndex": 4,
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 2949,
+                  "duration": 3032,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:30.797Z",
+                  "startTime": "2026-12-26T09:03:01.405Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1187,15 +1187,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 7,
+                  "workerIndex": 5,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 6852,
+                  "duration": 6839,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:38.381Z",
+                  "startTime": "2026-12-26T09:03:09.917Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1224,12 +1224,12 @@
                   "workerIndex": 2,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 3105,
+                  "duration": 3101,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:30.815Z",
+                  "startTime": "2026-12-26T09:03:01.559Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1244,15 +1244,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 9,
-                  "parallelIndex": 0,
+                  "workerIndex": 7,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 7033,
+                  "duration": 7025,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:38.482Z",
+                  "startTime": "2026-12-26T09:03:10.059Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1281,12 +1281,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 567,
+                  "duration": 632,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:31.191Z",
+                  "startTime": "2026-12-26T09:03:01.781Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1302,14 +1302,14 @@
               "results": [
                 {
                   "workerIndex": 6,
-                  "parallelIndex": 1,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 4470,
+                  "duration": 4472,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:38.885Z",
+                  "startTime": "2026-12-26T09:03:10.390Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1335,15 +1335,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 3,
-                  "parallelIndex": 3,
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 409,
+                  "duration": 439,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:31.300Z",
+                  "startTime": "2026-12-26T09:03:01.944Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1358,15 +1358,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 5,
+                  "workerIndex": 8,
                   "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 379,
+                  "duration": 391,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:38.905Z",
+                  "startTime": "2026-12-26T09:03:10.531Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1395,12 +1395,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 535,
+                  "duration": 560,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:31.368Z",
+                  "startTime": "2026-12-26T09:03:02.141Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1415,15 +1415,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 5,
+                  "workerIndex": 8,
                   "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 4462,
+                  "duration": 4474,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:39.286Z",
+                  "startTime": "2026-12-26T09:03:10.924Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1449,15 +1449,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 3,
-                  "parallelIndex": 3,
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 372,
+                  "duration": 406,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:31.712Z",
+                  "startTime": "2026-12-26T09:03:02.389Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1472,15 +1472,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
                   "duration": 428,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:41.280Z",
+                  "startTime": "2026-12-26T09:03:12.737Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1509,12 +1509,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 368,
+                  "duration": 406,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:31.765Z",
+                  "startTime": "2026-12-26T09:03:02.417Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1529,15 +1529,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 431,
+                  "duration": 448,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:41.710Z",
+                  "startTime": "2026-12-26T09:03:13.166Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1566,12 +1566,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 383,
+                  "duration": 384,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:31.906Z",
+                  "startTime": "2026-12-26T09:03:02.709Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1586,15 +1586,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 393,
+                  "duration": 408,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:42.144Z",
+                  "startTime": "2026-12-26T09:03:13.616Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1620,15 +1620,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 3,
-                  "parallelIndex": 3,
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 617,
+                  "duration": 635,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:32.089Z",
+                  "startTime": "2026-12-26T09:03:02.797Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1643,15 +1643,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 682,
+                  "duration": 679,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:42.539Z",
+                  "startTime": "2026-12-26T09:03:14.026Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1680,12 +1680,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 376,
+                  "duration": 402,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:32.138Z",
+                  "startTime": "2026-12-26T09:03:02.826Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1700,15 +1700,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 451,
+                  "duration": 443,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:43.223Z",
+                  "startTime": "2026-12-26T09:03:14.707Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1737,12 +1737,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1449,
+                  "duration": 1439,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:32.293Z",
+                  "startTime": "2026-12-26T09:03:03.096Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1758,14 +1758,14 @@
               "results": [
                 {
                   "workerIndex": 6,
-                  "parallelIndex": 1,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 5460,
+                  "duration": 5415,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:43.357Z",
+                  "startTime": "2026-12-26T09:03:14.864Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1794,12 +1794,12 @@
                   "workerIndex": 1,
                   "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 1426,
+                  "duration": 1453,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:32.516Z",
+                  "startTime": "2026-12-26T09:03:03.231Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1814,15 +1814,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 8,
-                  "parallelIndex": 3,
+                  "workerIndex": 9,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 5456,
+                  "duration": 5437,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:43.676Z",
+                  "startTime": "2026-12-26T09:03:15.153Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1848,15 +1848,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 3,
-                  "parallelIndex": 3,
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 1529,
+                  "duration": 1612,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:32.709Z",
+                  "startTime": "2026-12-26T09:03:03.436Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1871,15 +1871,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 5,
+                  "workerIndex": 8,
                   "parallelIndex": 4,
                   "status": "passed",
-                  "duration": 5468,
+                  "duration": 5474,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:43.750Z",
+                  "startTime": "2026-12-26T09:03:15.399Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1905,15 +1905,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 0,
-                  "parallelIndex": 0,
+                  "workerIndex": 3,
+                  "parallelIndex": 3,
                   "status": "passed",
-                  "duration": 1253,
+                  "duration": 1236,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:33.745Z",
+                  "startTime": "2026-12-26T09:03:04.443Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1928,15 +1928,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 7,
+                  "workerIndex": 5,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 1210,
+                  "duration": 1206,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:45.236Z",
+                  "startTime": "2026-12-26T09:03:16.771Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1962,15 +1962,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 4,
-                  "parallelIndex": 4,
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 513,
+                  "duration": 497,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:33.750Z",
+                  "startTime": "2026-12-26T09:03:04.537Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1985,15 +1985,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 9,
-                  "parallelIndex": 0,
+                  "workerIndex": 7,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 488,
+                  "duration": 495,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:45.519Z",
+                  "startTime": "2026-12-26T09:03:17.086Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2022,12 +2022,12 @@
                   "workerIndex": 2,
                   "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 542,
+                  "duration": 561,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:33.925Z",
+                  "startTime": "2026-12-26T09:03:04.666Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2042,15 +2042,15 @@
               "projectName": "mobile-chromium",
               "results": [
                 {
-                  "workerIndex": 9,
-                  "parallelIndex": 0,
+                  "workerIndex": 7,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 551,
+                  "duration": 605,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:46.009Z",
+                  "startTime": "2026-12-26T09:03:17.583Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2084,7 +2084,64 @@
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:33.945Z",
+                  "startTime": "2026-12-26T09:03:04.686Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-chromium",
+              "projectName": "mobile-chromium",
+              "results": [
+                {
+                  "workerIndex": 5,
+                  "parallelIndex": 2,
+                  "status": "passed",
+                  "duration": 4441,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:17.979Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-6c0434e354a3fdf0eb54",
+          "file": "regressions.spec.mjs",
+          "line": 283,
+          "column": 1
+        },
+        {
+          "title": "RACE-07 (audit-2 #1) a carried row deleted before saving stays deleted after reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1759,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:05.036Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2100,14 +2157,14 @@
               "results": [
                 {
                   "workerIndex": 7,
-                  "parallelIndex": 2,
+                  "parallelIndex": 1,
                   "status": "passed",
-                  "duration": 4429,
+                  "duration": 1723,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:46.448Z",
+                  "startTime": "2026-12-26T09:03:18.191Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2115,9 +2172,123 @@
               "status": "expected"
             }
           ],
-          "id": "5e384a31ebc52fb38593-6c0434e354a3fdf0eb54",
+          "id": "5e384a31ebc52fb38593-468fc5a0980913601cbf",
           "file": "regressions.spec.mjs",
-          "line": 283,
+          "line": 299,
+          "column": 1
+        },
+        {
+          "title": "RACE-08 (audit-2 #1b) carried rows kept and saved are not duplicated on reload",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 4,
+                  "status": "passed",
+                  "duration": 1565,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:05.051Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-chromium",
+              "projectName": "mobile-chromium",
+              "results": [
+                {
+                  "workerIndex": 7,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1514,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:19.915Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-730c3c736a53d1ee378a",
+          "file": "regressions.spec.mjs",
+          "line": 323,
+          "column": 1
+        },
+        {
+          "title": "RACE-09 (audit-2 #2/#3) Discard whose reload fails leaves nothing discarded on screen or savable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop-chromium",
+              "projectName": "desktop-chromium",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 1,
+                  "status": "passed",
+                  "duration": 1013,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:05.178Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "mobile-chromium",
+              "projectName": "mobile-chromium",
+              "results": [
+                {
+                  "workerIndex": 6,
+                  "parallelIndex": 3,
+                  "status": "passed",
+                  "duration": 960,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-26T09:03:20.281Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "5e384a31ebc52fb38593-681a483eafed0dc29425",
+          "file": "regressions.spec.mjs",
+          "line": 343,
           "column": 1
         }
       ]
@@ -2141,15 +2312,15 @@
               "projectName": "desktop-chromium",
               "results": [
                 {
-                  "workerIndex": 3,
-                  "parallelIndex": 3,
+                  "workerIndex": 2,
+                  "parallelIndex": 2,
                   "status": "passed",
-                  "duration": 328,
+                  "duration": 389,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:34.245Z",
+                  "startTime": "2026-12-26T09:03:05.235Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2167,12 +2338,12 @@
                   "workerIndex": 9,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 395,
+                  "duration": 388,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-26T08:35:46.564Z",
+                  "startTime": "2026-12-26T09:03:20.594Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -2190,9 +2361,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-26T08:35:26.569Z",
-    "duration": 24334.641,
-    "expected": 70,
+    "startTime": "2026-12-26T09:02:57.194Z",
+    "duration": 25252.285999999996,
+    "expected": 76,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0
