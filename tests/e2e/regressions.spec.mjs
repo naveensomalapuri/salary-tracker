@@ -330,9 +330,10 @@ test('RACE-08 (audit-2 #1b) carried rows kept and saved are not duplicated on re
   await page.evaluate(() => updateCell('income', 'i1', 'amount', '200'));
   release();
   await expect.poll(() => page.evaluate(() => (data.variable || []).length)).toBe(1);
-  drive.failNext = { kind: 'upload', status: 503 };          // first save fails, carry stays pending
-  await page.locator('#saveBtn').click();                    // first upload fails → retry
-  await expect(page.locator('#toast')).toContainText(/Save error/);
+  drive.failNext = { kind: 'upload', status: 503, times: Infinity };   // first save fails, carry stays pending
+  await page.locator('#saveBtn').click();
+  await expect(page.locator('#toast')).toContainText(/Save error/, { timeout: 10_000 });
+  drive.failNext = null;
   await page.locator('#saveBtn').click();
   await expect.poll(() => drive.content(MARCH).variable.length).toBe(1);
   // the save is complete only once February's row is marked Migrated (until then the
@@ -369,10 +370,12 @@ test('RACE-09 (audit-2 #2/#3) Discard whose reload fails leaves nothing discarde
   drive.put(MARCH, monthFile({ income: [{ _id: 'i1', sno: 1, source: 'Pay', amount: '100', status: 'Paid' }] }));
   await app.open(); await app.signIn(); await app.waitLoaded();
   await page.evaluate(() => updateCell('income', 'i1', 'amount', '5000'));
-  drive.failNext = { kind: 'list', status: 500 };
+  drive.failNext = { kind: 'list', status: 500, times: Infinity };
   await page.getByRole('button', { name: /Discard/ }).click();
   await app.confirm(true, 'Discard Changes?');
-  await page.waitForTimeout(500);
+  await expect.poll(() => drive.log.filter(l => l.kind === 'failed-list').length, { timeout: 10_000 }).toBe(4);
+  drive.failNext = null;
+  await page.waitForTimeout(300);
   expect(await page.evaluate(() => [currentFileId, (data.income || []).length])).toEqual([null, 0]);
   await expect(page.locator('#content')).not.toContainText('₹5,000.00');
   await page.evaluate(() => saveToGDrive());                 // no file → only (re)loads

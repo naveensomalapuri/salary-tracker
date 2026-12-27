@@ -72,3 +72,39 @@ Screenshots of every new element, light and dark, at desktop 1280 and phone 390:
   1. On the phone, open the site directly in Chrome and tap Continue with Google.
   2. Leave the app open for more than an hour, then tap Save. It should reconnect in place, or show Continue.
 - Whether `navigator.userActivation` behaves on the owner's phone browser as the specs describe. If it isn't supported there, the app falls back to the Continue bar.
+
+
+---
+
+# Round 2: Drive retry with backoff (item I)
+
+- **Branch:** `product/drive-retry`, based on `main` @ 92d248f (round 1 merged and live).
+
+## Change
+- **What is retried:** reads (list, download, metadata) and PATCH uploads. They are retried after a dropped connection, HTTP 429/500/502/503/504, or a 403 whose reason is `rateLimitExceeded`/`userRateLimitExceeded`.
+- **How:** up to 3 retries, with exponential backoff of 0.4 s → 0.8 s → 1.6 s plus up to 0.25 s of jitter. This follows Google's Drive "Handle errors" guide (see TECHNICAL_AND_COMPLIANCE_RESEARCH.md §4).
+- **Never retried: creating a file (POST).** If the first attempt reached Drive, a retry would create a duplicate month file.
+- **Final failures:** 400, 401, 404 and other 403s. They fail exactly as before.
+- **Download:** the `acknowledgeAbuse` second try now runs only after a 403 (it used to run after any failure).
+- **Why it's safe to repeat a save:** a PATCH replaces the whole file with the same content, so repeating it is idempotent. Edits made during a save still stay "unsaved", and the stale-month guards run after the request returns, as before.
+
+## Tests
+- **Unit:** `tests/unit/drive-retry.test.mjs`, 6 tests:
+  - transient errors are retried
+  - only rate-limit 403s are retried
+  - 400 and 404 are final
+  - the retry cap is 4 attempts
+  - creating a file is never retried
+  - the `acknowledgeAbuse` try happens only after a 403
+- **E2E:** FEAT-I. A brief outage while loading recovers. A single 503 on Save is saved once, with no error. A failed create makes one attempt and leaves no file. "Not found" makes one request. **It fails on the previous code.**
+- **Updated existing tests:** J-05, RACE-08 and RACE-09 simulate "Drive stays down" with `times: Infinity`. J-05 also asserts exactly 4 attempts.
+
+## Results (final code of round 2)
+
+| Check | Result |
+|---|---|
+| Unit | **90 / 90** |
+| Lint | OK |
+| Browser, 5 projects | **371 passed, 0 failed, 0 flaky, 14 skipped by design** |
+
+Not verified: behaviour against real Drive outages (only simulated).

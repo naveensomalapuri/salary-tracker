@@ -500,10 +500,35 @@ window.addEventListener('beforeunload', (e) => {
 // ── DRIVE REST API ────────────────────────────────────────────────────────
 const H = () => ({ 'Authorization':'Bearer '+accessToken });
 
+// Transient Drive failures (a dropped connection, 429, 5xx, or a 403 that Google marks as a
+// rate limit) are retried with exponential backoff + jitter, as Google's Drive guide advises.
+// Only idempotent requests use this — reads, and PATCH uploads that replace the whole file.
+// Creating a file (POST) is never retried: if the first attempt reached Drive, a retry would
+// make a duplicate month file.
+const DRIVE_RETRIES = 3;
+let driveRetryBaseMs = 400;   // first wait ≈ 0.4 s, then 0.8 s, 1.6 s (+ up to 0.25 s jitter)
+async function isTransientDriveError(r) {
+  if ([429, 500, 502, 503, 504].includes(r.status)) return true;
+  if (r.status !== 403) return false;
+  try {
+    const e = await r.clone().json();
+    return (e.error?.errors || []).some(x => /rateLimitExceeded|userRateLimitExceeded/.test(x.reason || ''));
+  } catch (_) { return false; }
+}
+async function driveFetch(url, opts = {}) {
+  for (let attempt = 0; ; attempt++) {
+    let r;
+    try { r = await fetch(url, { ...opts, headers: H() }); }
+    catch (e) { if (attempt >= DRIVE_RETRIES) throw e; }          // network error
+    if (r && (r.ok || attempt >= DRIVE_RETRIES || !(await isTransientDriveError(r)))) return r;
+    await new Promise(res => setTimeout(res, driveRetryBaseMs * 2 ** attempt + Math.random() * 250));
+    await ensureFreshToken();
+  }
+}
 async function driveList(q) {
   await ensureFreshToken();
   const p = new URLSearchParams({ q, fields:'files(id,name,mimeType)', pageSize:'10' });
-  const r = await fetch('https://www.googleapis.com/drive/v3/files?'+p, { headers:H() });
+  const r = await driveFetch('https://www.googleapis.com/drive/v3/files?'+p);
   if (!r.ok) throw new Error('List failed: '+r.status);
   return (await r.json()).files || [];
 }
@@ -514,12 +539,15 @@ async function driveDownloadText(fileId) {
   const baseUrl = `https://www.googleapis.com/drive/v3/files/${fileId}`;
 
   // Try 1: standard download (owned files)
-  const r1 = await fetch(`${baseUrl}?alt=media&supportsAllDrives=true`, { headers: H() });
+  const r1 = await driveFetch(`${baseUrl}?alt=media&supportsAllDrives=true`);
   if (r1.ok) return r1.text();
 
-  // Try 2: with acknowledgeAbuse (shared/external files that trigger virus scan warning)
-  const r2 = await fetch(`${baseUrl}?alt=media&acknowledgeAbuse=true&supportsAllDrives=true`, { headers: H() });
-  if (r2.ok) return r2.text();
+  // Try 2, only for a 403: with acknowledgeAbuse (shared files that trigger the virus-scan warning)
+  let r2 = r1;
+  if (r1.status === 403) {
+    r2 = await driveFetch(`${baseUrl}?alt=media&acknowledgeAbuse=true&supportsAllDrives=true`);
+    if (r2.ok) return r2.text();
+  }
 
   // Both failed — surface a clear error
   let msg = 'HTTP ' + r2.status;
@@ -535,7 +563,7 @@ async function driveDownloadText(fileId) {
 }
 async function driveGetModifiedTime(fileId) {
   await ensureFreshToken();
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime&supportsAllDrives=true`, { headers:H() });
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime&supportsAllDrives=true`);
   if (!r.ok) throw new Error('Metadata fetch failed: '+r.status);
   return (await r.json()).modifiedTime || null;
 }
@@ -544,8 +572,8 @@ async function driveUploadJson(fileId, obj, name) {
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify({name})], {type:'application/json'}));
   form.append('file',     new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
-  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id,name,modifiedTime`, {
-    method:'PATCH', headers:H(), body:form
+  const r = await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id,name,modifiedTime`, {
+    method:'PATCH', body:form
   });
   if (!r.ok) throw new Error('Upload failed: '+r.status+' '+(await r.text()));
   return r.json();
