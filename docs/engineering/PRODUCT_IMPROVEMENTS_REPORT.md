@@ -76,35 +76,46 @@ Screenshots of every new element, light and dark, at desktop 1280 and phone 390:
 
 ---
 
-# Round 2: Drive retry with backoff (item I)
+# Round 2: Drive read retry with backoff (item I)
 
-- **Branch:** `product/drive-retry`, based on `main` @ 92d248f (round 1 merged and live).
+- **Branch:** `product/drive-retry` (PR #4), based on `main` @ 92d248f (round 1 merged and live).
 
-## Change
-- **What is retried:** reads (list, download, metadata) and PATCH uploads. They are retried after a dropped connection, HTTP 429/500/502/503/504, or a 403 whose reason is `rateLimitExceeded`/`userRateLimitExceeded`.
-- **How:** up to 3 retries, with exponential backoff of 0.4 s → 0.8 s → 1.6 s plus up to 0.25 s of jitter. This follows Google's Drive "Handle errors" guide (see TECHNICAL_AND_COMPLIANCE_RESEARCH.md §4).
-- **Never retried: creating a file (POST).** If the first attempt reached Drive, a retry would create a duplicate month file.
-- **Final failures:** 400, 401, 404 and other 403s. They fail exactly as before.
-- **Download:** the `acknowledgeAbuse` second try now runs only after a 403 (it used to run after any failure).
-- **Why it's safe to repeat a save:** a PATCH replaces the whole file with the same content, so repeating it is idempotent. Edits made during a save still stay "unsaved", and the stale-month guards run after the request returns, as before.
+## Change (final)
+- **Reads only:** list, download and metadata are retried after a dropped connection, HTTP 429/500/502/503/504, or a 403 whose reason is `rateLimitExceeded`/`userRateLimitExceeded`.
+- **Backoff:** up to 3 retries, 0.4 s → 0.8 s → 1.6 s plus up to 0.25 s of jitter, per Google's Drive "Handle errors" guide.
+- **Final errors:** 400, 401, 404 and other 403s fail as before. The `acknowledgeAbuse` second download try now runs only after a 403.
+- **Writes are never retried.** That covers saves (PATCH) and file creation (POST). A failed save keeps the edits unsaved and shows the error, exactly as before. The user taps Save again.
+- **Robustness:** if the DataTables library fails to load, the table now shows plain instead of throwing.
+
+## Why writes are not retried: review finding on PR #4 (P1, fixed before merge)
+- **First version:** retried PATCH saves too.
+- **The problem:** the independent review reproduced a silent overwrite.
+  1. The automatic carry-over save got a 503 and waited to retry.
+  2. Meanwhile the user saved a new row.
+  3. The delayed retry then wrote the *older* payload over it.
+  4. No warning appeared: the conflict check passed, `hasChanges` was false, and the sync bar was hidden.
+- **The same window applied** to master.json syncs and the carry-over source update.
+- **Fix:** retry reads only.
+- **Regression test:** FEAT-I2 replays that scenario. It **fails on the PR's first version (edc574e)** and passes now.
+
+## Test-infrastructure fix found while verifying the pushed commit
+- **What happened:** in a clean checkout, one full run failed FEAT-A2 because the browser blocked DataTables with an **SRI mismatch**.
+- **Live site:** I checked the CDN files against the pinned hashes, 3 downloads each, and all three match. The live site is unaffected.
+- **Cause:** the test fixture's shared CDN cache was written non-atomically by parallel workers, so one worker read a half-written file.
+- **Fix:** the cache now writes atomically (temp file + rename) and never caches failed downloads.
 
 ## Tests
-- **Unit:** `tests/unit/drive-retry.test.mjs`, 6 tests:
-  - transient errors are retried
+- **Unit:** `tests/unit/drive-retry.test.mjs`, 7 tests:
+  - transient read errors are retried
   - only rate-limit 403s are retried
   - 400 and 404 are final
-  - the retry cap is 4 attempts
+  - the cap is 4 attempts
+  - **a save is never retried**
   - creating a file is never retried
   - the `acknowledgeAbuse` try happens only after a 403
-- **E2E:** FEAT-I. A brief outage while loading recovers. A single 503 on Save is saved once, with no error. A failed create makes one attempt and leaves no file. "Not found" makes one request. **It fails on the previous code.**
-- **Updated existing tests:** J-05, RACE-08 and RACE-09 simulate "Drive stays down" with `times: Infinity`. J-05 also asserts exactly 4 attempts.
+- **E2E:**
+  - **FEAT-I:** a brief outage while loading recovers. A failed save makes 1 attempt, keeps the edit and works on the next tap. A failed create makes 1 attempt and leaves no file. "Not found" makes 1 request.
+  - **FEAT-I2:** the review's overwrite scenario.
+- **Updated existing tests:** J-05 now asserts exactly 1 save attempt. RACE-08 and RACE-09 simulate "Drive stays down" with `times: Infinity`.
 
-## Results (final code of round 2)
-
-| Check | Result |
-|---|---|
-| Unit | **90 / 90** |
-| Lint | OK |
-| Browser, 5 projects | **371 passed, 0 failed, 0 flaky, 14 skipped by design** |
-
-Not verified: behaviour against real Drive outages (only simulated).
+RESULTS2_PLACEHOLDER

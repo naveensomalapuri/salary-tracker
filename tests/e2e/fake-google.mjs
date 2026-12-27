@@ -84,7 +84,12 @@ export class FakeDrive {
       const file = path.join(CACHE_DIR, Buffer.from(url).toString('base64url'));
       if (!fs.existsSync(file)) {
         const resp = await r.fetch();
-        fs.writeFileSync(file, await resp.body());
+        if (!resp.ok()) return r.fulfill({ response: resp });            // never cache a failed download
+        // parallel workers share the cache: write to a temp file and rename (atomic), so no
+        // worker can read a half-written file (seen once as an SRI mismatch in a clean checkout)
+        const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, await resp.body());
+        fs.renameSync(tmp, file);
       }
       const ct = url.endsWith('.css') ? 'text/css' : 'text/javascript';
       await r.fulfill({ body: fs.readFileSync(file), contentType: ct, headers: { 'access-control-allow-origin': '*' } });

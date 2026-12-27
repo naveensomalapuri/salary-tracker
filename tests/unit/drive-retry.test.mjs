@@ -50,6 +50,11 @@ describe('I. Drive retry policy', () => {
     await assert.rejects(app.driveList('q'), /List failed: 503/);
     assert.equal(calls.length, 4);
   });
+  test('saving (PATCH upload) is never retried — a late retry could overwrite a newer save', async () => {
+    const { app, calls } = appWithFetch([{ status: 503 }, { status: 200, body: { id: 'f' } }]);
+    await assert.rejects(app.driveUploadJson('f', { a: 1 }, 'X.json'), /Upload failed: 503/);
+    assert.equal(calls.length, 1);
+  });
   test('creating a file is never retried', async () => {
     const { app, calls } = appWithFetch([{ status: 503 }, { status: 200, body: { id: 'dup' } }]);
     await assert.rejects(app.driveCreateJson('X.json', {}, 'folder'), /Create failed: 503/);
