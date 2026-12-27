@@ -58,9 +58,11 @@ for (const size of SIZES) {
     test.use({ viewport: { width: size.width, height: size.height } });
 
     test(`screens at ${size.name}`, async ({ page, drive, app }) => {
-      test.skip(test.info().project.name !== 'desktop-chromium', 'visual pass runs once, in the desktop project');
+      // Runs once per desktop browser engine (the viewport is set per size); mobile projects skip
+      const proj = test.info().project.name;
+      test.skip(!proj.startsWith('desktop-'), 'visual pass runs in the desktop projects');
       test.setTimeout(120_000);
-      const dir = `${OUT}/${size.name}`;
+      const dir = proj === 'desktop-chromium' ? `${OUT}/${size.name}` : `${OUT}/${proj.replace('desktop-', '')}/${size.name}`;
       const shot = async (name, full = true) => {
         await page.waitForTimeout(120);
         await page.screenshot({ path: `${dir}/${name}.png`, fullPage: full });
