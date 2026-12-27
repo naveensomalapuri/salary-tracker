@@ -275,6 +275,7 @@ const ICONS = {
   bank:        '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 20 7H4z"/>',
   arrowUp:     '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   arrowDown:   '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  search:      '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   bell:        '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   chartBar:    '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h3"/>',
   trendingUp:  '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
@@ -344,57 +345,124 @@ function buildSchemasFromData(masterObj) {
 
 
 // ── SIGN IN ───────────────────────────────────────────────────────────────
+// Google's sign-in window must be opened *inside* the user's tap: phone browsers block or
+// mishandle a popup opened later (e.g. once a script finishes downloading). So the GIS script
+// is preloaded when the page opens, and the token is requested synchronously in the click.
+let tokenClientFor = '';      // client id the current token client was built with
+let pendingSignIn  = false;   // a tap arrived before GIS finished loading
+let sessionTimer   = null;
+function gisReady() { return typeof google !== 'undefined' && !!(google.accounts && google.accounts.oauth2); }
 function handleGoogleSignIn() {
   if (!CLIENT_ID) { openSettingsModal(); return; }
+  if (ensureTokenClient()) { requestToken(); return; }
+  // GIS isn't loaded yet (slow network): request as soon as it is
+  pendingSignIn = true;
+  showToast('Loading Google Sign-In...','info');
   loadGIS();
 }
 function loadGIS() {
-  if (typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) { initTokenClient(); return; }
-  if (gisLoaded) return;
+  if (gisReady()) { onGisReady(); return; }
+  if (gisLoaded) return;            // already downloading
   gisLoaded = true;
-  showToast('Loading Google Sign-In...','info');
   const s = document.createElement('script');
   s.src = 'https://accounts.google.com/gsi/client';
   s.async = true;
-  s.onload  = initTokenClient;
-  s.onerror = () => { gisLoaded=false; showToast('Network error loading Google API','error'); };
+  s.onload  = onGisReady;
+  s.onerror = () => {
+    gisLoaded = false;
+    if (pendingSignIn) { pendingSignIn = false; showToast('Network error loading Google API','error'); }
+  };
   document.head.appendChild(s);
 }
-function initTokenClient() {
+function ensureTokenClient() {
+  if (!gisReady()) return false;
+  if (tokenClient && tokenClientFor === CLIENT_ID) return true;
   try {
     tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID, scope: SCOPES, callback: onTokenResponse
+      client_id: CLIENT_ID, scope: SCOPES, callback: onTokenResponse, error_callback: onTokenError
     });
-    tokenClient.requestAccessToken({ prompt:'' });
-  } catch(e) { gisLoaded=false; showToast('Error: '+e.message,'error'); }
+    tokenClientFor = CLIENT_ID;
+    return true;
+  } catch(e) { showToast('Error: '+e.message,'error'); return false; }
+}
+function onGisReady() {
+  if (!pendingSignIn || !ensureTokenClient()) return;
+  pendingSignIn = false;
+  requestToken();
+}
+function requestToken() {
+  try { tokenClient.requestAccessToken({ prompt:'' }); return true; }
+  catch(e) { showToast('Error: '+e.message,'error'); return false; }
+}
+// The sign-in window itself failed (no token response is sent in these cases)
+function onTokenError(err) {
+  const type = err && err.type;
+  finishRefresh(new Error(SESSION_EXPIRED_MSG));
+  if (type === 'popup_failed_to_open')
+    showToast('The Google sign-in window was blocked. Allow pop-ups for this site, then tap again.','error');
+  else if (type === 'popup_closed')
+    showToast('Sign-in window closed before finishing.','info');
+  else
+    showToast('Sign-in error: ' + ((err && (err.message || type)) || 'unknown'),'error');
 }
 function onTokenResponse(resp) {
-  if (resp.error) { showToast('Sign-in failed: '+resp.error,'error'); gisLoaded=false; return; }
+  if (resp.error) { finishRefresh(new Error(SESSION_EXPIRED_MSG)); showToast('Sign-in failed: '+resp.error,'error'); return; }
   accessToken = resp.access_token;
-  // Google tokens expire in 3600s; refresh 5 min early to be safe
+  // Google tokens expire in 3600s; treat them as expired 5 min early to be safe
   tokenExpiresAt = Date.now() + ((resp.expires_in || 3600) - 300) * 1000;
-  // Silent refreshes reuse this callback — only run the sign-in flow once,
-  // otherwise a refresh would reload the month file and wipe unsaved edits.
-  if (signedIn) return;
+  clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(showSessionExpired, tokenExpiresAt - Date.now());
+  document.getElementById('sessionBar').hidden = true;
+  if (refreshWaiter) { finishRefresh(null); return; }       // renewed inside a tap: the waiting request carries on
+  // A reconnect reuses this callback — only run the sign-in flow once,
+  // otherwise it would reload the month file and wipe unsaved edits.
+  if (signedIn) { showToast('Reconnected to Google Drive','success'); return; }
   signedIn = true;
   onSignedIn();
 }
 
-// Call this before every Drive API request to silently refresh if near-expired
+// Called before every Drive request. An expired token is renewed only while the current
+// tap still counts as a user action (then Google's window may open — e.g. the Save tap or a
+// "Yes" in a dialog); otherwise the request fails, a "Continue" bar asks for a tap, and
+// unsaved edits are untouched. A popup the user never tapped for is never opened.
+const SESSION_EXPIRED_MSG = 'Your Google session expired. Tap "Continue" to reconnect — unsaved changes are kept.';
+let refreshWaiter = null;
 function ensureFreshToken() {
-  return new Promise((resolve, reject) => {
-    if (Date.now() < tokenExpiresAt) { resolve(); return; }
-    // Token expired or expiring — request a new one silently
-    try {
-      tokenClient.requestAccessToken({ prompt: '' });
-      // onTokenResponse will fire and update accessToken/tokenExpiresAt
-      // We resolve after a short wait; Drive calls will then use fresh token
-      const check = setInterval(() => {
-        if (Date.now() < tokenExpiresAt) { clearInterval(check); resolve(); }
-      }, 200);
-      setTimeout(() => { clearInterval(check); reject(new Error('Token refresh timed out. Please sign in again.')); }, 8000);
-    } catch(e) { reject(e); }
-  });
+  if (!signedIn || !accessToken) return Promise.reject(new Error('Not signed in'));
+  if (Date.now() < tokenExpiresAt) return Promise.resolve();
+  if (refreshWaiter) return refreshWaiter.promise;            // one renewal for concurrent calls
+  const inTap = typeof navigator !== 'undefined' && navigator.userActivation && navigator.userActivation.isActive;
+  if (inTap && ensureTokenClient()) {
+    let res, rej;
+    const promise = new Promise((a, b) => { res = a; rej = b; });
+    refreshWaiter = { promise, res, rej, timer: setTimeout(() => finishRefresh(new Error(SESSION_EXPIRED_MSG)), 120000) };
+    if (!requestToken()) finishRefresh(new Error(SESSION_EXPIRED_MSG));
+    return promise;
+  }
+  showSessionExpired();
+  return Promise.reject(new Error(SESSION_EXPIRED_MSG));
+}
+function finishRefresh(err) {
+  const w = refreshWaiter;
+  if (!w) return;
+  refreshWaiter = null;
+  clearTimeout(w.timer);
+  if (err) { showSessionExpired(); w.rej(err); } else w.res();
+}
+function showSessionExpired() {
+  if (!signedIn) return;
+  const bar = document.getElementById('sessionBar');
+  const wasHidden = bar.hidden;
+  bar.hidden = false;
+  if (wasHidden && bar.scrollIntoView) {                     // it may be above the visible area
+    bar.scrollIntoView({ block: 'nearest' });
+    const btn = bar.querySelector('button');
+    if (btn) btn.focus({ preventScroll: true });
+  }
+}
+function reconnectGoogle() {
+  if (ensureTokenClient()) requestToken();
+  else { pendingSignIn = true; loadGIS(); }
 }
 function onSignedIn() {
   document.getElementById('splash').style.display='none';
@@ -414,7 +482,9 @@ async function signOut() {
   if (accessToken && typeof google!=='undefined') google.accounts.oauth2.revoke(accessToken,()=>{});
   loadSeq++;
   accessToken=null; tokenExpiresAt=0; signedIn=false;
-  currentFileId=null; currentFileModified=null; gisLoaded=false;
+  currentFileId=null; currentFileModified=null;
+  clearTimeout(sessionTimer); document.getElementById('sessionBar').hidden = true;
+  finishRefresh(new Error('Not signed in'));
   hasChanges=false;
   document.getElementById('syncBar').classList.remove('visible');
   resetData();
@@ -904,6 +974,17 @@ async function saveMasterJson() {
 }
 
 // ── EXPORT TO EXCEL ───────────────────────────────────────────────────────
+// Backup copy of the open month on this device: exactly what Save would write to Drive
+function downloadMonthJson() {
+  if (!currentFileId) { showToast('Open a month first — there is nothing to back up yet','error'); return; }
+  const name = getFileName();
+  const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);   // iOS may start the download late
+  showToast(`Downloaded ${name}`, 'success');
+}
 function exportExcel() {
   try {
     const wb = XLSX.utils.book_new();
@@ -926,7 +1007,7 @@ function exportExcel() {
       ['Salary Tracker — '+MONTHS[currentMonth.month]+' '+currentMonth.year],[''],
       ['Income Received (Paid)', t.incomePaid, '', 'Pending Income', t.incomePending, '', 'Delayed Income', t.incomeDelayed],[''],
       ['Total Expenses (Paid)', t.expPaid, '', 'Savings (Saved)', t.saved, '', 'Net Balance', t.net],
-      ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected],[''],
+      ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.savingsRate)],[''],
       ['Category', 'Paid', 'Pending', 'Delayed'],
       ['Fixed Expenses',      t.cat.fixed.paid,      t.cat.fixed.pending,      t.cat.fixed.delayed],
       ['Semi Fixed Expenses', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
@@ -1033,7 +1114,7 @@ function switchTab(tab) {
 // Lending & Next Month are kept separate. Takes any month's data (used for the comparison too).
 const EXPENSE_SECTIONS = ['fixed','semifixed','variable','unexpected'];
 const LOAN_SECTIONS    = ['fixed','semifixed'];
-const EMI_GUIDELINE_PCT = 40;   // common rule of thumb: total EMIs under ~40% of income
+const EMI_GUIDELINE_PCT = 40;   // common lender rule of thumb (not an RBI regulation — see docs/research): total EMIs under ~40% of income
 function computeTotals(d = data) {
   const by = (k, st) => sumIf(d[k] || [], 'amount', 'status', st);
   const t = {
@@ -1064,6 +1145,8 @@ function computeTotals(d = data) {
   t.projected = addMoney(t.incomeExpected, -t.expAll, -t.netSaved, -t.savingsPending);
   // Share of received income already spent or saved (null when nothing received yet)
   t.usedPct = t.incomePaid > 0 ? addMoney(t.expPaid, t.netSaved) / t.incomePaid * 100 : null;
+  // F-31 Savings rate: share of the income received this month that was kept as (net) savings
+  t.savingsRate = t.incomePaid > 0 ? t.netSaved / t.incomePaid * 100 : null;
   t.savingsPct = t.savingsTarget > 0 ? Math.max(0, t.netSaved) / t.savingsTarget * 100 : null;
 
   // Loans: Fixed / Semi Fixed rows with a loan number or a total loan amount.
@@ -1214,6 +1297,7 @@ function renderDashboard(c) {
         <div class="stat-value savings${lenCls(fmt(t.netSaved))}">${fmt(t.netSaved)}</div>
         ${t.withdrawn > 0 ? `<div class="stat-sub">Saved ${fmt(t.saved)} − Withdrawn <span class="is-alert">${fmt(t.withdrawn)}</span></div>` : ''}
         <div class="stat-sub">Pending: <span class="is-pending">${fmt(t.savingsPending)}</span></div>
+        ${t.savingsRate !== null ? `<div class="stat-sub savings-rate">Savings rate: <strong>${pctText(t.savingsRate)}</strong> of income received</div>` : ''}
         ${t.savingsPct !== null ? `
         <div class="stat-target">
           <div class="panel-row">
@@ -1315,6 +1399,12 @@ function renderDashboard(c) {
 
 // ── DASHBOARD SECTIONS ────────────────────────────────────────────────────
 // Size class for an amount by its length, so long figures shrink instead of wrapping mid-number
+// One-decimal percentage for display; negatives use the same "−" as money, and never "−0.0%"
+function pctText(v) {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  const s = Math.abs(v).toFixed(1);
+  return (v < 0 && s !== '0.0' ? '−' : '') + s + '%';
+}
 function lenCls(text) { const n = String(text).length; return n >= 18 ? ' len-xl' : n >= 14 ? ' len-l' : ''; }
 function sectionHead(ic, title, note) {
   return `<div class="section-head">${icon(ic)} ${title}${note ? `<span class="section-note">— ${note}</span>` : ''}</div>`;
@@ -1399,7 +1489,8 @@ function loansHtml(t) {
         </div>
         <div class="progress-bar" role="presentation"><div class="progress-fill${high ? ' is-alert' : ''}" style="width:${t.emiPct === null ? 0 : Math.min(100, t.emiPct)}%"></div></div>
         ${t.emiPct === null ? '' : `<div class="status-line ${high ? 'tone-alert' : 'tone-success'}">
-          ${icon(high ? 'alertCircle' : 'checkCircle')} ${high ? 'Above' : 'Within'} the ${EMI_GUIDELINE_PCT}% guideline</div>`}
+          ${icon(high ? 'alertCircle' : 'checkCircle')} ${high ? 'Above' : 'Within'} the ${EMI_GUIDELINE_PCT}% lender guideline
+          <span class="status-note">A common lending rule of thumb, not an RBI rule</span></div>`}
       </div>
     </div>`;
 }
@@ -1492,6 +1583,81 @@ function withId(html, id)     { return html.replace(/<(input|select|textarea)\b/
 function withName(html, name) { return html.replace(/<(input|select|textarea)\b/, m => `${m} aria-label="${escAttr(name)}"`); }
 function escHtml(v) { return (v ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+// ── SECTION FILTER (view only) ─────────────────────────────────────────────
+// Narrows the rows shown in the open section. It never changes `data`, totals or what is
+// saved; Edit/Delete keep addressing rows by _id. Matching is against the row's own values
+// (not the DOM), so it also finds text typed into inline inputs and rows on other pages.
+let sectionFilters = {};
+const normMinus = t => t.replace(/\u2212/g, '-');   // the on-screen "−" and a typed "-" match each other
+function filterTokens(q) { return normMinus(String(q || '').toLowerCase()).split(/\s+/).filter(Boolean); }
+function rowMatchesFilter(row, tokens, schema) {
+  if (!tokens.length) return true;
+  const parts = [];
+  (schema || []).forEach(col => {
+    const v = row[col.key];
+    if (v === undefined || v === null || v === '') return;
+    parts.push(String(v));
+    if (col.type === 'number' || col.type === 'readonly') {
+      const n = toNum(v);
+      if (Number.isFinite(n)) parts.push(fmt(n), round2(n).toFixed(2));
+    }
+  });
+  const hay = normMinus(parts.join(' \u0001 ').toLowerCase());
+  return tokens.every(t => hay.includes(t));
+}
+function sectionFilterHtml(key, title, total) {
+  if (!total) return '';
+  const q = sectionFilters[key] || '';
+  return `<div class="sheet-filter" role="search">
+      <label class="sr-only" for="sectionFilter">Filter ${escHtml(title)}</label>
+      <span class="filter-ico" aria-hidden="true">${icon('search')}</span>
+      <input id="sectionFilter" class="form-input filter-input" type="search" autocomplete="off"
+             placeholder="Filter by name, category, status or amount" value="${escAttr(q)}"
+             oninput="applySectionFilter('${key}', this.value)">
+      <span id="filterCount" class="filter-count" aria-live="polite"></span>
+    </div>`;
+}
+function applySectionFilter(key, q) {
+  sectionFilters[key] = q;
+  if (currentTab !== key) return;
+  const schema = SCHEMAS[key] || [], rows = data[key] || [], tokens = filterTokens(q);
+  const shown = rows.filter(r => rowMatchesFilter(r, tokens, schema)).length;
+  const table = document.querySelector('#content #dataTable');
+  if (table && typeof $ !== 'undefined' && $.fn.DataTable.isDataTable(table)) {
+    const dt = $(table).DataTable();
+    dt.rows().nodes().toArray().forEach(tr => { tr.hidden = false; });   // DataTables does the hiding now
+    dt.draw();
+  }
+  else if (table) {   // table not enhanced yet (first 50 ms): filter the plain rows
+    table.querySelectorAll('tr[data-id]').forEach(tr => {
+      const row = rows.find(r => r._id === tr.dataset.id);
+      tr.hidden = !!row && !rowMatchesFilter(row, tokens, schema);
+    });
+  }
+  document.querySelectorAll('#content .row-card[data-id]').forEach(card => {
+    const row = rows.find(r => r._id === card.dataset.id);
+    card.hidden = !!row && !rowMatchesFilter(row, tokens, schema);
+  });
+  const count = document.getElementById('filterCount');
+  if (count) count.textContent = tokens.length ? `Showing ${shown} of ${rows.length}` : '';
+  const none = document.getElementById('filterNone');
+  if (none) none.hidden = !!table || !(tokens.length && shown === 0);   // the table says it itself
+}
+// DataTables applies this to the section table on every draw
+let dtFilterRegistered = false;
+function registerTableFilter() {
+  if (dtFilterRegistered || typeof $ === 'undefined' || !$.fn.dataTable) return;
+  dtFilterRegistered = true;
+  $.fn.dataTable.ext.search.push((settings, _searchData, index) => {
+    if (settings.nTable.id !== 'dataTable') return true;
+    const tokens = filterTokens(sectionFilters[currentTab]);
+    if (!tokens.length) return true;
+    const tr = settings.aoData[index] && settings.aoData[index].nTr;
+    const row = tr && (data[currentTab] || []).find(r => r._id === tr.dataset.id);
+    return !row || rowMatchesFilter(row, tokens, SCHEMAS[currentTab] || []);
+  });
+}
+
 function renderSheet(c, key, title) {
   if (!currentFileId) { c.innerHTML = noFileCardHtml(); return; }
   const rows    = data[key]    || [];
@@ -1533,6 +1699,8 @@ function renderSheetTable(c, key, title, rows, schema) {
       <button class="add-entry-btn" onclick="showAddRow('${key}','${title}')">${icon('plus')} Add Entry</button>
     </div>
     <div class="section-head">${title}</div>
+    ${sectionFilterHtml(key, title, rows.length)}
+    <p id="filterNone" class="filter-none" hidden>No entries match this filter.</p>
     <div class="sheet-table">
       <div class="table-scroll"><table id="dataTable"><thead><tr>${thead}</tr></thead><tbody>${rows.length===0 ? emptyTbody : tbody}</tbody></table></div>
     </div>`;
@@ -1545,11 +1713,15 @@ function renderSheetTable(c, key, title, rows, schema) {
     setTimeout(()=>{
       if (!table || !table.isConnected) return;
       if ($.fn.DataTable.isDataTable(table)) $(table).DataTable().destroy();
+      registerTableFilter();
       $(table).DataTable({
-        paging:true, searching:false, ordering:false,
+        dom:'lrtip',   // searching on for the section filter, but without DataTables' own box
+        paging:true, searching:true, ordering:false,
+        language:{ zeroRecords:'No entries match this filter.' },
         pageLength:10, lengthChange:true,
         scrollX:true, scrollY:'60vh', scrollCollapse:true, fixedHeader:true
       });
+      if (sectionFilters[key]) applySectionFilter(key, sectionFilters[key]);
     }, 50);
   }
 }
@@ -1628,7 +1800,10 @@ function renderSheetCards(c, key, title, rows, schema) {
       <button class="add-entry-btn" onclick="showAddRow('${key}','${title}')">${icon('plus')} Add Entry</button>
     </div>
     <div class="section-head">${title} · ${rows.length} ${rows.length===1?'entry':'entries'}</div>
+    ${sectionFilterHtml(key, title, rows.length)}
+    <p id="filterNone" class="filter-none" hidden>No entries match this filter.</p>
     <div class="card-list">${rows.length === 0 ? empty : cards}</div>`;
+  if (sectionFilters[key]) applySectionFilter(key, sectionFilters[key]);
 }
 
 // Re-render the active sheet on viewport breakpoint changes (rotate / resize)
@@ -1946,7 +2121,8 @@ async function submitAddRow() {
   closeModal('addRowModal');
   markDirty();
 
-  // Switch to the section tab so user sees new row immediately
+  // Switch to the section tab so user sees new row immediately (a filter could hide it)
+  sectionFilters[key] = '';
   switchTab(key);
 
   // Ask if user wants to add to master.json too (skip for nextmonth — transient by design)
@@ -2055,6 +2231,18 @@ function toggleTheme() {
   const isDay=document.body.classList.toggle('day');
   localStorage.setItem('st_theme', isDay?'day':'night');
 }
+function keepFocusClear(el) {
+  if (!el || !el.getBoundingClientRect || el.closest('header, #syncBar, .modal-overlay, #sessionBar')) return;
+  const r = el.getBoundingClientRect();
+  if (!r.height) return;
+  const head = document.querySelector('.app-header');
+  const bar  = document.getElementById('syncBar');
+  const top    = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+  const bottom = bar && bar.classList.contains('visible') ? bar.getBoundingClientRect().top : window.innerHeight;
+  if (r.height > bottom - top) return;                      // can't fit: leave it to the browser
+  if (r.bottom > bottom)   window.scrollBy(0, r.bottom - bottom + 8);
+  else if (r.top < top)    window.scrollBy(0, r.top - top - 8);
+}
 function applyStoredTheme() {
   // Light mode is the default (iOS-style); only apply dark mode if explicitly chosen
   if (localStorage.getItem('st_theme') !== 'night') document.body.classList.add('day');
@@ -2066,7 +2254,7 @@ function setFileStatus(linked) {
   el.className='file-status'+(linked?' linked':'');
   el.innerHTML=`<div class="dot"></div><span>${linked?getFileName():'No file'}</span>`;
 }
-function resetData() { data={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; }
+function resetData() { data={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 // Closing without choosing — the confirm dialog counts that as "No"
@@ -2093,6 +2281,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   hydrateIcons();
   applyStoredTheme();
+  if (CLIENT_ID) loadGIS();   // preload, so the sign-in tap can open Google's window directly
   updateMonthDisplay();
   renderMonthGrid();
   document.querySelectorAll('.modal-overlay').forEach(el=>{
@@ -2101,6 +2290,18 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   document.getElementById('confirmModalYes').addEventListener('click', () => answerConfirm(true));
   document.getElementById('confirmModalNo') .addEventListener('click', () => answerConfirm(false));
+  // WCAG 2.2 2.4.11: keep the focused control clear of the sticky header and the unsaved bar.
+  // CSS scroll-padding covers Chromium; Firefox/Safari don't scroll a partly visible element.
+  // Keyboard focus only (a click/tap already targets something visible), and after the
+  // browser's own scroll-into-view.
+  let pointerInput = false;   // was the latest input a click/tap (true) or a key (false)?
+  document.addEventListener('pointerdown', () => { pointerInput = true; }, true);
+  document.addEventListener('keydown',     () => { pointerInput = false; }, true);
+  document.addEventListener('focusin', e => {
+    if (pointerInput) return;
+    const el = e.target;
+    requestAnimationFrame(() => { if (document.activeElement === el) keepFocusClear(el); });
+  });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     const open = [...document.querySelectorAll('.modal-overlay.open')].pop();

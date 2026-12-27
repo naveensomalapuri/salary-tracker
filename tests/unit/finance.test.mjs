@@ -69,6 +69,10 @@ describe('F-01..F-12 dashboard totals — hand-computed vector', () => {
   test('F-11 Savings target progress uses net savings over Σ targets', () => {
     assert.equal(t.savingsTarget, 12000); assert.ok(Math.abs(t.savingsPct - 3799.60 / 12000 * 100) < 1e-9);
   });
+  test('F-31 Savings rate = Net savings ÷ Income received', () => {
+    // 3799.60 / 51000.50 = 7.4500...% → shown as 7.5%
+    assert.ok(Math.abs(t.savingsRate - 3799.60 / 51000.50 * 100) < 1e-9);
+  });
   test('F-14..F-17 Lending totals', () => {
     assert.equal(t.lent, 14000); assert.equal(t.borrowed, 9000);
     assert.equal(t.toReceive, 7500); assert.equal(t.toPay, 5000);
@@ -95,6 +99,12 @@ describe('Edge cases', () => {
     for (const k of ['incomePaid', 'expPaid', 'netSaved', 'net', 'projected', 'lent', 'toPay', 'emi']) assert.equal(t[k], 0, k);
     assert.equal(t.usedPct, null); assert.equal(t.savingsPct, null); assert.equal(t.emiPct, null);
     assert.equal(t.loanRepaidPct, null); assert.equal(t.loanRate, null);
+  });
+  test('F-31 savings rate: null without income, negative after net withdrawals', () => {
+    assert.equal(totals({ savings: [{ amount: '500', status: 'Saved' }] }).savingsRate, null);
+    const t = totals({ income: [{ amount: '1000', status: 'Paid' }],
+                       savings: [{ amount: '100', status: 'Saved' }, { amount: '350', status: 'Withdrawn' }] });
+    assert.equal(t.savingsRate, -25);
   });
   test('float drift: 1000 × ₹0.10 is exactly ₹100', () => {
     assert.equal(totals({ income: Array.from({ length: 1000 }, () => ({ amount: '0.10', status: 'Paid' })) }).incomePaid, 100);
