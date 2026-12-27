@@ -925,7 +925,7 @@ function exportExcel() {
       ['Variable Expenses',   t.cat.variable.paid,   t.cat.variable.pending,   t.cat.variable.delayed],
       ['Unexpected Expenses', t.cat.unexpected.paid, t.cat.unexpected.pending, t.cat.unexpected.delayed],
       ['Total Expenses',      t.expPaid,             t.expPending,             t.expDelayed],
-      ['Savings',             t.saved,               t.savingsPending,         ''],[''],
+      [t.withdrawn > 0 ? 'Savings (Saved − Withdrawn)' : 'Savings', t.netSaved, t.savingsPending, ''],[''],
       ['Lending', 'Total Lent', t.lent, 'Total Borrowed', t.borrowed, 'To Receive', t.toReceive, 'To Pay', t.toPay],
       ...(t.loanCount ? [[''], ['Loans', 'EMIs This Month', t.emi, 'Principal Remaining', t.loanRemaining,
                                'EMI % of Expected Income', t.emiPct === null ? '' : t.emiPct.toFixed(1) + '%']] : []),
@@ -941,7 +941,7 @@ function exportExcel() {
         ...(data[key]||[]).map((row,i)=>schema.map(c=>{
           if (c.type === 'sno') return i+1;
           if (c.key === 'balance') return lendBalance(row);
-          if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : toNum(row[c.key]);
+          if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : round2(row[c.key]);
           return row[c.key] || '';
         }))
       ]), schema.findIndex(c => c.type === 'sno')), sheetNames[key]);
@@ -995,7 +995,7 @@ function sum(arr,f)         { return arr.reduce((s,r)=>s+toPaise(r[f]),0) / 100;
 function addMoney(...vals)  { return vals.reduce((s,v)=>s+toPaise(v),0) / 100; }
 function sumIf(arr,f,cf,cv) { return sum(arr.filter(r=>sameText(r[cf],cv)), f); }
 function fmt(n) {
-  const v = round2(toNum(n));
+  const v = round2(n);   // exact decimal-string rounding, same as the totals
   const s = Math.abs(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   return (v < 0 ? '−₹' : '₹') + s;   // round2 first so -0.001 shows ₹0.00, not ₹-0.00
 }
@@ -1171,7 +1171,7 @@ function renderDashboard(c) {
 
   const noFile = noFileCardHtml();
 
-  const money = (v, cls) => `<td class="num ${v>0 ? cls : 'is-empty'}">${v>0?fmt(v):'-'}</td>`;
+  const money = (v, cls) => v === 0 ? '<td class="num is-empty">-</td>' : `<td class="num ${v < 0 ? 'is-neg' : cls}">${fmt(v)}</td>`;
   const catLabels = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
   const head = (ic, label) => `<div class="stat-head"><span class="stat-ico">${icon(ic)}</span><div class="stat-label">${label}</div></div>`;
   const toPay = addMoney(t.expPending, t.expDelayed);
@@ -1650,7 +1650,8 @@ function validateEdit(key, row, field, value) {
 // Amounts are stored as plain rupee strings rounded to paise ("1,250.555" → "1250.56")
 function normalizeValue(key, field, value) {
   const col = (SCHEMAS[key] || []).find(c => c.key === field);
-  if (col && col.type === 'number' && String(value ?? '').trim() !== '') return String(round2(toNum(value)));
+  // round2 parses the typed decimal string exactly (no float step): "1.0049999999999999" → 1.00
+  if (col && col.type === 'number' && String(value ?? '').trim() !== '') return String(round2(value));
   return value;
 }
 

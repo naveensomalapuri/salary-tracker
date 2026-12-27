@@ -614,6 +614,7 @@ body.day .t-sun  { opacity:1; transform:scale(1); }
 .bd-table .is-pending { color:var(--pending); }
 .bd-table .is-delayed { color:var(--delayed); }
 .bd-table .is-empty   { color:var(--muted); }
+.bd-table .is-neg     { color:var(--danger); }
 .bd-table tr.total-row td { font-weight:var(--fw-bold); background:var(--surface-blue); border-top:1px solid var(--border-blue); }
 .bd-table .td-note { font-size:var(--fs-2xs); color:var(--muted); font-weight:var(--fw-regular); }
 .bd-table th .ico { width:1em; height:1em; vertical-align:-.15em; margin-right:2px; }

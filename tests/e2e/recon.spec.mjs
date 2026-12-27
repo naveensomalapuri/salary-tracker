@@ -37,7 +37,8 @@ function amount(r) {
   const roll = r.next();
   if (roll < 0.05) return '';
   if (roll < 0.10) return '0';
-  let rupees = roll < 0.13 ? r.int(1e8, 9.99e9) : roll < 0.5 ? r.int(1, 999) : r.int(1000, 250000);
+  if (roll < 0.16) return r.pick(['1.005', '2.675', '0.005', '1.0049999999999999', '10.125', '99999.995']);   // rounding ties / near-ties
+  let rupees = roll < 0.21 ? r.int(1e8, 9.99e9) : roll < 0.5 ? r.int(1, 999) : r.int(1000, 250000);
   const dec = r.pick(['', '', `.${r.int(0, 9)}`, `.${String(r.int(0, 99)).padStart(2, '0')}`, `.${String(r.int(0, 999)).padStart(3, '0')}`]);
   const plain = `${rupees}${dec}`;
   const fmtd = r.pick(['plain', 'plain', 'plain', 'comma', 'rupee', 'space']);
@@ -78,7 +79,7 @@ function randomMonth(seed, monthName) {
 }
 
 const textOf = (rupees) => inr(P(rupees));
-const cell = (rupees) => (rupees > 0 ? inr(P(rupees)) : '-');
+const cell = (rupees) => (P(rupees) !== 0n ? inr(P(rupees)) : '-');   // any non-zero value is shown, with its sign
 
 for (const seed of SEEDS) {
   test(`RECON seed ${seed}: dashboard, chart, comparison, Excel and saved JSON reconcile with the reference model`, async ({ page, drive, app }) => {
@@ -189,9 +190,9 @@ for (const seed of SEEDS) {
     for (const [k, name] of Object.entries(sheets)) {
       const [, headers, ...rows] = wb[name];
       const col = headers.findIndex(h => /^Amount/.test(h));
-      const got = rows.map(r => r[col] === '' ? null : P(r[col]));
-      // A plain string amount exports as its numeric value; blank stays blank
-      const want = (expected[k] || []).map(r => String(r.amount).trim() === '' ? null : paise(r.amount));
+      // Exact equality: each cell must hold the paise-rounded value the dashboard counts
+      const got = rows.map(r => r[col] === '' ? null : r[col]);
+      const want = (expected[k] || []).map(r => String(r.amount).trim() === '' ? null : Number(paise(r.amount)) / 100);
       expect(got, `Excel sheet ${name} amounts`).toEqual(want);
     }
     const lendSheet = wb['Lending & Borrowing'];
@@ -219,7 +220,7 @@ for (const seed of SEEDS) {
       negativeNet: P(ref.net) < 0n, otherBucket: groups.length > 8, carried: carried.length,
       blank: all.some(r => String(r.amount).trim() === ''), zero: all.some(r => String(r.amount).trim() === '0'),
       threeDecimals: all.some(r => /\.\d{3}/.test(r.amount)), formatted: all.some(r => /[₹, ]/.test(r.amount)),
-      crore: all.some(r => paise(r.amount) >= 10_000_000_00n), withdrawn: ref.withdrawn > 0, loans: ref.loanCount,
+      crore: all.some(r => paise(r.amount) >= 10_000_000_00n), ties: all.some(r => /^(1\.005|2\.675|0\.005|1\.0049+|10\.125|99999\.995)$/.test(r.amount)), withdrawn: ref.withdrawn > 0, loans: ref.loanCount,
       uncategorized: 'uncategorized' in ref.categoryTotalsLower }) });
 
     // 8. Reload from Drive: same numbers

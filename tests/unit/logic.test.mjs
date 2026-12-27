@@ -223,6 +223,44 @@ describe('F-12 / F-13 dashboard display formulas', () => {
     app.renderDashboard(c);
     assert.doesNotMatch(c.innerHTML, /Below zero/);
   });
+  // Post-redesign financial audit findings (pre-existing defects). Expected values are
+  // stated from the documented rule: decimal digits as written, half away from zero at
+  // the 3rd decimal, no binary floating-point step.
+  test('AUD-04 typed amounts round from the decimal digits as written', () => {
+    const app = appInMonth(2, 2026);
+    assert.equal(app.normalizeValue('variable', 'amount', '1.0049999999999999'), '1');   // ₹1.00, was ₹1.01
+    assert.equal(app.normalizeValue('variable', 'amount', '2.675'), '2.68');
+    assert.equal(app.normalizeValue('variable', 'amount', '1.005'), '1.01');
+    assert.equal(app.normalizeValue('variable', 'amount', '0.0049999999999999999'), '0');
+    assert.equal(app.fmt('1.0049999999999999'), '₹1.00');
+    assert.equal(app.fmt('-1.005'), '−₹1.01');
+    assert.equal(app.fmt('-0.004'), '₹0.00');
+  });
+  test('AUD-01 breakdown shows negative section and savings values (with − sign), not "-"', () => {
+    const app = appInMonth(2, 2026);
+    app.__set('data', { savings: [{ amount: '1000', status: 'Saved' }, { amount: '2500.50', status: 'Withdrawn' }],
+                        variable: [{ amount: '-500', status: 'Paid' }, { amount: '300', status: 'Paid' }] });
+    const c = { innerHTML: '' }; app.renderDashboard(c);
+    assert.match(c.innerHTML, /<td>Variable<\/td>\s*<td class="num is-neg">−₹200\.00<\/td>/);
+    assert.match(c.innerHTML, /Savings <span class="td-note">[^<]*<\/span><\/td>\s*<td class="num is-neg">−₹1,500\.50<\/td>/);
+    assert.match(c.innerHTML, /<td>Fixed<\/td>\s*<td class="num is-empty">-<\/td>/);
+  });
+  test('AUD-02/03 Excel: Savings row is net (as on screen); section cells are paise-rounded', () => {
+    const app = appInMonth(2, 2026);
+    let sheets = {};
+    app.__set('XLSX', {
+      utils: { book_new: () => ({}), aoa_to_sheet: aoa => ({ aoa }), decode_cell: () => ({ c: 0 }),
+               book_append_sheet: (wb, ws, name) => { sheets[name] = ws.aoa; } },
+      writeFile: () => {} });
+    app.__set('data', { income: [{ amount: '1.005', status: 'Paid' }, { amount: '123459.465', status: 'Paid' }],
+                        savings: [{ amount: '1000', status: 'Saved' }, { amount: '250', status: 'Withdrawn' }] });
+    app.exportExcel();
+    const row = sheets.Dashboard.find(r => /^Savings/.test(r[0]));
+    assert.equal(JSON.stringify(row.slice(0, 2)), JSON.stringify(['Savings (Saved − Withdrawn)', 750]));
+    const amounts = sheets.Income.slice(2).map(r => r[sheets.Income[1].findIndex(h => /^Amount/.test(h))]);
+    assert.equal(JSON.stringify(amounts), '[1.01,123459.47]');                    // Σ = 123460.48 = dashboard
+    assert.equal(sheets.Dashboard.find(r => r[0] === 'Income Received (Paid)')[1], 123460.48);
+  });
   test('F-12 "Still to pay" = Pending + Delayed expenses', () => {
     const app = appInMonth(2, 2026);
     app.__set('data', { fixed: [{ amount: '0.10', status: 'Pending' }], variable: [{ amount: '0.20', status: 'Delayed' }] });
