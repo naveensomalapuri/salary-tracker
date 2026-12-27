@@ -33,6 +33,9 @@ const creatingFiles = new Map();
 // Carry-over whose source rows still need marking Migrated once the user saves this month
 // (set when carried rows arrived on top of unsaved edits). { seq, id, name, data }
 let pendingCarrySource = null;
+// >0 while a carry-over's source month is being marked Migrated: this month is already
+// saved, so leaving now would re-carry (duplicate) the rows on the next load
+let carrySourceSaving = 0;
 let addRowContext  = null;
 let gisLoaded     = false;
 
@@ -421,7 +424,7 @@ async function signOut() {
 
 // Warn before closing/reloading the tab if there are unsaved edits
 window.addEventListener('beforeunload', (e) => {
-  if (hasChanges) { e.preventDefault(); e.returnValue = ''; }
+  if (hasChanges || carrySourceSaving > 0) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ── DRIVE REST API ────────────────────────────────────────────────────────
@@ -635,8 +638,11 @@ async function migrateFromPreviousMonth(prev) {
       return;
     }
     // Persist the carried rows in this month before marking the sources Migrated
-    if (migrated > 0) await uploadCurrentMonth();
-    await driveUploadJson(prevId, prevData, prevName);
+    carrySourceSaving++;
+    try {
+      if (migrated > 0) await uploadCurrentMonth();
+      await driveUploadJson(prevId, prevData, prevName);
+    } finally { carrySourceSaving--; }
 
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
@@ -765,8 +771,10 @@ async function uploadCurrentMonth() {
   // the _carriedFromId check stops kept rows being duplicated.
   if (carry && pendingCarrySource === carry && carry.seq === seq) {
     pendingCarrySource = null;
+    carrySourceSaving++;
     try { await driveUploadJson(carry.id, carry.data, carry.name); }
     catch (e) { console.error('Carry-over source update failed:', e); }
+    finally { carrySourceSaving--; }
   }
 }
 
@@ -784,7 +792,8 @@ async function saveToGDrive() {
       if (remote && remote !== currentFileModified) {
         const ok = await showConfirmModal(
           'File changed on Drive',
-          'This month\'s file was modified elsewhere (another device or tab) after you loaded it. Saving will <strong>overwrite those changes</strong>. Save anyway?'
+          'This month\'s file was modified elsewhere (another device or tab) after you loaded it. Saving will <strong>overwrite those changes</strong>. Save anyway?',
+          'danger'
         );
         if (!ok) return;
       }
@@ -924,7 +933,7 @@ function exportExcel() {
       ['Variable Expenses',   t.cat.variable.paid,   t.cat.variable.pending,   t.cat.variable.delayed],
       ['Unexpected Expenses', t.cat.unexpected.paid, t.cat.unexpected.pending, t.cat.unexpected.delayed],
       ['Total Expenses',      t.expPaid,             t.expPending,             t.expDelayed],
-      ['Savings',             t.saved,               t.savingsPending,         ''],[''],
+      [t.withdrawn > 0 ? 'Savings (Saved − Withdrawn)' : 'Savings', t.netSaved, t.savingsPending, ''],[''],
       ['Lending', 'Total Lent', t.lent, 'Total Borrowed', t.borrowed, 'To Receive', t.toReceive, 'To Pay', t.toPay],
       ...(t.loanCount ? [[''], ['Loans', 'EMIs This Month', t.emi, 'Principal Remaining', t.loanRemaining,
                                'EMI % of Expected Income', t.emiPct === null ? '' : t.emiPct.toFixed(1) + '%']] : []),
@@ -940,7 +949,7 @@ function exportExcel() {
         ...(data[key]||[]).map((row,i)=>schema.map(c=>{
           if (c.type === 'sno') return i+1;
           if (c.key === 'balance') return lendBalance(row);
-          if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : toNum(row[c.key]);
+          if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : round2(row[c.key]);
           return row[c.key] || '';
         }))
       ]), schema.findIndex(c => c.type === 'sno')), sheetNames[key]);
@@ -994,7 +1003,7 @@ function sum(arr,f)         { return arr.reduce((s,r)=>s+toPaise(r[f]),0) / 100;
 function addMoney(...vals)  { return vals.reduce((s,v)=>s+toPaise(v),0) / 100; }
 function sumIf(arr,f,cf,cv) { return sum(arr.filter(r=>sameText(r[cf],cv)), f); }
 function fmt(n) {
-  const v = round2(toNum(n));
+  const v = round2(n);   // exact decimal-string rounding, same as the totals
   const s = Math.abs(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   return (v < 0 ? '−₹' : '₹') + s;   // round2 first so -0.001 shows ₹0.00, not ₹-0.00
 }
@@ -1159,7 +1168,7 @@ function noFileCardHtml() {
   return !currentFileId ? `<div class="load-card">
     <div class="load-card-title">${icon('folderOpen')} ${MONTHS[currentMonth.month]} ${currentMonth.year}</div>
     <div class="load-card-sub">No file loaded. Tap below to load or create from master template.</div>
-    <button class="btn btn-primary" style="width:100%" onclick="loadOrCreateCurrentMonth()">${icon('filePlus')} Load / Create Month File</button>
+    <button class="btn btn-primary" onclick="loadOrCreateCurrentMonth()">${icon('filePlus')} Load / Create Month File</button>
   </div>` : '';
 }
 
@@ -1170,143 +1179,143 @@ function renderDashboard(c) {
 
   const noFile = noFileCardHtml();
 
-  const money = (v, color) => `<td style="text-align:right;color:var(${color});font-family:var(--font-mono)">${v>0?fmt(v):'-'}</td>`;
+  const money = (v, cls) => v === 0 ? '<td class="num is-empty">-</td>' : `<td class="num ${v < 0 ? 'is-neg' : cls}">${fmt(v)}</td>`;
   const catLabels = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+  const head = (ic, label) => `<div class="stat-head"><span class="stat-ico">${icon(ic)}</span><div class="stat-label">${label}</div></div>`;
+  const toPay = addMoney(t.expPending, t.expDelayed);
 
-  c.innerHTML = noFile + dueAlertsHtml() + `
+  const kpis = `
     <div class="dashboard-grid">
+      <div class="stat-card balance">
+        <div class="stat-head"><span class="stat-ico">${icon('wallet')}</span><div class="stat-label">Net Balance</div>${t.net < 0 ? `<span class="hero-tag neg">${icon('alertCircle')} Below zero</span>` : ''}</div>
+        <div class="stat-value ${t.net>=0?'balance-pos':'balance-neg'}${lenCls(fmt(t.net))}">${fmt(t.net)}</div>
+        <div class="stat-sub">Received − Paid Expenses − ${t.withdrawn > 0 ? 'Net Saved' : 'Saved'}</div>
+        <div class="hero-usage">
+          <div class="panel-row">
+            <span>Spent + Saved vs Income Received</span>
+            <strong>${t.usedPct === null ? '—' : t.usedPct.toFixed(1)+'%'}</strong>
+          </div>
+          <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${usedBar}%"></div></div>
+          ${over ? `<div class="over-note">${icon('alertCircle')} Over by ${fmt(-t.net)} — more spent/saved than received</div>` : ''}
+        </div>
+      </div>
       <div class="stat-card income">
-        <div class="stat-label">Income Received</div>
-        <div class="stat-value income">${fmt(t.incomePaid)}</div>
-        <div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Expected total: <span style="color:var(--text)">${fmt(t.incomeExpected)}</span></div>
+        ${head('arrowDown', 'Income Received')}
+        <div class="stat-value income${lenCls(fmt(t.incomePaid))}">${fmt(t.incomePaid)}</div>
+        <div class="stat-sub">Expected total: <span class="v">${fmt(t.incomeExpected)}</span></div>
       </div>
       <div class="stat-card expenses">
-        <div class="stat-label">Total Expenses (Paid)</div>
-        <div class="stat-value expenses">${fmt(t.expPaid)}</div>
-        ${addMoney(t.expPending, t.expDelayed) > 0 ? `<div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Still to pay: <span style="color:var(--pending)">${fmt(addMoney(t.expPending, t.expDelayed))}</span></div>` : ''}
+        ${head('arrowUp', 'Total Expenses (Paid)')}
+        <div class="stat-value expenses${lenCls(fmt(t.expPaid))}">${fmt(t.expPaid)}</div>
+        ${toPay > 0 ? `<div class="stat-sub">Still to pay: <span class="is-pending">${fmt(toPay)}</span></div>` : ''}
       </div>
-      <div class="stat-card" style="background:linear-gradient(135deg,rgba(0,229,160,.08),rgba(0,229,160,.03));border-color:rgba(0,229,160,.25)">
-        <div class="stat-label">${t.withdrawn > 0 ? 'Net Savings' : 'Total Savings'}</div>
-        <div class="stat-value" style="color:var(--accent)">${fmt(t.netSaved)}</div>
-        ${t.withdrawn > 0 ? `<div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Saved ${fmt(t.saved)} − Withdrawn <span style="color:var(--delayed)">${fmt(t.withdrawn)}</span></div>` : ''}
-        <div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Pending: <span style="color:var(--pending)">${fmt(t.savingsPending)}</span></div>
+      <div class="stat-card savings">
+        ${head('save', t.withdrawn > 0 ? 'Net Savings' : 'Total Savings')}
+        <div class="stat-value savings${lenCls(fmt(t.netSaved))}">${fmt(t.netSaved)}</div>
+        ${t.withdrawn > 0 ? `<div class="stat-sub">Saved ${fmt(t.saved)} − Withdrawn <span class="is-alert">${fmt(t.withdrawn)}</span></div>` : ''}
+        <div class="stat-sub">Pending: <span class="is-pending">${fmt(t.savingsPending)}</span></div>
         ${t.savingsPct !== null ? `
-        <div style="margin-top:.55rem">
-          <div style="display:flex;justify-content:space-between;font-size:.65rem;color:var(--muted);margin-bottom:.25rem">
+        <div class="stat-target">
+          <div class="panel-row">
             <span>Target: ${fmt(t.savingsTarget)}</span>
-            <span style="color:var(--accent);font-weight:700">${t.savingsPct.toFixed(1)}%</span>
+            <strong>${t.savingsPct.toFixed(1)}%</strong>
           </div>
-          <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100, t.savingsPct)}%;background:linear-gradient(90deg,var(--accent),var(--accent))"></div></div>
+          <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${Math.min(100, t.savingsPct)}%"></div></div>
         </div>` : ''}
       </div>
-      <div class="stat-card balance">
-        <div class="stat-label">Net Balance</div>
-        <div class="stat-value ${t.net>=0?'balance-pos':'balance-neg'}">${fmt(t.net)}</div>
-        <div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">Received − Paid Expenses − ${t.withdrawn > 0 ? 'Net Saved' : 'Saved'}</div>
-      </div>
       <div class="stat-card pending">
-        <div class="stat-label">Pending Income</div>
-        <div class="stat-value" style="color:var(--pending)">${fmt(t.incomePending)}</div>
-        ${t.incomeDelayed>0?`<div style="font-size:.68rem;margin-top:.3rem;color:var(--delayed)">Delayed: ${fmt(t.incomeDelayed)}</div>`:''}
+        ${head('clock', 'Pending Income')}
+        <div class="stat-value pending${lenCls(fmt(t.incomePending))}">${fmt(t.incomePending)}</div>
+        ${t.incomeDelayed>0?`<div class="stat-sub is-alert">Delayed: ${fmt(t.incomeDelayed)}</div>`:''}
       </div>
       <div class="stat-card projected">
-        <div class="stat-label">Projected Month-End</div>
-        <div class="stat-value ${t.projected>=0?'balance-pos':'balance-neg'}">${fmt(t.projected)}</div>
-        <div style="font-size:.68rem;margin-top:.3rem;color:var(--muted)">If all expected income arrives and every bill &amp; saving is done</div>
+        ${head('trendingUp', 'Projected Month-End')}
+        <div class="stat-value ${t.projected>=0?'balance-pos':'balance-neg'}${lenCls(fmt(t.projected))}">${fmt(t.projected)}</div>
+        <div class="stat-sub">If all expected income arrives and every bill &amp; saving is done</div>
       </div>
-    </div>
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:1rem">
-      <div style="display:flex;justify-content:space-between;margin-bottom:.45rem;font-size:.73rem">
-        <span style="color:var(--muted)">Spent + Saved vs Income Received</span>
-        <span style="color:var(--accent2);font-family:var(--font-head);font-weight:700">${t.usedPct === null ? '—' : t.usedPct.toFixed(1)+'%'}</span>
-      </div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${usedBar}%"></div></div>
-      ${over ? `<div style="font-size:.68rem;margin-top:.4rem;color:var(--accent2)">Over by ${fmt(-t.net)} — more spent/saved than received</div>` : ''}
-    </div>
-    <div class="section-head">Expense Breakdown</div>
+    </div>`;
+
+  const breakdown = `
+    ${sectionHead('list', 'Expense Breakdown')}
     <div class="sheet-table">
-      <div class="breakdown-table-wrap"><table style="min-width:unset;width:100%">
-        <thead><tr><th>Category</th><th style="text-align:right">Paid</th><th style="text-align:right">Pending</th><th style="text-align:right">Delayed</th></tr></thead>
+      <div class="breakdown-table-wrap"><table class="bd-table">
+        <thead><tr><th>Category</th><th class="num is-paid">Paid</th><th class="num is-pending">Pending</th><th class="num is-delayed">Delayed</th></tr></thead>
         <tbody>
           ${EXPENSE_SECTIONS.map(k => `<tr>
             <td>${catLabels[k]}</td>
-            ${money(t.cat[k].paid,'--paid')}${money(t.cat[k].pending,'--pending')}${money(t.cat[k].delayed,'--delayed')}
+            ${money(t.cat[k].paid,'is-paid')}${money(t.cat[k].pending,'is-pending')}${money(t.cat[k].delayed,'is-delayed')}
           </tr>`).join('')}
-          <tr style="border-top:1px solid var(--border);font-weight:700">
+          <tr class="total-row">
             <td>Total Expenses</td>
-            <td style="text-align:right;color:var(--paid);font-family:var(--font-mono)">${fmt(t.expPaid)}</td>
-            <td style="text-align:right;color:var(--pending);font-family:var(--font-mono)">${fmt(t.expPending)}</td>
-            <td style="text-align:right;color:var(--delayed);font-family:var(--font-mono)">${fmt(t.expDelayed)}</td>
+            <td class="num is-paid">${fmt(t.expPaid)}</td>
+            <td class="num is-pending">${fmt(t.expPending)}</td>
+            <td class="num is-delayed">${fmt(t.expDelayed)}</td>
           </tr>
           <tr>
-            <td>Savings <span style="font-size:.65rem;color:var(--muted)">(${t.withdrawn > 0 ? 'Saved − Withdrawn' : 'Saved'} / Pending)</span></td>
-            ${money(t.netSaved,'--paid')}${money(t.savingsPending,'--pending')}<td style="text-align:right;color:var(--muted)">-</td>
+            <td>Savings <span class="td-note">(${t.withdrawn > 0 ? 'Saved − Withdrawn' : 'Saved'} / Pending)</span></td>
+            ${money(t.netSaved,'is-paid')}${money(t.savingsPending,'is-pending')}<td class="num is-empty">-</td>
           </tr>
         </tbody>
       </table></div>
-    </div>
+    </div>`;
 
-    ${categoryChartHtml(t)}
-    ${loansHtml(t)}
-    ${comparisonHtml(t)}
-
-    ${(()=>{
-      const lend = data.lending || [];
-      if (lend.length === 0) return '';
-      const cell = (label, v, color) => `<div>
-            <div style="font-size:.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem">${label}</div>
-            <div style="font-family:var(--font-head);font-size:1rem;font-weight:700;color:var(${color})">${fmt(v)}</div>
-          </div>`;
-      return `
-      <div class="section-head" style="margin-top:1.4rem">
-        ${icon('users')} Lending & Borrowing
-        <span style="font-size:.65rem;font-weight:400;color:var(--muted);margin-left:.5rem;text-transform:none;letter-spacing:0">— not included in salary calculations</span>
-      </div>
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:1rem">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.9rem .75rem;text-align:center">
-          ${cell('Total Lent', t.lent, '--accent2')}
-          ${cell('Total Borrowed', t.borrowed, '--accent3')}
-          ${cell('To Receive', t.toReceive, '--paid')}
-          ${cell('To Pay', t.toPay, '--delayed')}
+  const lending = (()=>{
+    const lend = data.lending || [];
+    if (lend.length === 0) return '';
+    return `
+      ${sectionHead('users', 'Lending & Borrowing', 'not included in salary calculations')}
+      <div class="dash-panel">
+        <div class="mini-grid">
+          ${miniStat('Total Lent', fmt(t.lent), '--accent2')}
+          ${miniStat('Total Borrowed', fmt(t.borrowed), '--accent3')}
+          ${miniStat('To Receive', fmt(t.toReceive), '--paid')}
+          ${miniStat('To Pay', fmt(t.toPay), '--delayed')}
         </div>
-        <div style="margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);display:flex;justify-content:center;gap:1.5rem;font-size:.7rem;color:var(--muted)">
-          <span>${icon('checkCircle')} Settled: <strong style="color:var(--paid)">${t.lendSettled}</strong></span>
-          <span>${icon('clock')} Open: <strong style="color:var(--pending)">${t.lendOpen}</strong></span>
+        <div class="panel-foot panel-meta">
+          <span>${icon('checkCircle')} Settled: <strong class="is-paid">${t.lendSettled}</strong></span>
+          <span>${icon('clock')} Open: <strong class="is-pending">${t.lendOpen}</strong></span>
           <span>${icon('list')} Total entries: <strong>${lend.length}</strong></span>
         </div>
       </div>`;
-    })()}
+  })();
 
-    ${(()=>{
-      const nm = data.nextmonth || [];
-      const stagedRows = nm.filter(r => sameText(r.status, 'Staged'));
-      if (stagedRows.length === 0) return '';
-      const total = sum(stagedRows, 'amount');
-      return `
-      <div class="section-head" style="margin-top:1.4rem">
-        ${icon('arrowRightCircle')} Next Month
-        <span style="font-size:.65rem;font-weight:400;color:var(--muted);margin-left:.5rem;text-transform:none;letter-spacing:0">— not included in this month's balance</span>
-      </div>
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:1rem">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;text-align:center">
-          <div>
-            <div style="font-size:.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem">Staged Entries</div>
-            <div style="font-family:var(--font-head);font-size:1rem;font-weight:700;color:var(--accent3)">${stagedRows.length}</div>
-          </div>
-          <div>
-            <div style="font-size:.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.25rem">Total Amount</div>
-            <div style="font-family:var(--font-head);font-size:1rem;font-weight:700;color:var(--accent3)">${fmt(total)}</div>
-          </div>
+  const nextMonth = (()=>{
+    const nm = data.nextmonth || [];
+    const stagedRows = nm.filter(r => sameText(r.status, 'Staged'));
+    if (stagedRows.length === 0) return '';
+    const total = sum(stagedRows, 'amount');
+    return `
+      ${sectionHead('arrowRightCircle', 'Next Month', 'not included in this month\'s balance')}
+      <div class="dash-panel">
+        <div class="mini-grid">
+          ${miniStat('Staged Entries', stagedRows.length, '--accent3')}
+          ${miniStat('Total Amount', fmt(total), '--accent3')}
         </div>
-        <div style="margin-top:.75rem;padding-top:.75rem;border-top:1px solid var(--border);font-size:.68rem;color:var(--muted);text-align:center;line-height:1.5">
+        <div class="panel-foot panel-note">
           These will move to ${MONTHS[(currentMonth.month+1)%12]} when you open it.
         </div>
       </div>`;
-    })()}
+  })();
+
+  c.innerHTML = noFile + dueAlertsHtml() + kpis + `
+    <div class="dash-cols">
+      <div class="dash-col">
+        ${breakdown}
+        ${comparisonHtml(t)}
+      </div>
+      <div class="dash-col">
+        ${categoryChartHtml(t)}
+        ${loansHtml(t)}
+        ${lending}
+        ${nextMonth}
+      </div>
+    </div>
     ${currentFileId ? `<button class="btn btn-export dash-export" onclick="exportExcel()">${icon('sheet')} Export Excel</button>` : ''}`;
 }
 
 // ── DASHBOARD SECTIONS ────────────────────────────────────────────────────
+// Size class for an amount by its length, so long figures shrink instead of wrapping mid-number
+function lenCls(text) { const n = String(text).length; return n >= 18 ? ' len-xl' : n >= 14 ? ' len-l' : ''; }
 function sectionHead(ic, title, note) {
   return `<div class="section-head">${icon(ic)} ${title}${note ? `<span class="section-note">— ${note}</span>` : ''}</div>`;
 }
@@ -1366,8 +1375,10 @@ function categoryChartHtml(t) {
     <div class="dash-panel cat-chart">${cats.map(row).join('')}</div>`;
 }
 
+// Tone = semantic colour of the value; the label always states what it is
+const MINI_TONE = { '--accent2':'tone-danger', '--accent3':'tone-info', '--paid':'tone-success', '--pending':'tone-warning', '--delayed':'tone-alert' };
 function miniStat(label, value, color) {
-  return `<div class="mini-stat"><div class="mini-label">${label}</div><div class="mini-value"${color ? ` style="color:var(${color})"` : ''}>${value}</div></div>`;
+  return `<div class="mini-stat"><div class="mini-label">${label}</div><div class="mini-value${color ? ' ' + MINI_TONE[color] : ''}${lenCls(value)}">${value}</div></div>`;
 }
 
 function loansHtml(t) {
@@ -1382,12 +1393,12 @@ function loansHtml(t) {
         ${miniStat('Avg Interest', t.loanRate === null ? '—' : t.loanRate.toFixed(2) + '%')}
       </div>
       <div class="panel-foot">
-        <div style="display:flex;justify-content:space-between;font-size:.73rem">
-          <span style="color:var(--muted)">EMI burden vs expected income</span>
-          <span style="font-family:var(--font-head);font-weight:700">${t.emiPct === null ? '—' : t.emiPct.toFixed(1) + '%'}</span>
+        <div class="panel-row">
+          <span class="muted">EMI burden vs expected income</span>
+          <strong>${t.emiPct === null ? '—' : t.emiPct.toFixed(1) + '%'}</strong>
         </div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${t.emiPct === null ? 0 : Math.min(100, t.emiPct)}%;background:var(${high ? '--delayed' : '--accent'})"></div></div>
-        ${t.emiPct === null ? '' : `<div class="status-line" style="color:var(${high ? '--delayed' : '--paid'})">
+        <div class="progress-bar" role="presentation"><div class="progress-fill${high ? ' is-alert' : ''}" style="width:${t.emiPct === null ? 0 : Math.min(100, t.emiPct)}%"></div></div>
+        ${t.emiPct === null ? '' : `<div class="status-line ${high ? 'tone-alert' : 'tone-success'}">
           ${icon(high ? 'alertCircle' : 'checkCircle')} ${high ? 'Above' : 'Within'} the ${EMI_GUIDELINE_PCT}% guideline</div>`}
       </div>
     </div>`;
@@ -1407,18 +1418,18 @@ function comparisonHtml(t) {
   ];
   const change = (cur, prev, upIsGood) => {
     const diff = addMoney(cur, -prev);
-    if (diff === 0) return `<span style="color:var(--muted)">No change</span>`;
+    if (diff === 0) return `<span class="tone-muted">No change</span>`;
     const good = (diff > 0) === upIsGood;
     const pct  = prev !== 0 ? ` (${Math.abs(diff / prev * 100).toFixed(Math.abs(diff / prev) < .1 ? 1 : 0)}%)` : '';
     return `<span style="color:var(${good ? '--paid' : '--delayed'})">${icon(diff > 0 ? 'arrowUp' : 'arrowDown')}${fmt(Math.abs(diff))}${pct}</span>`;
   };
   const short = prevMonth.label.slice(0, 3);
   return `${sectionHead('trendingUp', 'Compared to ' + prevMonth.label)}
-    <div class="sheet-table"><div class="breakdown-table-wrap"><table class="cmp-table" style="min-width:unset;width:100%">
-      <thead><tr><th></th><th style="text-align:right">${short}</th><th style="text-align:right">${MONTHS[currentMonth.month].slice(0,3)} <span style="font-weight:400">/ change</span></th></tr></thead>
+    <div class="sheet-table"><div class="breakdown-table-wrap"><table class="cmp-table">
+      <thead><tr><th><span class="sr-only">Item</span></th><th class="num">${short}</th><th class="num">${MONTHS[currentMonth.month].slice(0,3)} <span class="sub">/ change</span></th></tr></thead>
       <tbody>${rows.map(([label, cur, prev, upIsGood]) => `<tr>
         <td>${label}</td>
-        <td class="num" style="color:var(--muted)">${fmt(prev)}</td>
+        <td class="num prev">${fmt(prev)}</td>
         <td class="num">${fmt(cur)}<div class="cmp-change">${change(cur, prev, upIsGood)}</div></td>
       </tr>`).join('')}</tbody>
     </table></div></div>`;
@@ -1475,6 +1486,10 @@ function selectOptions(col, current) {
 function statusSlug(s) { return (s||'empty').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-'); }
 function isMobileView() { return window.matchMedia('(max-width: 767px)').matches; }
 function escAttr(v) { return escHtml(v); }
+// Accessibility helpers: attach an id (for <label for>) or an aria-label to the first
+// form control in an HTML snippet. Markup-only; values and handlers are untouched.
+function withId(html, id)     { return html.replace(/<(input|select|textarea)\b/, m => `${m} id="${escAttr(id)}"`); }
+function withName(html, name) { return html.replace(/<(input|select|textarea)\b/, m => `${m} aria-label="${escAttr(name)}"`); }
 function escHtml(v) { return (v ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 function renderSheet(c, key, title) {
@@ -1491,35 +1506,26 @@ function renderSheet(c, key, title) {
 }
 
 function renderSheetTable(c, key, title, rows, schema) {
-  // Status colour coding matches Excel status values
-  const stColor = {
-    'Paid':         'var(--paid)',
-    'Pending':      'var(--pending)',
-    'Delayed':      'var(--delayed)',
-    'Partially Paid':'var(--accent3)',
-    'Fully Paid':   'var(--paid)',
-    'Staged':       'var(--accent3)',
-    'Migrated':     'var(--muted)'
-  };
 
   const thead = schema.map(col=>`<th>${col.label}</th>`).join('')+'<th></th>';
   const tbody = rows.length===0 ? '' : rows.map((row,ri)=>{
       const id = row._id;
-      return `<tr data-id="${id}">${schema.map(col=>{
-        const v=escHtml(row[col.key]);
-        if (col.type==='sno')      return `<td style="color:var(--muted);font-size:.68rem;min-width:22px">${ri+1}</td>`;
-        if (col.type==='readonly') return `<td style="font-family:var(--font-mono);font-size:.8rem;color:var(--accent3);min-width:80px;text-align:right">${moneyText(row[col.key])||'—'}</td>`;
-        if (col.type==='select')   return `<td><select class="inline-select" style="color:${stColor[row[col.key]]||'var(--text)'}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)">${selectOptions(col, row[col.key])}</select></td>`;
-        if (col.type==='number')   return `<td>${moneyInput('inline-input', row[col.key], `updateCell('${key}','${id}','${col.key}',this.value,this)`, 'width:118px;text-align:right')}</td>`;
-        if (col.type==='date')     return `<td><input class="inline-input" type="date" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)" style="width:118px"></td>`;
-        if (col.type==='textarea') return `<td><input class="inline-input" type="text" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)" style="min-width:120px"></td>`;
-        return `<td><input class="inline-input" type="text" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)" style="min-width:65px"></td>`;
-      }).join('')}<td><button class="delete-btn" onclick="deleteRow('${key}','${id}')" title="Delete">${icon('x')}</button></td></tr>`;
+      return `<tr data-id="${id}">${schema.map(col=>withName(cellHtml(col, row, ri, id), col.label)).join('')}<td><button class="delete-btn" onclick="deleteRow('${key}','${id}')" title="Delete" aria-label="Delete row ${ri+1}">${icon('x')}</button></td></tr>`;
     }).join('');
+  function cellHtml(col, row, ri, id) {
+        const v=escHtml(row[col.key]);
+        if (col.type==='sno')      return `<td class="td-sno">${ri+1}</td>`;
+        if (col.type==='readonly') return `<td class="td-readonly">${moneyText(row[col.key])||'—'}</td>`;
+        if (col.type==='select')   return `<td><select class="inline-select${col.key === 'status' ? ' status-' + statusSlug(row[col.key]) : ''}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)">${selectOptions(col, row[col.key])}</select></td>`;
+        if (col.type==='number')   return `<td>${moneyInput('inline-input w-fixed', row[col.key], `updateCell('${key}','${id}','${col.key}',this.value,this)`)}</td>`;
+        if (col.type==='date')     return `<td><input class="inline-input w-fixed" type="date" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)"></td>`;
+        if (col.type==='textarea') return `<td><input class="inline-input w-long" type="text" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)"></td>`;
+        return `<td><input class="inline-input w-text" type="text" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)"></td>`;
+  }
 
   // Empty state: show table with headers + a "no entries" row so column structure is always visible
   const emptyTbody = rows.length===0
-    ? `<tr><td colspan="${schema.length+1}" style="text-align:center;padding:2rem 1rem;color:var(--muted);font-size:.82rem">No entries yet — tap Add Entry to get started.</td></tr>`
+    ? `<tr><td colspan="${schema.length+1}" class="td-empty">No entries yet — tap Add Entry to get started.</td></tr>`
     : '';
 
   c.innerHTML = `
@@ -1549,6 +1555,7 @@ function renderSheetTable(c, key, title, rows, schema) {
 }
 
 // ── MOBILE: render rows as expandable cards ──────────────────────────────
+let cardFieldSeq = 0;
 function renderCardField(col, row, key, id) {
   if (col.type === 'sno') return '';
   const v = escAttr(row[col.key]);
@@ -1568,15 +1575,19 @@ function renderCardField(col, row, key, id) {
   } else {
     input = `<input class="form-input" type="text" value="${v}" onchange="${onchange}">`;
   }
-  return `<div class="form-group${span}"><label class="form-label">${col.label}</label>${input}</div>`;
+  // Unique per render even if two rows share an _id; read-only cells have no control to label
+  const fid = `cf-${++cardFieldSeq}`;
+  const labelled = withId(input, fid);
+  const forAttr = labelled !== input ? ` for="${fid}"` : '';
+  return `<div class="form-group${span}"><label class="form-label"${forAttr}>${col.label}</label>${labelled}</div>`;
 }
 
 function renderSheetCards(c, key, title, rows, schema) {
   const primaryK = PRIMARY_FIELD[key]    || 'source';
   const metaK    = META_FIELD[key]       || 'category';
 
-  const empty = `<div class="row-card" style="text-align:center;padding:2rem 1rem;color:var(--muted);font-size:.82rem">
-    No entries yet — tap <strong style="color:var(--accent)">Add Entry</strong> to get started.
+  const empty = `<div class="row-card empty-state">
+    No entries yet — tap <strong>Add Entry</strong> to get started.
   </div>`;
 
   const cards = rows.map((row, i) => {
@@ -1649,7 +1660,8 @@ function validateEdit(key, row, field, value) {
 // Amounts are stored as plain rupee strings rounded to paise ("1,250.555" → "1250.56")
 function normalizeValue(key, field, value) {
   const col = (SCHEMAS[key] || []).find(c => c.key === field);
-  if (col && col.type === 'number' && String(value ?? '').trim() !== '') return String(round2(toNum(value)));
+  // round2 parses the typed decimal string exactly (no float step): "1.0049999999999999" → 1.00
+  if (col && col.type === 'number' && String(value ?? '').trim() !== '') return String(round2(value));
   return value;
 }
 
@@ -1679,6 +1691,11 @@ function updateCell(key, rowId, field, value, el) {
     // Update balance readonly inside expanded card body, if present
     const cardBalance = document.querySelector(`.row-card[data-id="${rowId}"] .form-readonly`);
     if (cardBalance) cardBalance.textContent = moneyText(row.balance) || '—';
+  }
+
+  // Table view: re-tint the status pill to match the new status (presentation only)
+  if (field === 'status' && el && el.classList && el.classList.contains('inline-select')) {
+    el.className = `inline-select status-${statusSlug(value)}`;
   }
 
   // Live-update card summary (mobile view) so the collapsed header stays accurate
@@ -1717,7 +1734,8 @@ async function deleteRow(key, rowId) {
   // Custom confirm modal — ask about monthly file first
   const confirmed = await showConfirmModal(
     'Delete Row',
-    `Delete <strong>${escHtml(label)}</strong> from this month's file?`
+    `Delete <strong>${escHtml(label)}</strong> from this month's file?`,
+    'danger'
   );
   if (!confirmed) return;
 
@@ -1731,7 +1749,8 @@ async function deleteRow(key, rowId) {
   if (accessToken && MASTER_FILE_ID && key !== 'nextmonth') {
     const alsoMaster = await showConfirmModal(
       'Also delete from Master?',
-      `Do you also want to remove <strong>${escHtml(label)}</strong> from <code>master.json</code>?<br><span style="font-size:.75rem;color:var(--muted)">This will affect all future months created from master.</span>`
+      `Do you also want to remove <strong>${escHtml(label)}</strong> from <code>master.json</code>?<span class="muted-note">This will affect all future months created from master.</span>`,
+      'danger'
     );
     if (alsoMaster) {
       await syncDeleteToMaster(key, label, row);
@@ -1797,10 +1816,12 @@ async function syncDeleteToMaster(key, label, deletedRow) {
 // (No, tapping outside, Escape, or a newer question) answers it with false — so a
 // dismissed "Delete X?" can never be confirmed later by an unrelated Yes (BUG-002).
 let confirmResolve = null;
-function showConfirmModal(title, bodyHtml) {
+// tone 'danger' styles the Yes button red for destructive choices (presentation only)
+function showConfirmModal(title, bodyHtml, tone) {
   if (confirmResolve) answerConfirm(false);
   return new Promise(resolve => {
     confirmResolve = resolve;
+    document.getElementById('confirmModalYes').className = `btn ${tone === 'danger' ? 'btn-danger' : 'btn-primary'}`;
     document.getElementById('confirmModalTitle').textContent = title;
     document.getElementById('confirmModalBody').innerHTML   = bodyHtml;
     openModal('confirmModal');
@@ -1827,7 +1848,7 @@ function markDirty() {
 // Called after any tab switch to dashboard — always reads live data[]
 // (No caching — data[] is the single source of truth)
 async function discardChanges() {
-  const ok = await showConfirmModal('Discard Changes?', 'All unsaved changes will be lost. This cannot be undone.');
+  const ok = await showConfirmModal('Discard Changes?', 'All unsaved changes will be lost. This cannot be undone.', 'danger');
   if (!ok) return;
   loadSeq++;   // abandon any load / carry-over still running on the edited data
   hasChanges=false; document.getElementById('syncBar').classList.remove('visible');
@@ -1850,7 +1871,7 @@ function showAddRow(key, title) {
   document.getElementById('addRowForm').innerHTML = '<div class="form-grid">' +
     schema.map(col => {
       const isRequired = requiredKeys.includes(col.key);
-      const reqMark = isRequired ? ' <span style="color:var(--accent2)">*</span>' : '';
+      const reqMark = isRequired ? ' <span class="req" aria-hidden="true">*</span>' : '';
       let input = '';
       if      (col.type==='select')   {
         // Pre-select sensible defaults for the Next Month tab
@@ -1863,8 +1884,9 @@ function showAddRow(key, title) {
       else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off">`;
       else if (col.type==='textarea') input = `<textarea class="form-input" name="${col.key}" rows="2" placeholder="${col.label}"></textarea>`;
       else                            input = `<input type="text" class="form-input" name="${col.key}" placeholder="${col.label}">`;
-      return `<div class="form-group"><label class="form-label">${col.label}${reqMark}</label>${input}</div>`;
-    }).join('') + '</div><p style="font-size:.67rem;color:var(--muted);margin-top:.5rem"><span style="color:var(--accent2)">*</span> Required</p>';
+      input = withId(input, `add-${col.key}`);
+      return `<div class="form-group"><label class="form-label" for="add-${col.key}">${col.label}${reqMark}</label>${input}</div>`;
+    }).join('') + '</div><p class="form-req-note"><span class="req">*</span> Required</p>';
   openModal('addRowModal');
 }
 async function submitAddRow() {
@@ -1932,7 +1954,7 @@ async function submitAddRow() {
     const label = row.source || row.personName || row.name || 'new row';
     const alsoMaster = await showConfirmModal(
       'Also add to Master?',
-      `Add <strong>${escHtml(label)}</strong> to <code>master.json</code> as well?<br><span style="font-size:.75rem;color:var(--muted)">It will then appear in all future months created from master.</span>`
+      `Add <strong>${escHtml(label)}</strong> to <code>master.json</code> as well?<span class="muted-note">It will then appear in all future months created from master.</span>`
     );
     if (alsoMaster) {
       await syncAddToMaster(key, row);
@@ -1979,10 +2001,11 @@ function showMonthPicker() {
 }
 function renderMonthGrid() {
   document.getElementById('monthGrid').innerHTML=MONTHS.map((m,i)=>
-    `<div class="month-chip ${i===pickerMonth.month?'selected':''}" onclick="selMonth(${i})">${m.slice(0,3)}</div>`
+    `<button type="button" class="month-chip ${i===pickerMonth.month?'selected':''}" aria-pressed="${i===pickerMonth.month}" onclick="selMonth(${i})">${m.slice(0,3)}</button>`
   ).join('');
 }
-function selMonth(i) { pickerMonth.month=i; renderMonthGrid(); }
+// Re-rendering replaces the chips — keep keyboard focus on the one just chosen
+function selMonth(i) { pickerMonth.month=i; renderMonthGrid(); document.querySelectorAll('#monthGrid .month-chip')[i]?.focus(); }
 function changeYear(d) {
   pickerMonth.year += d;
   document.getElementById('yearDisplay').textContent = pickerMonth.year;
@@ -1993,7 +2016,8 @@ async function applyMonth() {
   if (hasChanges) {
     const ok = await showConfirmModal(
       'Unsaved Changes',
-      'You have unsaved changes in this month. Switching months will <strong>discard them</strong>. Continue?'
+      'You have unsaved changes in this month. Switching months will <strong>discard them</strong>. Continue?',
+      'danger'
     );
     if (!ok) { closeModal('monthModal'); return; }
   }

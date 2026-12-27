@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Salary Tracker – Naveen Somalapuri</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="styles.css?v=20261226a">
+<link rel="stylesheet" href="styles.css?v=20261227a">
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" integrity="sha384-w9ufcIOKS67vY4KePhJtmWDp4+Ai5DMaHvqqF85VvjaGYSW2AhIbqorgKYqIJopv" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css" integrity="sha384-Br8U8P7zdzdZpqG+mfsw0m5gjgW15s3hAWgvk3K02ElfCYeOcWdLdXqixmQQTCmG" crossorigin="anonymous">
 <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
@@ -75,10 +75,11 @@
 
   <div class="content" id="content"></div>
 
-  <div class="sync-bar" id="syncBar">
-    <button class="btn btn-secondary" onclick="discardChanges()" style="flex:.7"><i data-icon="x"></i> Discard</button>
+  <div class="sync-bar" id="syncBar" role="region" aria-label="Unsaved changes">
+    <div class="sync-label"><span class="pulse" aria-hidden="true"></span><span>Unsaved changes<small>Save to Google Drive to keep them</small></span></div>
+    <button class="btn btn-secondary" onclick="discardChanges()"><i data-icon="x"></i> Discard</button>
     <button class="btn btn-primary"   id="saveBtn" onclick="saveToGDrive()"><i data-icon="cloudUpload"></i> Save</button>
-    <button class="btn btn-export"    onclick="exportExcel()" style="flex:.8"><i data-icon="sheet"></i> Excel</button>
+    <button class="btn btn-export"    onclick="exportExcel()"><i data-icon="sheet"></i> Excel</button>
   </div>
 </div>
 
@@ -87,28 +88,30 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <h2 class="modal-title"><i data-icon="settings"></i> Settings</h2>
-    <button class="btn btn-secondary" style="margin-bottom:.75rem" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
-    <div style="background:rgba(0,229,160,.07);border:1px solid rgba(0,229,160,.2);border-radius:10px;padding:.9rem;margin-bottom:1.1rem;font-size:.75rem;line-height:1.7;color:var(--muted)">
-      <strong style="color:var(--accent)"><i data-icon="clipboard"></i> One-time setup:</strong><br>
-      1. Upload <code style="color:var(--text)">master.json</code> to your Google Drive folder<br>
-      2. Get its File ID from the share link<br>
-      3. Paste below and save
+    <button class="btn btn-secondary btn-block" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
+    <div class="info-box">
+      <strong><i data-icon="clipboard"></i> One-time setup:</strong>
+      <ol>
+        <li>Upload <code>master.json</code> to your Google Drive folder</li>
+        <li>Get its File ID from the share link</li>
+        <li>Paste below and save</li>
+      </ol>
     </div>
     <div class="form-group">
-      <label class="form-label">Google OAuth Client ID</label>
+      <label class="form-label" for="cfgClientId">Google OAuth Client ID</label>
       <input type="text" class="form-input" id="cfgClientId" placeholder="xxxxx.apps.googleusercontent.com">
     </div>
     <div class="form-group">
-      <label class="form-label">Master JSON File ID</label>
+      <label class="form-label" for="cfgMasterId">Master JSON File ID</label>
       <input type="text" class="form-input" id="cfgMasterId" placeholder="1HVNQDFpcYlt...">
       <p class="form-hint">Share link → copy the ID between /d/ and /view</p>
     </div>
     <div class="form-group">
-      <label class="form-label">Destination Folder ID</label>
+      <label class="form-label" for="cfgFolderId">Destination Folder ID</label>
       <input type="text" class="form-input" id="cfgFolderId" placeholder="1FpSq1CK...">
       <p class="form-hint">Drive folder URL → copy ID after /folders/</p>
     </div>
-    <div style="display:flex;gap:.75rem;margin-top:1rem">
+    <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeModal('settingsModal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSettings()"><i data-icon="save"></i> Save</button>
     </div>
@@ -126,7 +129,7 @@
       <button class="year-btn" onclick="changeYear(1)" title="Next year"><i data-icon="chevronRight"></i></button>
     </div>
     <div class="month-grid" id="monthGrid"></div>
-    <button class="btn btn-primary" onclick="applyMonth()" style="width:100%">Apply</button>
+    <button class="btn btn-primary btn-block" onclick="applyMonth()">Apply</button>
   </div>
 </div>
 
@@ -136,7 +139,7 @@
     <div class="modal-handle"></div>
     <h2 class="modal-title" id="addRowTitle">Add Entry</h2>
     <div id="addRowForm"></div>
-    <div style="display:flex;gap:.75rem;margin-top:1rem">
+    <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeModal('addRowModal')">Cancel</button>
       <button class="btn btn-primary"   onclick="submitAddRow()">Add</button>
     </div>
@@ -148,16 +151,15 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <h2 class="modal-title"><i data-icon="edit"></i> Edit Master JSON</h2>
-    <p style="font-size:.72rem;color:var(--muted);margin-bottom:.75rem;line-height:1.6">
+    <p class="modal-lead">
       Loaded live from your Drive. Edit rows/amounts then save back.
     </p>
-    <div style="display:flex;gap:.5rem;margin-bottom:.6rem">
-      <button class="btn btn-secondary" style="flex:1;font-size:.72rem;padding:.55rem" onclick="formatMasterJson()"><i data-icon="alignLeft"></i> Format</button>
-      <button class="btn btn-secondary" style="flex:1;font-size:.72rem;padding:.55rem" onclick="validateMasterJson()"><i data-icon="checkCircle"></i> Validate</button>
+    <div class="tool-row">
+      <button class="btn btn-secondary btn-sm" onclick="formatMasterJson()"><i data-icon="alignLeft"></i> Format</button>
+      <button class="btn btn-secondary btn-sm" onclick="validateMasterJson()"><i data-icon="checkCircle"></i> Validate</button>
     </div>
-    <textarea id="masterJsonEditor" spellcheck="false"
-      style="width:100%;height:340px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;font-family:monospace;font-size:11.5px;line-height:1.5;resize:vertical;outline:none;"></textarea>
-    <div style="display:flex;gap:.75rem;margin-top:1rem">
+    <textarea id="masterJsonEditor" class="json-editor" spellcheck="false" aria-label="Master JSON"></textarea>
+    <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeModal('masterJsonModal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveMasterJson()"><i data-icon="cloudUpload"></i> Save to Drive</button>
     </div>
@@ -178,8 +180,8 @@
 </div>
 
 <!-- TOAST -->
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="script.js?v=20261226a"></script>
+<script src="script.js?v=20261227a"></script>
 </body>
 </html>

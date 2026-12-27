@@ -45,12 +45,18 @@ shutil.copytree(os.path.join(ROOT, 'tests'), os.path.join(tmp, 'tests'))
 os.symlink(os.path.join(ROOT, 'node_modules'), os.path.join(tmp, 'node_modules'))
 
 missed = 0
+import random
+MUT_PORT = int(os.environ.get('MUT_PORT', random.randint(20000, 29999)))
 for name, (a, b) in MUTANTS.items():
     if SRC.count(a) != 1:
         print(f'STALE    {name}: pattern not found exactly once — update this script'); missed += 1; continue
     open(os.path.join(tmp, 'script.js'), 'w', encoding='utf-8').write(SRC.replace(a, b))
     u = subprocess.run("node --test 'tests/unit/**/*.test.mjs'", shell=True, cwd=tmp, capture_output=True, text=True).stdout
-    e = subprocess.run('npx playwright test --project=desktop-chromium', shell=True, cwd=tmp, capture_output=True, text=True).stdout
+    # own port per run so a concurrent Playwright run can never serve this mutant (or vice versa)
+    env = dict(os.environ, PORT=str(MUT_PORT))
+    e = subprocess.run('npx playwright test --project=desktop-chromium', shell=True, cwd=tmp, capture_output=True, text=True, env=env).stdout
+    if 'passed' not in e and 'failed' not in e:
+        print(f'ERROR    {name}: Playwright did not run\n{e[-600:]}'); missed += 1; continue
     uf = next((l.split()[-1] for l in u.splitlines() if l.startswith('ℹ fail')), '?')
     ef = sum('✘' in l for l in e.splitlines())
     caught = uf not in ('0', '?') or ef > 0

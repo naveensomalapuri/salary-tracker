@@ -335,9 +335,33 @@ test('RACE-08 (audit-2 #1b) carried rows kept and saved are not duplicated on re
   await expect(page.locator('#toast')).toContainText(/Save error/);
   await page.locator('#saveBtn').click();
   await expect.poll(() => drive.content(MARCH).variable.length).toBe(1);
+  // the save is complete only once February's row is marked Migrated (until then the
+  // page warns before unload); reloading earlier would re-carry it
+  await expect.poll(() => drive.content(FEB).nextmonth[0].status).toBe('Migrated');
+  await expect.poll(() => page.evaluate(() => carrySourceSaving)).toBe(0);
   await page.reload(); await app.signIn(); await app.waitLoaded();
   await page.waitForTimeout(800);
   expect(drive.content(MARCH).variable).toHaveLength(1);
+});
+
+test('RACE-11 (post-redesign) leaving while the carry-over source is being marked Migrated asks first', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(FEB, { ...masterTemplate(), nextmonth: [{ source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }] });   // no _id
+  drive.put(MARCH, monthFile({ income: [{ _id: 'i1', sno: 1, source: 'Pay', amount: '100', status: 'Paid' }] }));
+  await app.open();
+  // hold February's upload (March is already saved by then)
+  let releaseFeb; const febGate = new Promise(r => { releaseFeb = r; });
+  await page.route('https://www.googleapis.com/upload/drive/v3/files/file-1?*', async r => { await febGate; await r.fallback(); });
+  const unloadBlocked = () => page.evaluate(() => {
+    const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented;
+  });
+  await app.signIn(); await app.waitLoaded();
+  await expect.poll(() => drive.content(MARCH).variable.length).toBe(1);
+  expect(await page.evaluate(() => hasChanges)).toBe(false);
+  expect(await unloadBlocked()).toBe(true);                   // March saved, February not yet Migrated
+  releaseFeb();
+  await expect.poll(() => drive.content(FEB).nextmonth[0].status).toBe('Migrated');
+  await expect.poll(unloadBlocked).toBe(false);
 });
 
 test('RACE-09 (audit-2 #2/#3) Discard whose reload fails leaves nothing discarded on screen or savable', async ({ page, drive, app }) => {

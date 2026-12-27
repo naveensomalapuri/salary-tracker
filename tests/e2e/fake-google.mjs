@@ -55,6 +55,25 @@ export class FakeDrive {
   touch(name, mutate) { const f = this.byName(name)[0]; mutate(f.content); f.modifiedTime = this.tick(); }
 
   async attach(page) {
+    // Playwright on WebKit cannot read FormData/Blob request bodies in route handlers
+    // (postDataBuffer() is empty). Test-only shim: serialise the FormData the app built into
+    // the same multipart text before it leaves the page. The app's own code is unchanged.
+    if (page.context().browser()?.browserType().name() === 'webkit') {
+      await page.addInitScript(() => {
+        const real = window.fetch;
+        window.fetch = async (url, opts = {}) => {
+          if (String(url).startsWith('https://www.googleapis.com/upload/') && opts.body instanceof FormData) {
+            const b = 'shim' + Math.random().toString(36).slice(2);
+            let body = '';
+            for (const [name, v] of opts.body.entries())
+              body += `--${b}\r\nContent-Disposition: form-data; name="${name}"\r\nContent-Type: application/json\r\n\r\n${typeof v === 'string' ? v : await v.text()}\r\n`;
+            body += `--${b}--\r\n`;
+            opts = { ...opts, body, headers: { ...opts.headers, 'Content-Type': `multipart/form-data; boundary=${b}` } };
+          }
+          return real(url, opts);
+        };
+      });
+    }
     await page.route('https://accounts.google.com/gsi/client', r =>
       r.fulfill({ contentType: 'text/javascript', body: FAKE_GIS }));
 
@@ -173,7 +192,15 @@ export const test = base.extend({
         await expect(page.locator('#app')).toHaveClass(/visible/);
       },
       async waitLoaded() { await expect(page.locator('#fileStatus')).toHaveClass(/linked/); },
-      async tab(name) { await page.locator('.tab-btn', { hasText: name }).first().click(); },
+      // On desktop, DataTables wraps a non-empty table 50 ms after render; clicking a row
+      // control while that reparenting happens can be dropped (seen in WebKit under load)
+      async tab(name) {
+        await page.locator('.tab-btn', { hasText: name }).first().click();
+        await page.waitForFunction(() => {
+          const t = document.querySelector('#content #dataTable');
+          return !t || !t.querySelector('tr[data-id]') || !!t.closest('.dataTables_wrapper');
+        });
+      },
       // Answer the open confirm dialog; `title` asserts which question is being answered
       async confirm(yes = true, title) {
         const modal = page.locator('#confirmModal');
