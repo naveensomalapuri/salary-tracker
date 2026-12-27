@@ -33,6 +33,9 @@ const creatingFiles = new Map();
 // Carry-over whose source rows still need marking Migrated once the user saves this month
 // (set when carried rows arrived on top of unsaved edits). { seq, id, name, data }
 let pendingCarrySource = null;
+// >0 while a carry-over's source month is being marked Migrated: this month is already
+// saved, so leaving now would re-carry (duplicate) the rows on the next load
+let carrySourceSaving = 0;
 let addRowContext  = null;
 let gisLoaded     = false;
 
@@ -421,7 +424,7 @@ async function signOut() {
 
 // Warn before closing/reloading the tab if there are unsaved edits
 window.addEventListener('beforeunload', (e) => {
-  if (hasChanges) { e.preventDefault(); e.returnValue = ''; }
+  if (hasChanges || carrySourceSaving > 0) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ── DRIVE REST API ────────────────────────────────────────────────────────
@@ -635,8 +638,11 @@ async function migrateFromPreviousMonth(prev) {
       return;
     }
     // Persist the carried rows in this month before marking the sources Migrated
-    if (migrated > 0) await uploadCurrentMonth();
-    await driveUploadJson(prevId, prevData, prevName);
+    carrySourceSaving++;
+    try {
+      if (migrated > 0) await uploadCurrentMonth();
+      await driveUploadJson(prevId, prevData, prevName);
+    } finally { carrySourceSaving--; }
 
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
@@ -765,8 +771,10 @@ async function uploadCurrentMonth() {
   // the _carriedFromId check stops kept rows being duplicated.
   if (carry && pendingCarrySource === carry && carry.seq === seq) {
     pendingCarrySource = null;
+    carrySourceSaving++;
     try { await driveUploadJson(carry.id, carry.data, carry.name); }
     catch (e) { console.error('Carry-over source update failed:', e); }
+    finally { carrySourceSaving--; }
   }
 }
 

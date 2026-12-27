@@ -192,7 +192,15 @@ export const test = base.extend({
         await expect(page.locator('#app')).toHaveClass(/visible/);
       },
       async waitLoaded() { await expect(page.locator('#fileStatus')).toHaveClass(/linked/); },
-      async tab(name) { await page.locator('.tab-btn', { hasText: name }).first().click(); },
+      // On desktop, DataTables wraps a non-empty table 50 ms after render; clicking a row
+      // control while that reparenting happens can be dropped (seen in WebKit under load)
+      async tab(name) {
+        await page.locator('.tab-btn', { hasText: name }).first().click();
+        await page.waitForFunction(() => {
+          const t = document.querySelector('#content #dataTable');
+          return !t || !t.querySelector('tr[data-id]') || !!t.closest('.dataTables_wrapper');
+        });
+      },
       // Answer the open confirm dialog; `title` asserts which question is being answered
       async confirm(yes = true, title) {
         const modal = page.locator('#confirmModal');
