@@ -911,3 +911,14 @@ details[open] > summary .cat-chev { transform:rotate(90deg); }
 
 /* Money fields read as ₹ amounts */
 .money-input { font-family:var(--font-mono); text-align:right; }
+
+/* ── QA recovery additions ─────────────────────────────────────────────── */
+.icon-btn { padding:0; font:inherit; }
+.icon-btn:focus-visible, .theme-toggle:focus-visible, .tab-btn:focus-visible,
+.btn:focus-visible, .add-entry-btn:focus-visible, .delete-btn:focus-visible,
+.month-chip:focus-visible, .year-btn:focus-visible { outline:2px solid var(--accent3); outline-offset:2px; }
+.dash-export { width:100%; margin:.5rem 0 1rem; }
+/* Respect the OS "reduce motion" setting (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation-duration:.001ms !important; animation-delay:0s !important; transition-duration:.001ms !important; }
+}

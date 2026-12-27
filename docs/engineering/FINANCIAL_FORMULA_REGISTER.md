@@ -1,0 +1,45 @@
+# Financial Formula Register
+
+Business definitions come from README.md "Dashboard Logic" (the only stated requirements). Source references are to `script.js` on the working branch (line numbers are approximate after the round-2 fixes; function names are authoritative).
+
+**Global precision / rounding policy (all F-IDs):** amounts are stored as strings. `toPaise` strips `₹`, commas and spaces and converts the **decimal digits as written** to integer paise, rounding **half away from zero** on the third decimal (no binary floating-point step; numbers go through their shortest round-trip decimal string). Sums and differences are integer paise (`sum`, `addMoney`), exact while totals stay below 2^53 paise (≈ ₹90 trillion); user input is capped at ₹1,00,000 crore per entry so month totals stay far inside that. Non-decimal legacy text in hand-edited files (e.g. `"12abc"`) falls back to the lenient `toNum` read. Percentages are floats, displayed with `toFixed`. Display: `fmt` → `₹` + en-IN grouping + 2 decimals; negatives as `−₹`.
+Before the fix, totals used float addition with a final `round2` — correct for normal data but with asymmetric negative rounding (BUG-010).
+
+Status: PASS = independently verified by hand vectors and/or the BigInt reference model (`tests/support/reference-model.mjs`, written from README, not from script.js).
+
+| ID | Name | Source | Inputs | Business rule / formula | Deps | Reference | Tests | Status |
+|---|---|---|---|---|---|---|---|---|
+| F-01 | Income Received | `computeTotals` L968 | income rows | Σ amount where status = Paid (case/space-insensitive) | — | hand vector 51,000.50; ref model | finance F-01, property, J-01 | PASS |
+| F-02 | Pending Income | L969 | income | Σ status Pending | — | 2,500 | F-02 | PASS |
+| F-03 | Delayed Income | L970 | income | Σ status Delayed | — | 700.25 | F-02/F-03 | PASS |
+| F-04 | Expected Income | L977 | F-01..03 | Paid + Pending + Delayed | F-01..03 | 54,200.75 | F-04, J-01 | PASS |
+| F-05 | Expenses Paid (per section & total) | L979-980 | fixed, semifixed, variable, unexpected | Σ Paid per section; total = Σ sections | — | 30,000.30 | F-05, identities, J-01, J-02 | PASS |
+| F-06 | Expenses Pending / Delayed | L981-982 | same | Σ Pending / Σ Delayed | — | 3,500 / 499.99 | F-06 | PASS |
+| F-07 | Net Savings | L986 | savings | Saved − Withdrawn (may be negative) | — | 3,799.60 | F-07, edge | PASS |
+| F-08 | Net Balance | L989 | F-01, F-05, F-07 | Income Received − Expenses Paid − Net Saved | | 17,200.60 | F-08, identity, metamorphic, J-01 | PASS |
+| F-09 | Projected Month-End | L992 | F-04, F-05, F-06, F-07, savings Pending | Expected − (Paid+Pending+Delayed expenses) − (Net Saved + Pending savings) | | 15,600.86 | F-09, J-01 | PASS |
+| F-10 | Spent + Saved vs Income % | L994 | | (Expenses Paid + Net Saved) ÷ Income Received × 100; null if income 0; may exceed 100 | F-05, F-07 | float tolerance 1e-9 | F-10, empty-month | PASS |
+| F-11 | Savings target progress | L995 | savings targetAmount | max(0, Net Saved) ÷ Σ targetAmount (all rows) × 100; null if target 0 | F-07 | | F-11 | PASS (rule: target summed over all savings rows incl. Withdrawn — as implemented; README doesn't specify) |
+| F-12 | Still to pay | `renderDashboard` | | Expenses Pending + Delayed | F-06 | 0.30 | unit F-12 | PASS |
+| F-13 | Month comparison change | `comparisonHtml` L1344 | totals of both months | diff = cur − prev (paise-exact); % = |diff ÷ prev| (omitted if prev = 0); up = good for income/savings/net, bad for expenses | F-01, F-05, F-07, F-08 | 5,000.10 (10%) | unit F-13, J-06 | PASS |
+| F-14 | Total Lent / Borrowed | L1040-1041 | lending | Σ amount by type (case-insensitive) | — | 14,000 / 9,000 | F-14, property | PASS |
+| F-15 | To Receive | L1042 | lending | Σ (Amount − Returned) over Lent rows that are open | F-27, F-17 | 7,500 | F-14..17 | PASS |
+| F-16 | To Pay | L1043 | lending | same for Borrowed | | 5,000 | same | PASS |
+| F-17 | Lending open / settled counts | `isLendOpen` L1050 | | open = status ≠ Fully Paid **and** balance > 0 (changed, BUG-015) | F-27 | 2 / 2 | unit | PASS |
+| F-18 | Loans: count & EMIs this month | `computeTotals` | fixed, semifixed | loan = Loan Number set or Total Loan Amount > ₹0.00 (in paise, BUG-026); EMI = Σ amount of loans (any status) | — | 1 / 15,000 | F-18..22 | PASS |
+| F-19 | Principal remaining | L1004 | | Σ pendingAmount of loans | | 750,000 | same | PASS |
+| F-20 | % repaid | L1006 | loans with total > 0 | (Σ total − Σ pending) ÷ Σ total × 100, clamped 0–100 | | 25% | same, div-by-zero edge | PASS |
+| F-21 | EMI burden | L1008 | | EMI ÷ Expected Income × 100; flag ≥ 40% | F-04, F-18 | 27.67% | same | PASS (40% is a "common guideline" per README, not a statutory rule) |
+| F-22 | Average interest | L1011 | loans with rate>0 and pending>0 | Σ(rate × pending) ÷ Σ pending; rate parsed from text ("8.5%") | | 8.5 | same | PASS |
+| F-23 | Spending by category (+ Other) | L1014-1031, `categoryChartHtml` | Paid expense rows | Group by trimmed lower-case category (blank → Uncategorized), sub-group by subcategory, drop ≤ 0, sort desc; > 8 groups → top 7 + "Other (n)" | F-05 | Σ categories = Expenses Paid (property); Other = 600.03 | F-23, identity, J-01, J-15 | PASS (see OPEN-03 for negative inputs) |
+| F-24 | Due date parsing | `parseDueDate` L1061 | Date To Pay / Due Date | yyyy-mm-dd, dd/mm/yyyy (also `.`/`-`), or day-of-month in viewed month clamped to month end; impossible dates → none | — | table in tests | F-24 | PASS |
+| F-25 | Due-soon alerts | `computeDueAlerts` L1075 | | unpaid fixed/semifixed + open lending; days = round((due − today)/1 day); keep ≤ 3; sort | F-24, F-17 | hand vector | F-25, J-07 | PASS |
+| F-26 | Next-month carry-over & staged total | `migrateFromPreviousMonth` L568; dashboard | prev month nextmonth | Staged rows → target section as Pending; amount copied verbatim; staged total = Σ staged amounts; excluded from all month totals | — | | F-26, J-06, J-15 | PASS |
+| F-27 | Lending balance | `lendBalance` L945 | amount, returned | Amount − Returned (paise-exact) | — | | unit, J-08 | PASS |
+| F-28 | Money parse / round / sum | `toNum`, `toPaise`, `round2`, `sum`, `addMoney` | | see policy above | — | string-based rounding (2,000 cases); audit vectors (`1.0049999999`, `76676795.195`, `41175982038714.88`) | exactness tests, property | PASS |
+| F-29 | Display formatting | `fmt` L933 | | ₹ + en-IN grouping, 2 dp, `−₹` for negatives, no "−₹0.00" | F-28 | | unit | PASS |
+| F-30 | Excel export figures | `exportExcel` L854 | `computeTotals` | Same values as dashboard; amounts as numeric cells with ₹ format | all | parsed export vs expected | J-01 | PASS |
+
+## Payroll & tax
+
+Not implemented anywhere in the code (no basic/gross/net salary derivation, PF, ESI, professional tax, TDS, regimes, FY logic). Salary is a user-entered income amount. Nothing statutory to verify; no rules were invented.
