@@ -79,6 +79,17 @@ function randomMonth(seed, monthName) {
 }
 
 const textOf = (rupees) => inr(P(rupees));
+// F-31 savings rate as display text, computed exactly from paise: 1 decimal, half away from
+// zero. Returns null when there is no income, and 'tie' for an exact .x5 tie (open item A-1:
+// the rounding of exact ties is awaiting the owner's decision, so ties are not asserted).
+function ratePctText(numP, denP) {
+  if (denP <= 0n) return null;
+  const neg = numP < 0n, a = neg ? -numP : numP;
+  let q = (a * 1000n) / denP; const rem = (a * 1000n) % denP;
+  if (rem * 2n === denP) return 'tie';
+  if (rem * 2n > denP) q++;
+  return (neg && q !== 0n ? '−' : '') + `${q / 10n}.${q % 10n}%`;
+}
 const cell = (rupees) => (P(rupees) !== 0n ? inr(P(rupees)) : '-');   // any non-zero value is shown, with its sign
 
 for (const seed of SEEDS) {
@@ -116,6 +127,10 @@ for (const seed of SEEDS) {
     expect(dash).toContain(`Expected total: ${textOf(ref.incomeExpected)}`);
     const toPay = ref.expPending + ref.expDelayed;
     if (P(toPay) > 0n) expect(dash).toContain(`Still to pay: ${textOf(toPay)}`);
+    // F-31 savings rate = Net Savings ÷ Income Received
+    const rate = ratePctText(P(ref.netSaved), P(ref.incomePaid));
+    if (rate === null) expect(dash).not.toContain('Savings rate:');
+    else if (rate !== 'tie') expect(dash, 'savings rate').toContain(`Savings rate: ${rate} of income received`);
     // Negative balance must carry a text cue, not colour alone (UI-01)
     expect(dash.includes('Below zero')).toBe(P(ref.net) < 0n);
 
@@ -181,6 +196,7 @@ for (const seed of SEEDS) {
       'Net Savings': ref.netSaved, 'Projected Month-End': ref.projected, 'Total Lent': ref.lent, 'Total Borrowed': ref.borrowed,
       'To Receive': ref.toReceive, 'To Pay': ref.toPay };
     for (const [label, v] of Object.entries(xl)) expect(P(find(label)), `Excel ${label}`).toBe(P(v));
+    if (rate !== 'tie') expect(find('Savings Rate (of Income Received)'), 'Excel savings rate').toBe(rate ?? '—');
     const xlCat = { 'Fixed Expenses': 'fixed', 'Semi Fixed Expenses': 'semifixed', 'Variable Expenses': 'variable', 'Unexpected Expenses': 'unexpected' };
     for (const [label, k] of Object.entries(xlCat)) {
       const row = wb.Dashboard.find(r => r[0] === label);

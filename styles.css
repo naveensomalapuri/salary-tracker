@@ -993,6 +993,44 @@ textarea.form-input { min-height:72px; resize:vertical; line-height:var(--lh-nor
 .year-display { font-size:var(--fs-xl); font-weight:var(--fw-bold); letter-spacing:var(--tracking-tight); min-width:4ch; text-align:center; }
 
 /* ═══ 12. SYNC BAR (unsaved changes) ═══════════════════════════════════ */
+.status-line:has(.status-note) { flex-wrap:wrap; row-gap:0; }
+.status-line .status-note { flex-basis:100%; font-size:var(--fs-xs); color:var(--muted); font-weight:400; }
+
+/* WCAG 2.2 — 2.4.11 Focus Not Obscured: when focus moves to a control, scroll it clear of the
+   sticky header (≤150px at any width) and the fixed unsaved-changes bar (≤72px). */
+html { scroll-padding-top:164px; scroll-padding-bottom:88px; }
+
+.modal .btn-block + .btn-block { margin-top:var(--sp-2); }
+
+/* Sign-in page privacy statement */
+.splash-privacy {
+  max-width:24rem; margin:var(--sp-3) auto 0; text-align:center;
+  font-size:var(--fs-sm); color:var(--muted); line-height:1.5;
+}
+.splash-privacy .ico { color:var(--success); vertical-align:-3px; margin-right:2px; }
+
+/* Section filter (view only) */
+.sheet-filter {
+  display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap;
+  margin:0 0 var(--sp-3); position:relative;
+}
+.sheet-filter .filter-ico { position:absolute; left:.75rem; top:calc(var(--control-h) / 2); transform:translateY(-50%); color:var(--muted); display:flex; pointer-events:none; }
+.sheet-filter .filter-input { flex:1 1 16rem; max-width:28rem; padding-left:2.25rem; }
+.sheet-filter .filter-count { font-size:var(--fs-sm); color:var(--muted); }
+.filter-none { margin:0 0 var(--sp-3); color:var(--muted); font-size:var(--fs-sm); }
+.filter-none[hidden], .row-card[hidden], #dataTable tr[hidden] { display:none !important; }
+
+/* Expired Google session: asks for a tap (a popup without one is blocked) */
+.session-bar {
+  display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap;
+  max-width:1200px; margin:var(--sp-3) auto 0; padding:var(--sp-2) var(--sp-3);
+  background:var(--warning-bg); color:var(--text);
+  border:1px solid var(--warning-fill); border-left-width:4px; border-radius:var(--radius-md);
+}
+.session-bar[hidden] { display:none; }
+.session-bar > i { color:var(--warning); flex:none; }
+.session-bar .session-text { flex:1 1 14rem; font-size:var(--fs-sm); }
+
 .sync-bar {
   position:fixed; left:50%; bottom:max(var(--sp-3),env(safe-area-inset-bottom,0px));
   width:min(calc(100% - 1.5rem),780px);

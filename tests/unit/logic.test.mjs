@@ -348,3 +348,15 @@ describe('Round-3 fixes', () => {
     assert.deepEqual(uploads[1][1], [['Migrated', true]]);   // id-less row got a stable _id
   });
 });
+
+describe('pctText: percentage display (F-31 and future percentages)', () => {
+  const app = loadApp();
+  test('one decimal, typographic minus, no "−0.0%", dash for missing', () => {
+    assert.equal(app.pctText(7.450118), '7.5%');
+    assert.equal(app.pctText(-25), '−25.0%');
+    assert.equal(app.pctText(-0.04), '0.0%');
+    assert.equal(app.pctText(0), '0.0%');
+    assert.equal(app.pctText(null), '—');
+    assert.equal(app.pctText(Infinity), '—');
+  });
+});

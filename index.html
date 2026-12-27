@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Salary Tracker – Naveen Somalapuri</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="styles.css?v=20261227a">
+<link rel="stylesheet" href="styles.css?v=20261227b">
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" integrity="sha384-w9ufcIOKS67vY4KePhJtmWDp4+Ai5DMaHvqqF85VvjaGYSW2AhIbqorgKYqIJopv" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css" integrity="sha384-Br8U8P7zdzdZpqG+mfsw0m5gjgW15s3hAWgvk3K02ElfCYeOcWdLdXqixmQQTCmG" crossorigin="anonymous">
 <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
@@ -29,6 +29,7 @@
     </svg>
     Continue with Google
   </button>
+  <p class="splash-privacy"><i data-icon="checkCircle"></i> Your entries are stored only as files in your own Google Drive. This app has no server of its own and no access to your bank or SMS.</p>
   <p class="splash-note">
     <i data-icon="lightbulb"></i> First time? After sign-in configure your<br>
     Master JSON file ID and folder once.<br><br>
@@ -73,6 +74,12 @@
     </div>
   </header>
 
+  <div class="session-bar" id="sessionBar" role="alert" hidden>
+    <i data-icon="alertCircle" aria-hidden="true"></i>
+    <span class="session-text"><strong>Google session expired.</strong> Unsaved changes are kept — reconnect to save.</span>
+    <button type="button" class="btn btn-primary btn-sm" onclick="reconnectGoogle()">Continue</button>
+  </div>
+
   <div class="content" id="content"></div>
 
   <div class="sync-bar" id="syncBar" role="region" aria-label="Unsaved changes">
@@ -89,6 +96,8 @@
     <div class="modal-handle"></div>
     <h2 class="modal-title"><i data-icon="settings"></i> Settings</h2>
     <button class="btn btn-secondary btn-block" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
+    <button class="btn btn-secondary btn-block" onclick="downloadMonthJson()"><i data-icon="save"></i> Download this month (JSON backup)</button>
+    <p class="form-hint">Saves a copy of the open month to this device — the same JSON that Save writes to Drive, including any unsaved changes. Nothing is uploaded.</p>
     <div class="info-box">
       <strong><i data-icon="clipboard"></i> One-time setup:</strong>
       <ol>
@@ -182,6 +191,6 @@
 <!-- TOAST -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="script.js?v=20261227a"></script>
+<script src="script.js?v=20261227b"></script>
 </body>
 </html>

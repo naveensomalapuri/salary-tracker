@@ -39,6 +39,7 @@ Status: PASS = independently verified by hand vectors and/or the BigInt referenc
 | F-28 | Money parse / round / sum | `toNum`, `toPaise`, `round2`, `sum`, `addMoney` | | see policy above | — | string-based rounding (2,000 cases); audit vectors (`1.0049999999`, `76676795.195`, `41175982038714.88`) | exactness tests, property | PASS |
 | F-29 | Display formatting | `fmt` L933 | | ₹ + en-IN grouping, 2 dp, `−₹` for negatives, no "−₹0.00" | F-28 | | unit | PASS |
 | F-30 | Excel export figures | `exportExcel` L854 | `computeTotals` | Same values as dashboard; amounts as numeric cells with ₹ format | all | parsed export vs expected | J-01 | PASS |
+| F-31 | Savings rate | `computeTotals` (`t.savingsRate`), `pctText`; Savings card and Excel Dashboard sheet | F-01, F-07 | Net Savings ÷ Income Received × 100, shown to 1 decimal place; "—" when Income Received is 0; may be negative (net withdrawals); never "−0.0%". Standard household savings-rate definition (saving ÷ income); added 2026-12-27 (docs/research/PRODUCT_OPPORTUNITIES.md, item B) | F-01, F-07 | exact BigInt fraction from paise, half away from zero (exact .x5 ties not asserted, open item A-1) | unit F-31 ×2, pctText; recon ×16 seeds (card + Excel); FEAT-B | PASS |
 
 ## Payroll & tax
 

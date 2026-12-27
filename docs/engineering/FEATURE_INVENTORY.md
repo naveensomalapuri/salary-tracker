@@ -32,3 +32,10 @@ Only features present in the code are listed. Notably **absent** (verified by re
 | FT-26 | Settings (client id, master id, folder id) | `openSettingsModal`, `saveSettings` | localStorage | Persist ids | fixture uses it; no dedicated test |
 | FT-27 | Day/Night theme | `toggleTheme`, `applyStoredTheme` | localStorage | Remembered | J-11 |
 | FT-28 | Responsive table ↔ card switch on resize | `resize` listener | — | Re-render at 768 px breakpoint | Both viewports run the full suite; live resize not tested |
+| FT-29 | Gesture-safe Google sign-in (added 2026-12-27) | `handleGoogleSignIn`, `loadGIS`, `ensureTokenClient`, `onTokenError` | GIS | GIS preloaded on page open; the token is requested synchronously in the tap; blocked/closed popup shows a clear message | unit `signin.test.mjs` (fails on the old code); every E2E sign-in; **real phone NOT VERIFIED** |
+| FT-30 | Session-expired bar (replaces untapped refresh popup) | `ensureFreshToken`, `showSessionExpired`, `reconnectGoogle`, `#sessionBar` | GIS | After ~55 min Drive calls are refused, a "Continue" bar asks for a tap; unsaved edits are kept; reconnect doesn't reload the month | unit; FEAT-A; **real token expiry NOT VERIFIED** |
+| FT-31 | Section filter | `sectionFilterHtml`, `applySectionFilter`, `rowMatchesFilter`, `registerTableFilter` | DataTables | View-only filter by any text field or displayed amount; all words must match; works across table pages and on cards; count announced | FEAT-C |
+| FT-32 | JSON backup download | `downloadMonthJson` (Settings) | — | Downloads exactly what Save writes (incl. unsaved edits); uploads nothing | FEAT-D |
+| FT-33 | Savings rate | `computeTotals`, `renderDashboard`, `exportExcel` | F-31 | See F-31 | FEAT-B, recon |
+| FT-34 | Privacy statement and EMI-guideline wording | `index.html` splash; `loansHtml` | — | States data stays in the user's Drive; 40% EMI flag labelled a lender rule of thumb, not an RBI rule | FEAT-G/H |
+| FT-35 | Focus not obscured (WCAG 2.2 2.4.11) | `styles.css` `scroll-padding` | — | Keyboard focus is scrolled clear of the sticky header and unsaved bar | FEAT-E (fails without the fix) |

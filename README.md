@@ -17,6 +17,9 @@ A mobile-first web app to manage your monthly finances directly from your phone.
 | ➕ **Add / Delete rows** | Mobile-friendly form to add entries, one-tap delete |
 | ☁️ **Save to Drive** | One tap saves your JSON back to Google Drive (warns if the file was changed on another device since you loaded it) |
 | 📊 **Export Excel** | Download a formatted `.xlsx` anytime from the Dashboard (or the sync bar) |
+| 🔎 **Filter entries** | A filter box on every section finds rows by name, category, status or amount (all words must match). It only changes what you see — nothing is edited or saved |
+| 💾 **JSON backup** | Settings → *Download this month (JSON backup)* saves the exact file Save would write (including unsaved changes) to your device |
+| 🔒 **Your data stays yours** | Entries are stored only as files in your own Google Drive; the app has no server of its own and no access to your bank or SMS |
 | 🌙 **Day / Night mode** | Toggle between dark and light theme — preference is remembered |
 | 📅 **Month picker** | Switch any month/year freely |
 | 📱 **Mobile first** | Built for phone, works on desktop too |
@@ -69,7 +72,7 @@ The dashboard **only counts rows where `status = Paid`** (or `Saved` for savings
 |---|---|
 | **Income Received** | Sum of income rows marked Paid (Expected total = Paid + Pending + Delayed) |
 | **Total Expenses (Paid)** | Sum of Fixed + Semi Fixed + Variable + Unexpected rows marked Paid (Still to pay = Pending + Delayed) |
-| **Total / Net Savings** | Saved − Withdrawn (a Withdrawn row is money taken back out of savings, so it returns to the balance), with progress toward the summed Target Amount |
+| **Total / Net Savings** | Saved − Withdrawn (a Withdrawn row is money taken back out of savings, so it returns to the balance), with progress toward the summed Target Amount, and the **savings rate** = Net Saved ÷ Income Received (1 decimal; — when nothing is received yet) |
 | **Net Balance** | Income Received − Paid Expenses − Net Saved |
 | **Pending Income** | Sum of income rows marked Pending (Delayed shown underneath) |
 | **Projected Month-End** | Expected income (Paid + Pending + Delayed) − all expenses (Paid + Pending + Delayed) − (Net Saved + Pending savings) |
@@ -81,7 +84,7 @@ The breakdown table shows **Paid**, **Pending**, and **Delayed** per expense cat
 
 **Spending by Category** groups all paid expenses by Category (case-insensitive; blank → Uncategorized), largest first, top 7 plus "Other". Tap a category to see its Subcategories.
 
-**Loans & EMIs** uses Fixed / Semi Fixed rows that have a Loan Number or Total Loan Amount: EMIs this month (their Amount), principal remaining (Pending Amount), % repaid, average interest weighted by what's outstanding, and EMI burden as a % of expected income — flagged above the common 40% guideline.
+**Loans & EMIs** uses Fixed / Semi Fixed rows that have a Loan Number or Total Loan Amount: EMIs this month (their Amount), principal remaining (Pending Amount), % repaid, average interest weighted by what's outstanding, and EMI burden as a % of expected income — flagged against 40%, a common lender rule of thumb (not an RBI regulation).
 
 **Compared to last month** reads the previous month's file and shows income, paid expenses (per category), net savings and net balance side by side; for money going out, an increase is shown as bad.
 
@@ -194,7 +197,9 @@ No real Google account or financial data is used by any test. See `docs/engineer
 
 | Problem | Fix |
 |---|---|
-| Sign-in popup blocked | Allow popups for the site in your browser |
+| Sign-in popup blocked | Allow popups for the site in your browser — the app now says so when it happens |
+| Phone shows Google "400. That's an error … malformed" | Open the site directly in Chrome/Safari (not inside WhatsApp, Gmail etc.), close old Google sign-in tabs and try again; if an Incognito tab works, check Settings → Client ID, then clear the browser's google.com site data |
+| "Google session expired" bar | Google tokens last about an hour. Tap **Continue** to reconnect — unsaved changes are kept — then Save |
 | Sign-in fails with origin error | Add `https://naveensomalapuri.github.io` to **Authorized JavaScript origins** in Google Cloud Console |
 | Create error / master.json not found | Check the Master JSON File ID in Settings and that your account can open the file |
 | "File changed on Drive" warning on Save | The file was saved from another device/tab after you loaded it. Choose No, then Discard to reload the latest copy, or Yes to overwrite it |
