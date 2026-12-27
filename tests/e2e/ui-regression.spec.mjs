@@ -155,7 +155,7 @@ test('UI-04 month picker is keyboard operable (chips are buttons; focus stays on
   await may.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'May', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-label'))).toBe('May');
+  expect(await page.evaluate(() => document.activeElement.textContent.trim())).toBe('May');
   await page.keyboard.press('Tab');   // moves on from the grid
   await page.getByRole('button', { name: 'Apply' }).focus();
   await page.keyboard.press('Enter');

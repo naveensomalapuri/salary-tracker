@@ -1993,7 +1993,7 @@ function showMonthPicker() {
 }
 function renderMonthGrid() {
   document.getElementById('monthGrid').innerHTML=MONTHS.map((m,i)=>
-    `<button type="button" class="month-chip ${i===pickerMonth.month?'selected':''}" aria-pressed="${i===pickerMonth.month}" aria-label="${m}" onclick="selMonth(${i})">${m.slice(0,3)}</button>`
+    `<button type="button" class="month-chip ${i===pickerMonth.month?'selected':''}" aria-pressed="${i===pickerMonth.month}" onclick="selMonth(${i})">${m.slice(0,3)}</button>`
   ).join('');
 }
 // Re-rendering replaces the chips — keep keyboard focus on the one just chosen
