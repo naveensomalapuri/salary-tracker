@@ -212,6 +212,17 @@ describe('F-12 / F-13 dashboard display formulas', () => {
     const html = app.comparisonHtml(app.computeTotals({ fixed: [{ amount: '300', status: 'Paid' }] }));
     assert.match(html, /Expenses Paid[^]*?--delayed\)"><svg[^]*?<\/svg>₹300\.00<\/span>/);
   });
+  test('UI-01 negative Net Balance has a text cue, not colour alone (redesign)', () => {
+    const app = appInMonth(2, 2026);
+    const c = { innerHTML: '' };
+    app.__set('data', { income: [{ amount: '100', status: 'Paid' }], variable: [{ amount: '250.50', status: 'Paid' }] });
+    app.renderDashboard(c);
+    assert.match(c.innerHTML, /Net Balance<\/div><span class="hero-tag neg">[^]*?Below zero/);
+    assert.match(c.innerHTML, /balance-neg">−₹150\.50</);
+    app.__set('data', { income: [{ amount: '1000', status: 'Paid' }] });
+    app.renderDashboard(c);
+    assert.doesNotMatch(c.innerHTML, /Below zero/);
+  });
   test('F-12 "Still to pay" = Pending + Delayed expenses', () => {
     const app = appInMonth(2, 2026);
     app.__set('data', { fixed: [{ amount: '0.10', status: 'Pending' }], variable: [{ amount: '0.20', status: 'Delayed' }] });
