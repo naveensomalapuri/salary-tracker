@@ -118,4 +118,16 @@ Screenshots of every new element, light and dark, at desktop 1280 and phone 390:
   - **FEAT-I2:** the review's overwrite scenario.
 - **Updated existing tests:** J-05 now asserts exactly 1 save attempt. RACE-08 and RACE-09 simulate "Drive stays down" with `times: Infinity`.
 
-RESULTS2_PLACEHOLDER
+## Results: clean checkout of the pushed commit 73f1fbf
+
+| Check | Result |
+|---|---|
+| Unit | **91 / 91** |
+| Lint | OK |
+| Browser, 5 projects, run 1 | **376 passed, 0 failed, 0 flaky** (14 skipped by design) |
+| Browser, 5 projects, run 2 | **376 passed, 0 failed, 0 flaky** (14 skipped by design) |
+| Independent re-review of the fix | No issues. P1 and P2 write-reorder windows closed; the reviewer re-ran its reproduction and it now keeps the user's row. |
+
+- **GitHub CI:** the repository has no CI workflows, so GitHub reports no checks. All results above come from local runs on a clean checkout of exactly the pushed commit.
+- **Not verified:** real Drive outages (simulated only).
+- **Not addressed in this PR:** the pre-existing D4. After a failed *automatic* carry-over save, there is no unsaved indicator; no data is lost.
