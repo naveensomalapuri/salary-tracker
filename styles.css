@@ -448,7 +448,9 @@ body.day .t-sun  { opacity:1; transform:scale(1); }
   font-size:var(--fs-2xs); font-weight:var(--fw-semibold); color:var(--muted);
   text-transform:uppercase; letter-spacing:var(--tracking-overline); margin-bottom:var(--sp-1);
 }
-.mini-value { font-size:var(--fs-lg); font-weight:var(--fw-bold); color:var(--text); letter-spacing:var(--tracking-tight); overflow-wrap:anywhere; }
+.mini-value { font-size:var(--fs-lg); font-weight:var(--fw-bold); color:var(--text); letter-spacing:var(--tracking-tight); white-space:nowrap; }
+.mini-value.len-l  { font-size:var(--fs-base); }
+.mini-value.len-xl { font-size:var(--fs-sm); }
 .mini-value.is-blue { color:var(--info); }
 
 /* Semantic tones for values (label text always states the meaning) */
@@ -512,8 +514,10 @@ body.day .t-sun  { opacity:1; transform:scale(1); }
   font-size:var(--fs-xl); font-weight:var(--fw-bold);
   letter-spacing:var(--tracking-tight); color:var(--text);
   line-height:var(--lh-tight);
-  overflow-wrap:anywhere;
+  white-space:nowrap;   /* an amount never splits; long ones get a smaller size class */
 }
+.stat-card .stat-value.len-l  { font-size:var(--fs-lg); }
+.stat-card .stat-value.len-xl { font-size:var(--fs-base); }
 .stat-sub { font-size:var(--fs-xs); color:var(--muted); margin-top:var(--sp-2); line-height:var(--lh-normal); }
 .stat-sub .v { font-weight:var(--fw-semibold); color:var(--text); }
 .stat-sub .is-pending { font-weight:var(--fw-semibold); color:var(--pending); }
@@ -558,6 +562,8 @@ body.day .t-sun  { opacity:1; transform:scale(1); }
 .stat-card.balance .stat-value,
 .stat-card.balance .stat-value.balance-pos,
 .stat-card.balance .stat-value.balance-neg { color:var(--white); font-size:var(--fs-3xl); letter-spacing:-.03em; }
+.stat-card.balance .stat-value.len-l.len-l  { font-size:var(--fs-2xl); }
+.stat-card.balance .stat-value.len-xl.len-xl { font-size:var(--fs-xl); }
 .stat-card.balance .stat-sub { color:rgba(255,255,255,.94); }
 .hero-tag {
   margin-left:auto;
@@ -1106,6 +1112,8 @@ textarea.form-input { min-height:72px; resize:vertical; line-height:var(--lh-nor
   .stat-card.balance { padding:var(--sp-4) var(--sp-5); }
   .stat-card.balance .stat-value { font-size:var(--fs-2xl); }
   .stat-card.savings { grid-column:1 / -1; }
+  .stat-card:has(.len-l, .len-xl) { grid-column:1 / -1; }
+  .mini-grid:has(.len-l, .len-xl) { grid-template-columns:1fr; }
   .stat-ico { width:28px; height:28px; }
   .dash-panel { padding:var(--sp-3) var(--sp-4); }
   .breakdown-table-wrap th, .breakdown-table-wrap td { padding:.6rem var(--sp-2); }

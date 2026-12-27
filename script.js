@@ -1180,7 +1180,7 @@ function renderDashboard(c) {
     <div class="dashboard-grid">
       <div class="stat-card balance">
         <div class="stat-head"><span class="stat-ico">${icon('wallet')}</span><div class="stat-label">Net Balance</div>${t.net < 0 ? `<span class="hero-tag neg">${icon('alertCircle')} Below zero</span>` : ''}</div>
-        <div class="stat-value ${t.net>=0?'balance-pos':'balance-neg'}">${fmt(t.net)}</div>
+        <div class="stat-value ${t.net>=0?'balance-pos':'balance-neg'}${lenCls(fmt(t.net))}">${fmt(t.net)}</div>
         <div class="stat-sub">Received − Paid Expenses − ${t.withdrawn > 0 ? 'Net Saved' : 'Saved'}</div>
         <div class="hero-usage">
           <div class="panel-row">
@@ -1193,17 +1193,17 @@ function renderDashboard(c) {
       </div>
       <div class="stat-card income">
         ${head('arrowDown', 'Income Received')}
-        <div class="stat-value income">${fmt(t.incomePaid)}</div>
+        <div class="stat-value income${lenCls(fmt(t.incomePaid))}">${fmt(t.incomePaid)}</div>
         <div class="stat-sub">Expected total: <span class="v">${fmt(t.incomeExpected)}</span></div>
       </div>
       <div class="stat-card expenses">
         ${head('arrowUp', 'Total Expenses (Paid)')}
-        <div class="stat-value expenses">${fmt(t.expPaid)}</div>
+        <div class="stat-value expenses${lenCls(fmt(t.expPaid))}">${fmt(t.expPaid)}</div>
         ${toPay > 0 ? `<div class="stat-sub">Still to pay: <span class="is-pending">${fmt(toPay)}</span></div>` : ''}
       </div>
       <div class="stat-card savings">
         ${head('save', t.withdrawn > 0 ? 'Net Savings' : 'Total Savings')}
-        <div class="stat-value savings">${fmt(t.netSaved)}</div>
+        <div class="stat-value savings${lenCls(fmt(t.netSaved))}">${fmt(t.netSaved)}</div>
         ${t.withdrawn > 0 ? `<div class="stat-sub">Saved ${fmt(t.saved)} − Withdrawn <span class="is-alert">${fmt(t.withdrawn)}</span></div>` : ''}
         <div class="stat-sub">Pending: <span class="is-pending">${fmt(t.savingsPending)}</span></div>
         ${t.savingsPct !== null ? `
@@ -1217,12 +1217,12 @@ function renderDashboard(c) {
       </div>
       <div class="stat-card pending">
         ${head('clock', 'Pending Income')}
-        <div class="stat-value pending">${fmt(t.incomePending)}</div>
+        <div class="stat-value pending${lenCls(fmt(t.incomePending))}">${fmt(t.incomePending)}</div>
         ${t.incomeDelayed>0?`<div class="stat-sub is-alert">Delayed: ${fmt(t.incomeDelayed)}</div>`:''}
       </div>
       <div class="stat-card projected">
         ${head('trendingUp', 'Projected Month-End')}
-        <div class="stat-value ${t.projected>=0?'balance-pos':'balance-neg'}">${fmt(t.projected)}</div>
+        <div class="stat-value ${t.projected>=0?'balance-pos':'balance-neg'}${lenCls(fmt(t.projected))}">${fmt(t.projected)}</div>
         <div class="stat-sub">If all expected income arrives and every bill &amp; saving is done</div>
       </div>
     </div>`;
@@ -1306,6 +1306,8 @@ function renderDashboard(c) {
 }
 
 // ── DASHBOARD SECTIONS ────────────────────────────────────────────────────
+// Size class for an amount by its length, so long figures shrink instead of wrapping mid-number
+function lenCls(text) { const n = String(text).length; return n >= 18 ? ' len-xl' : n >= 14 ? ' len-l' : ''; }
 function sectionHead(ic, title, note) {
   return `<div class="section-head">${icon(ic)} ${title}${note ? `<span class="section-note">— ${note}</span>` : ''}</div>`;
 }
@@ -1368,7 +1370,7 @@ function categoryChartHtml(t) {
 // Tone = semantic colour of the value; the label always states what it is
 const MINI_TONE = { '--accent2':'tone-danger', '--accent3':'tone-info', '--paid':'tone-success', '--pending':'tone-warning', '--delayed':'tone-alert' };
 function miniStat(label, value, color) {
-  return `<div class="mini-stat"><div class="mini-label">${label}</div><div class="mini-value${color ? ' ' + MINI_TONE[color] : ''}">${value}</div></div>`;
+  return `<div class="mini-stat"><div class="mini-label">${label}</div><div class="mini-value${color ? ' ' + MINI_TONE[color] : ''}${lenCls(value)}">${value}</div></div>`;
 }
 
 function loansHtml(t) {
@@ -1991,10 +1993,11 @@ function showMonthPicker() {
 }
 function renderMonthGrid() {
   document.getElementById('monthGrid').innerHTML=MONTHS.map((m,i)=>
-    `<div class="month-chip ${i===pickerMonth.month?'selected':''}" onclick="selMonth(${i})">${m.slice(0,3)}</div>`
+    `<button type="button" class="month-chip ${i===pickerMonth.month?'selected':''}" aria-pressed="${i===pickerMonth.month}" aria-label="${m}" onclick="selMonth(${i})">${m.slice(0,3)}</button>`
   ).join('');
 }
-function selMonth(i) { pickerMonth.month=i; renderMonthGrid(); }
+// Re-rendering replaces the chips — keep keyboard focus on the one just chosen
+function selMonth(i) { pickerMonth.month=i; renderMonthGrid(); document.querySelectorAll('#monthGrid .month-chip')[i]?.focus(); }
 function changeYear(d) {
   pickerMonth.year += d;
   document.getElementById('yearDisplay').textContent = pickerMonth.year;

@@ -123,3 +123,41 @@ test('UI-02 destructive confirms are red, others blue; unsaved bar appears on ed
   await app.confirm(false);
   expect(app.consoleErrors).toEqual([]);
 });
+
+// D3 (functional QA): crore-sized amounts must not split across lines or clip on narrow phones
+for (const width of [320, 375, 412]) {
+  test(`UI-03 huge amounts stay on one line and unclipped at ${width}px`, async ({ page, drive, app }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const m = masterTemplate();
+    drive.put('master.json', m, { id: MASTER_ID });
+    drive.put(MARCH, { ...m, _month: 'March', _year: 2026,
+      income: [{ _id: 'i1', source: 'A', amount: '1', status: 'Paid' }, { _id: 'i2', source: 'B', amount: '99999999999.99', status: 'Pending' }],
+      fixed: [{ _id: 'f1', source: 'Loan', loanNumber: 'L1', totalLoanAmount: '999999999999.99', amount: '99999999999.99', status: 'Delayed', pendingAmount: '999999999999.99', interestRate: '9%' }],
+      variable: [{ _id: 'v1', source: 'X', category: 'Big', amount: '99999999999.99', status: 'Paid' }],
+      savings: [{ _id: 's1', source: 'S', amount: '99999999999.99', status: 'Saved' }],
+      lending: [{ _id: 'l1', personName: 'P', type: 'Lent', amount: '99999999999.99', returned: '0', status: 'Pending' }] });
+    await app.open(); await app.signIn(); await app.waitLoaded();
+    const bad = await page.evaluate(() => [...document.querySelectorAll('.stat-value, .mini-value')].map(e => {
+      const lh = parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.3;
+      return { t: e.textContent.trim(), clipped: e.scrollWidth > e.clientWidth + 1, lines: Math.round(e.getBoundingClientRect().height / lh),
+               out: e.getBoundingClientRect().right > e.closest('.stat-card, .mini-stat').getBoundingClientRect().right + 1 };
+    }).filter(v => v.clipped || v.lines > 1 || v.out));
+    expect(bad).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `test-results/UI-03-${width}.png`, fullPage: true });
+  });
+}
+
+test('UI-04 month picker is keyboard operable (chips are buttons; focus stays on the chosen month)', async ({ page, drive, app }) => {
+  await ready(page, drive, app);
+  await page.getByRole('button', { name: 'Change Month' }).click();
+  const may = page.getByRole('button', { name: 'May', exact: true });
+  await may.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'May', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-label'))).toBe('May');
+  await page.keyboard.press('Tab');   // moves on from the grid
+  await page.getByRole('button', { name: 'Apply' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#monthDisplay')).toHaveText('May 2026');
+});
