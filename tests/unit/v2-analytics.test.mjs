@@ -230,3 +230,31 @@ test('REAUD-6 a goal added by hand above a saved one never takes the saved goal\
   assert.notEqual(ids[0], 'g_n_car');
   assert.equal(new Set(ids).size, 2);
 });
+
+describe('Decision A-1 (2026-12-28): exact percentages, ties half away from zero', () => {
+  const app = loadApp();
+  test('hand-checked ties and non-ties at 1 dp', () => {
+    assert.equal(app.pctText([6, 4000]), '0.2%');        // 0.15 % exactly → up
+    assert.equal(app.pctText([-6, 4000]), '−0.2%');      // −0.15 % → away from zero
+    assert.equal(app.pctText([46, 4000]), '1.2%');       // 1.15 %
+    assert.equal(app.pctText([5, 4000]), '0.1%');        // 0.125 % → 0.1 (not a tie at 1 dp)
+    assert.equal(app.pctText([-1, 4000]), '0.0%');       // −0.025 % rounds to zero: no "−0.0%"
+    assert.equal(app.pctText([40000, 100000]), '40.0%'); // 0.4 × 100 is 40.00000000000001 as a float
+    assert.equal(app.pctText([120050, 100000]), '120.1%');
+    assert.equal(app.pctText([1, 0]), '—');
+    assert.equal(app.pctText(null), '—');
+  });
+  test('other precisions: 0 dp category shares and 2 dp weighted interest', () => {
+    assert.equal(app.pctText([1, 8], 0), '13%');          // 12.5 % → 13
+    assert.equal(app.pctText([3, 8], 0), '38%');          // 37.5 % → 38
+    // (9 × 1,00,000 + 8.5 × 50,000) ÷ 1,50,000 = 8.8333… → "8.83%"; 8.125 → "8.13%"
+    const t = app.computeTotals({ fixed: [
+      { amount: '1', loanNumber: 'A', pendingAmount: '100000', interestRate: '9%' },
+      { amount: '1', loanNumber: 'B', pendingAmount: '50000', interestRate: '8.5 % p.a.' }] });
+    assert.equal(app.pctText(t.q.loanRate, 2), '8.83%');
+    const u = app.computeTotals({ fixed: [
+      { amount: '1', loanNumber: 'A', pendingAmount: '100', interestRate: '8.25%' },
+      { amount: '1', loanNumber: 'B', pendingAmount: '100', interestRate: '8%' }] });
+    assert.equal(app.pctText(u.q.loanRate, 2), '8.13%'); // (8.25 + 8) ÷ 2 = 8.125 exactly → up
+  });
+});

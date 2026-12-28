@@ -183,7 +183,7 @@ Each bug was reproduced, then a test was written that **fails before the fix** a
 | DEFECT-06 | P3 | A staged row with target "fixed" (lower case) was carried into Variable. | Case-sensitive lookup. | `sameText` lookup. | Fixed |
 | DEFECT-07 | P3 | A rate written as "@ 9%" was read as 0, so the loan dropped out of the average interest. | `parseFloat` on the whole text. | `rateNum` takes the first number. | Fixed |
 | DEFECT-01 | P3 | Totals are exact only up to about ₹70.37 trillion, not the ₹90 trillion documented. | Documentation. | A single amount is capped at ₹1,00,000 crore. | Open (doc) |
-| DEFECT-02 | P3 | Exact .x5 ties in percentages round inconsistently. | Binary floating point in `toFixed`. | Same question as A-1. | **Open — owner decision** |
+| DEFECT-02 | P3 | Exact .x5 ties in percentages round inconsistently. | Binary floating point in `toFixed`. | Owner decision A-1 (2026-12-28): all displayed percentages computed exactly from paise, ties half away from zero. A-2: exactly 40% EMI is Within. Former todo tests now pass. | Fixed |
 | SEC-V2-03…08 | Low/Info | See V2_SECURITY_REVIEW.md | | | Fixed |
 | SEC-V2-01 | Medium | Full `drive` scope with no full CSP | | | **Open — owner decision** |
 | OPEN-07, OPEN-09 | — | Updated: a minimal CSP was added, and IDs are now validated and escaped (SEC-V2-03). | | | Partly fixed |

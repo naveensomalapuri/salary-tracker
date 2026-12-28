@@ -46,7 +46,8 @@ All browser tests run against a **fake Google Drive** in Playwright, with invent
 ## 4. Financial accuracy
 - 39 calculations are registered (`FINANCIAL_FORMULA_REGISTER.md`, F-01…F-39). They are verified by hand-computed and BigInt expected values, never by the code under test (`V2_FINANCIAL_VERIFICATION.md`).
 - **DEFECT-01 (documentation):** sums are exact up to about ₹70.37 trillion, not the ₹90 trillion previously stated.
-- **DEFECT-02 / A-1 (owner decision):** how exact .x5 ties round at one decimal place.
+- **DEFECT-02 fixed by owner decision A-1 (2026-12-28):** all displayed percentages are computed exactly from integer paise and rounded half away from zero.
+- **Owner decision A-2:** an EMI burden of exactly 40% is "Within"; only more than 40% is "Above" (compared exactly, in paise).
 
 ## 5. Data integrity — release audit findings (all fixed)
 The independent audit of `56705b9` returned **FAIL**. Everything it found is fixed, and each fix has a test that fails on the old code (`tests/e2e/v2-audit.spec.mjs`):
@@ -75,9 +76,9 @@ The independent audit of `56705b9` returned **FAIL**. Everything it found is fix
 | Suite | Result |
 |---|---|
 | Lint | ok |
-| Unit (`npm run test:unit`) | **223 pass, 0 fail, 4 todo.** The todos are labelled known defects DEFECT-01 and DEFECT-02. |
+| Unit (`npm run test:unit`) | **229 pass, 0 fail, 2 todo.** The todos are DEFECT-01 (exactness above about ₹70 trillion, documentation only). |
 | Browser, 5 projects (desktop Chromium, mobile Chromium, Firefox, desktop WebKit, mobile WebKit) | **582 passed, 0 failed, 0 flaky, 33 skipped by design** (the visual and perf specs run in one project; mobile-only tests are skipped on desktop) |
-| Mutation testing of safety guards (`tests/support/mutate.py`) | **46/46 mutants caught, 0 missed** |
+| Mutation testing of safety guards (`tests/support/mutate.py`) | **48/48 mutants caught, 0 missed** (including the A-1 tie rule and the A-2 40% boundary) |
 | Performance vs v1 (`evidence/perf-v2.json`) | Within noise of v1. Insights for 12 months takes 132 ms the first time and 1.5 ms cached. |
 
 ## 8. Bugs found and fixed
@@ -97,7 +98,17 @@ See `BUG_REGISTER.md`, V2 section:
 - GitHub CI has never run, because the branch isn't pushed.
 
 ## 10. Remaining issues and decisions for the owner
-1. A-1 / DEFECT-02: rounding of exact .x5 ties.
-2. A-2: is an EMI burden of exactly 40% "Within" or "Above"?
+1. ~~A-1~~ and ~~A-2~~: decided by the owner on 2026-12-28 and implemented.
+2. SEC-V2-01 decision recorded: prefer `drive.file`, but do not switch until existing-file compatibility and migration are verified with a real account. A stricter CSP waits for a real-device sign-in test.
 3. SEC-V2-01: `drive` vs `drive.file` scope, and a full CSP.
 4. Approval to push the branch, open a PR, merge and deploy. Pushing `.github/workflows/` needs the gh token's `workflow` scope.
+
+## 11. Real-Google verification still required (before or after merge, by the owner)
+These cannot be verified with the fake Drive. They need a real Google account and a throwaway test folder, not real financial files:
+1. **Version fields:** confirm `headRevisionId` changes on each JSON upload and stays the same on rename/share (conflict detection depends on this).
+2. **Two devices:** edit the same month on phone and laptop. The second Save must ask before overwriting, and returning to the tab must show the "changed on another device" bar.
+3. **Trend query:** the exact-name `or` query returns all 11 earlier months, including across a year boundary.
+4. **Plan file:** created once in the destination folder. A second device sees it and never creates a duplicate.
+5. **Restore:** a backup restored on a phone becomes unsaved changes, and Save writes it to the right month.
+6. **`drive.file` migration study** (decision SEC-V2-01): with a test account, check what an app limited to `drive.file` can see of files created earlier under the full `drive` scope, and what a one-time Picker step must cover (master.json, month files, plan file).
+7. **Stricter CSP:** add `script-src`/`connect-src`/`frame-src` limits on a test deployment and confirm Google sign-in, token refresh and Drive calls still work on iOS Safari and Android Chrome.

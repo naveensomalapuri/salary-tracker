@@ -53,6 +53,8 @@ MUTANTS = {
  'V2 history newest wins':    ("  const stale = () => my !== historySeq || history.key !== key;", "  const stale = () => history.key !== key;"),
  'V2 stable goal ids':        ("    for (let k = 2; seen.has(id); k++) id = stem + '_d' + k;", ""),
  'V2 carry check first':      ("    if (!hasChanges) {\n      const remote = await driveGetFileMeta(currentFileId, getFileName());", "    if (false) {\n      const remote = await driveGetFileMeta(currentFileId, getFileName());"),
+ 'A-1 ties half away':        ("  if ((num % d) * 2n >= d) q += 1n;", "  if ((num % d) * 2n > d) q += 1n;"),
+ 'A-2 exactly 40 is Within':  ("  return BigInt(n) * 100n > BigInt(d) * BigInt(EMI_GUIDELINE_PCT);", "  return BigInt(n) * 100n >= BigInt(d) * BigInt(EMI_GUIDELINE_PCT);"),
  'V2 restore stale guard':    ("  if (!c || c.seq !== loadSeq || c.fileId !== currentFileId) {", "  if (!c) {"),
  'V2 month extras kept':      ("{ ...monthExtras, _version:1", "{ _version:1"),
  'V2 master queue':           ("  const run = masterQueue.then(fn, fn);", "  const run = fn();"),

@@ -41,7 +41,7 @@ These items were also reviewed and are **not** counted, because they are not fin
 | F-13 | Month comparison change | `comparisonHtml` | diff = cur − prev in paise; % = \|diff ÷ prev\|, omitted when prev = 0; colour depends on whether up is good | yes | 6 rendered rows: zero base, negative base, Dec→Jan labels | PASS |
 | F-14 to F-17 | Lent / borrowed / to receive / to pay; open and settled counts | `computeTotals`, `isLendOpen` | type and status matching ignore case; open = not Fully Paid **and** balance > 0 | yes | 5-row hand vector | PASS |
 | F-18 to F-20 | Loan count, EMI, principal remaining, % repaid | `computeTotals` | loan = has a loan number or total > ₹0.00; repaid % clamped to 0–100; null when total = 0 | yes | hand values, clamp, ₹0.004 total | PASS |
-| F-21 | EMI burden and the 40% flag | `computeTotals`, `loansHtml` | EMI ÷ Expected × 100; flag when ≥ 40 (README rule of thumb, not statutory) | yes | 40.0% → Above; 39.999% → "40.0%" but Within | PASS (see OBS-4) |
+| F-21 | EMI burden and the 40% flag | `computeTotals`, `loansHtml` | EMI ÷ Expected × 100; flag only when > 40 (owner decision A-2, 2026-12-28; README rule of thumb, not statutory) | yes | exactly 40% → Within; 40.001% → "40.0%" but Above; 39.999% → Within | PASS (see OBS-4) |
 | F-22 | Weighted average interest | `computeTotals` | Σ(rate × pending) ÷ Σ pending; rate read by `parseFloat` | yes | 8.8333…; prefixed text | PASS; **DEFECT-07** |
 | F-23 | Spending by category | `computeTotals` | group Paid rows by trimmed, lower-cased category; drop ≤ 0; sort descending | yes | 5 groups, subcategory merge, Σ = Expenses paid | PASS (OPEN-03 reconfirmed) |
 | F-24 | Due-date parsing | `parseDueDate`, `calendarDate` | ISO / dd-mm-yyyy / day of month clamped to the month end | yes | leap 2028, non-leap 2027, 0, 32 | PASS |
@@ -119,7 +119,9 @@ At or above 2^46 rupees (₹70,368,744,177,664), one float step exceeds ₹0.01,
 
 **Tests:** two `todo` tests.
 
-### DEFECT-02: P3. Percentages that end exactly on a rounding tie round inconsistently
+### DEFECT-02: P3. Percentages that end exactly on a rounding tie round inconsistently — FIXED 2026-12-28 (owner decision A-1)
+
+**Resolution:** every displayed percentage is now computed exactly from integer paise with BigInt and rounded half away from zero (`ratioText`/`pctText`). Both former `todo` tests are now real tests and pass; extra hand-checked cases are in `tests/unit/v2-analytics.test.mjs`. The original finding follows.
 
 Every percentage display uses `Number.prototype.toFixed` on a binary float:
 - savings rate (`pctText`)
@@ -204,7 +206,7 @@ F-10 is rendered as `t.usedPct.toFixed(1)+'%'`. Both cases below can be reached 
 - **OBS-1.** A lending row whose type is neither Lent nor Borrowed (hand-edited) is counted as "Open" but is in neither To receive nor To pay.
 - **OBS-2.** A non-zero comparison change below 0.05% shows "(0.0%)", for example ₹0.01 on ₹1,000.
 - **OBS-3.** A category share of 9.96% chooses 1 dp before rounding and shows "10.0%". Other categories at 10% or more show no decimal.
-- **OBS-4.** An EMI burden of 39.999% shows "40.0%" next to the "Within the 40% guideline" label, because the flag uses the unrounded value.
+- **OBS-4.** The flag uses the exact value, not the rounded display: 39.999% shows "40.0%" and Within; exactly 40% is Within (decision A-2); 40.001% shows "40.0%" but Above, because it is more than 40%.
 - **OPEN-03** (already registered) is reconfirmed: a negative hand-edited category is left out of the chart, so the chart total can differ from Expenses paid. The UI blocks negative input.
 
 ## 5. NOT VERIFIED

@@ -1368,7 +1368,7 @@ function exportExcel() {
       ['Salary Tracker — '+MONTHS[currentMonth.month]+' '+currentMonth.year],[''],
       ['Income Received (Paid)', t.incomePaid, '', 'Pending Income', t.incomePending, '', 'Delayed Income', t.incomeDelayed],[''],
       ['Total Expenses (Paid)', t.expPaid, '', 'Savings (Saved)', t.saved, '', 'Net Balance', t.net],
-      ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.savingsRate)],[''],
+      ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.q.savingsRate)],[''],
       ['Category', 'Paid', 'Pending', 'Delayed'],
       ['Fixed Expenses',      t.cat.fixed.paid,      t.cat.fixed.pending,      t.cat.fixed.delayed],
       ['Semi Fixed Expenses', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
@@ -1378,7 +1378,7 @@ function exportExcel() {
       [t.withdrawn > 0 ? 'Savings (Saved − Withdrawn)' : 'Savings', t.netSaved, t.savingsPending, ''],[''],
       ['Lending', 'Total Lent', t.lent, 'Total Borrowed', t.borrowed, 'To Receive', t.toReceive, 'To Pay', t.toPay],
       ...(t.loanCount ? [[''], ['Loans', 'EMIs This Month', t.emi, 'Principal Remaining', t.loanRemaining,
-                               'EMI % of Expected Income', t.emiPct === null ? '' : t.emiPct.toFixed(1) + '%']] : []),
+                               'EMI % of Expected Income', t.emiPct === null ? '' : pctText(t.q.emiPct)]] : []),
       ...(t.categories.length ? [[''], ['Spending by Category (Paid)', 'Amount', 'Subcategories'],
           ...t.categories.map(c => [c.name, c.amount, c.subs.map(x => `${x.name}: ${fmt(x.amount)}`).join(', ')])] : []),
     ])), 'Dashboard');
@@ -1407,6 +1407,21 @@ function exportExcel() {
 function rateNum(v) {
   const m = /\d+(?:\.\d+)?|\.\d+/.exec(String(v ?? '').replace(/,/g, ''));
   return m ? Number(m[0]) : 0;
+}
+// The same rate as an exact decimal: [digits, decimals] ("8.25%" → [825n, 2])
+function rateDecimal(v) {
+  const m = /\d+(?:\.\d+)?|\.\d+/.exec(String(v ?? '').replace(/,/g, ''));
+  if (!m) return [0n, 0];
+  const [i, f = ''] = m[0].split('.');
+  return [BigInt((i || '0') + f), f.length];
+}
+// Exact outstanding-weighted average rate, as [n, d, 1] for pctText: Σ rate × pending ÷ Σ pending
+function loanRateRatio(rows) {
+  const parts = rows.map(r => ({ rate: rateDecimal(r.interestRate), p: BigInt(toPaise(r.pendingAmount)) }));
+  const k = Math.max(0, ...parts.map(x => x.rate[1]));
+  const n = parts.reduce((s, x) => s + x.rate[0] * 10n ** BigInt(k - x.rate[1]) * x.p, 0n);
+  const d = parts.reduce((s, x) => s + x.p, 0n) * 10n ** BigInt(k);
+  return [n.toString(), d.toString(), 1];   // strings: totals stay plain JSON-safe data
 }
 function toNum(v) {
   if (typeof v === 'number') return isFinite(v) ? v : 0;
@@ -1495,7 +1510,12 @@ function switchTab(tab) {
 // Lending & Next Month are kept separate. Takes any month's data (used for the comparison too).
 const EXPENSE_SECTIONS = ['fixed','semifixed','variable','unexpected'];
 const LOAN_SECTIONS    = ['fixed','semifixed'];
-const EMI_GUIDELINE_PCT = 40;   // common lender rule of thumb (not an RBI regulation — see docs/research): total EMIs under ~40% of income
+const EMI_GUIDELINE_PCT = 40;
+function emiAboveGuideline(t) {
+  if (!t.q || !t.q.emiPct) return false;
+  const [n, d] = t.q.emiPct;
+  return BigInt(n) * 100n > BigInt(d) * BigInt(EMI_GUIDELINE_PCT);
+}   // common lender rule of thumb (not an RBI regulation — see docs/research): total EMIs under ~40% of income
 function computeTotals(d = data) {
   const by = (k, st) => sumIf(d[k] || [], 'amount', 'status', st);
   const t = {
@@ -1529,6 +1549,12 @@ function computeTotals(d = data) {
   // F-31 Savings rate: share of the income received this month that was kept as (net) savings
   t.savingsRate = t.incomePaid > 0 ? t.netSaved / t.incomePaid * 100 : null;
   t.savingsPct = t.savingsTarget > 0 ? Math.max(0, t.netSaved) / t.savingsTarget * 100 : null;
+  // exact ratios for display (pctText) and threshold checks — the floats above are for bars and sorting
+  t.q = {
+    usedPct:     t.incomePaid > 0 ? moneyRatio(addMoney(t.expPaid, t.netSaved), t.incomePaid) : null,
+    savingsRate: t.incomePaid > 0 ? moneyRatio(t.netSaved, t.incomePaid) : null,
+    savingsPct:  t.savingsTarget > 0 ? moneyRatio(Math.max(0, t.netSaved), t.savingsTarget) : null,
+  };
 
   // Loans: Fixed / Semi Fixed rows with a loan number or a total loan amount.
   // Amount is the monthly EMI, Pending Amount the principal still outstanding.
@@ -1546,6 +1572,10 @@ function computeTotals(d = data) {
   // Interest rate weighted by what's still outstanding ("8.5%", "8.5 % p.a." → 8.5)
   const ratedBase = sum(rated, 'pendingAmount');
   t.loanRate      = ratedBase > 0 ? rated.reduce((s, r) => s + rateNum(r.interestRate) * toNum(r.pendingAmount), 0) / ratedBase : null;
+  t.q.emiPct        = t.incomeExpected > 0 ? moneyRatio(t.emi, t.incomeExpected) : null;
+  t.q.loanRepaidPct = t.loanTotal > 0
+    ? [Math.min(paiseOf(t.loanTotal), Math.max(0, paiseOf(t.loanTotal) - toPaise(sum(withTotal, 'pendingAmount')))), paiseOf(t.loanTotal)] : null;
+  t.q.loanRate      = ratedBase > 0 ? loanRateRatio(rated) : null;
 
   // Where the money went: paid expenses grouped by Category (case-insensitive), with Subcategory detail
   const groups = new Map();
@@ -1657,7 +1687,7 @@ function renderDashboard(c) {
         <div class="hero-usage">
           <div class="panel-row">
             <span>Spent + Saved vs Income Received</span>
-            <strong>${pctText(t.usedPct)}</strong>
+            <strong>${pctText(t.q.usedPct)}</strong>
           </div>
           <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${usedBar}%"></div></div>
           ${over ? `<div class="over-note">${icon('alertCircle')} Over by ${fmt(-t.net)} — more spent/saved than received</div>` : ''}
@@ -1678,12 +1708,12 @@ function renderDashboard(c) {
         <div class="stat-value savings${lenCls(fmt(t.netSaved))}">${fmt(t.netSaved)}</div>
         ${t.withdrawn > 0 ? `<div class="stat-sub">Saved ${fmt(t.saved)} − Withdrawn <span class="is-alert">${fmt(t.withdrawn)}</span></div>` : ''}
         <div class="stat-sub">Pending: <span class="is-pending">${fmt(t.savingsPending)}</span></div>
-        ${t.savingsRate !== null ? `<div class="stat-sub savings-rate">Savings rate: <strong>${pctText(t.savingsRate)}</strong> of income received</div>` : ''}
+        ${t.savingsRate !== null ? `<div class="stat-sub savings-rate">Savings rate: <strong>${pctText(t.q.savingsRate)}</strong> of income received</div>` : ''}
         ${t.savingsPct !== null ? `
         <div class="stat-target">
           <div class="panel-row">
             <span>Target: ${fmt(t.savingsTarget)}</span>
-            <strong>${t.savingsPct.toFixed(1)}%</strong>
+            <strong>${pctText(t.q.savingsPct)}</strong>
           </div>
           <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${Math.min(100, t.savingsPct)}%"></div></div>
         </div>` : ''}
@@ -1781,12 +1811,33 @@ function renderDashboard(c) {
 
 // ── DASHBOARD SECTIONS ────────────────────────────────────────────────────
 // Size class for an amount by its length, so long figures shrink instead of wrapping mid-number
-// One-decimal percentage for display; negatives use the same "−" as money, and never "−0.0%"
-function pctText(v) {
-  if (v === null || v === undefined || !isFinite(v)) return '—';
-  const s = Math.abs(v).toFixed(1);
-  return (v < 0 && s !== '0.0' ? '−' : '') + s + '%';
+// Percentages for display (decision A-1, 2026-12-28): computed EXACTLY from whole paise as
+// n ÷ d × mult, rounded half away from zero (0.15 → "0.2", −0.15 → "−0.2"). Never toFixed on a
+// float ratio: 0.4 × 100 is 40.00000000000001 in floating point, and exact .x5 ties came out
+// either way. `v` is [n, d] or [n, d, mult] (mult defaults to 100); negatives use the same "−"
+// as money, and never "−0.0%". A plain number (no exact ratio known) is still accepted.
+function ratioText(n, d, dp = 1, mult = 100n) {
+  n = BigInt(n); d = BigInt(d);
+  if (d === 0n) return null;
+  if (d < 0n) { n = -n; d = -d; }
+  const neg = n < 0n, scale = 10n ** BigInt(dp);
+  const num = (neg ? -n : n) * BigInt(mult) * scale;
+  let q = num / d;
+  if ((num % d) * 2n >= d) q += 1n;                    // ties go up in magnitude
+  const digits = q.toString().padStart(dp + 1, '0');
+  const txt = dp ? digits.slice(0, -dp) + '.' + digits.slice(-dp) : digits;
+  return (neg && q !== 0n ? '−' : '') + txt;
 }
+function pctText(v, dp = 1) {
+  if (Array.isArray(v)) { const t = ratioText(v[0], v[1], dp, v[2] ?? 100n); return t === null ? '—' : t + '%'; }
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  const s = Math.abs(v).toFixed(dp);
+  return (v < 0 && Number(s) !== 0 ? '−' : '') + s + '%';
+}
+// Whole paise of a money value (money values always hold whole paise within the supported range)
+function paiseOf(v) { return Math.round(v * 100); }
+// Exact ratio a ÷ b of two money values, for pctText
+function moneyRatio(a, b) { return b ? [paiseOf(a), paiseOf(b)] : null; }
 function lenCls(text) { const n = String(text).length; return n >= 18 ? ' len-xl' : n >= 14 ? ' len-l' : ''; }
 function sectionHead(ic, title, note) {
   return `<div class="section-head">${icon(ic)} ${title}${note ? `<span class="section-note">— ${note}</span>` : ''}</div>`;
@@ -1831,13 +1882,14 @@ function categoryChartHtml(t) {
   const total = addMoney(...cats.map(c => c.amount));
   const max   = Math.max(...cats.map(c => c.amount));
   const row = c => {
-    const pct = c.amount / total * 100;
+    const share = [paiseOf(c.amount), paiseOf(total)];
+    const small = BigInt(share[0]) * 10n < BigInt(share[1]);          // under 10 %: one decimal
     const head = `<div class="cat-top">
         <span class="cat-name">${escHtml(c.name)}${c.subs.length ? icon('chevronRight', 'cat-chev') : ''}</span>
-        <span class="cat-amt">${fmt(c.amount)}<span class="cat-pct">${pct.toFixed(pct < 10 ? 1 : 0)}%</span></span>
+        <span class="cat-amt">${fmt(c.amount)}<span class="cat-pct">${pctText(share, small ? 1 : 0)}</span></span>
       </div>
       <div class="cat-track"><div class="cat-bar" style="width:${Math.max(1, c.amount / max * 100)}%"></div></div>`;
-    const tip = `${escAttr(c.name)}: ${fmt(c.amount)} · ${pct.toFixed(1)}% of paid expenses`;
+    const tip = `${escAttr(c.name)}: ${fmt(c.amount)} · ${pctText(share)} of paid expenses`;
     if (!c.subs.length) return `<div class="cat-row" title="${tip}">${head}</div>`;
     return `<details class="cat-row"><summary title="${tip}">${head}</summary>
       <div class="cat-subs">${c.subs.map(x => `<div class="cat-sub"><span>${escHtml(x.name)}</span><span>${fmt(x.amount)}</span></div>`).join('')}</div>
@@ -1855,19 +1907,21 @@ function miniStat(label, value, color) {
 
 function loansHtml(t) {
   if (t.loanCount === 0) return '';
-  const high = t.emiPct !== null && t.emiPct >= EMI_GUIDELINE_PCT;
+  // decision A-2 (2026-12-28): exactly 40 % is "Within"; only MORE than 40 % is "Above".
+  // Compared exactly (EMI × 100 > income × 40, in paise), never on the floating-point %.
+  const high = emiAboveGuideline(t);
   return `${sectionHead('bank', 'Loans & EMIs', plural(t.loanCount, 'loan'))}
     <div class="dash-panel">
       <div class="mini-grid">
         ${miniStat('EMIs This Month', fmt(t.emi), '--accent2')}
         ${miniStat('Principal Remaining', fmt(t.loanRemaining), '--pending')}
-        ${miniStat('Repaid', t.loanRepaidPct === null ? '—' : t.loanRepaidPct.toFixed(1) + '%', '--paid')}
-        ${miniStat('Avg Interest', t.loanRate === null ? '—' : t.loanRate.toFixed(2) + '%')}
+        ${miniStat('Repaid', pctText(t.q.loanRepaidPct), '--paid')}
+        ${miniStat('Avg Interest', pctText(t.q.loanRate, 2))}
       </div>
       <div class="panel-foot">
         <div class="panel-row">
           <span class="muted">EMI burden vs expected income</span>
-          <strong>${t.emiPct === null ? '—' : t.emiPct.toFixed(1) + '%'}</strong>
+          <strong>${pctText(t.q.emiPct)}</strong>
         </div>
         <div class="progress-bar" role="presentation"><div class="progress-fill${high ? ' is-alert' : ''}" style="width:${t.emiPct === null ? 0 : Math.min(100, t.emiPct)}%"></div></div>
         ${t.emiPct === null ? '' : `<div class="status-line ${high ? 'tone-alert' : 'tone-success'}">
@@ -1893,7 +1947,8 @@ function comparisonHtml(t) {
     const diff = addMoney(cur, -prev);
     if (diff === 0) return `<span class="tone-muted">No change</span>`;
     const good = (diff > 0) === upIsGood;
-    const pct  = prev !== 0 ? ` (${Math.abs(diff / prev * 100).toFixed(Math.abs(diff / prev) < .1 ? 1 : 0)}%)` : '';
+    const dP = Math.abs(paiseOf(diff)), pP = Math.abs(paiseOf(prev));
+    const pct  = prev !== 0 ? ` (${pctText([dP, pP], BigInt(dP) * 10n < BigInt(pP) ? 1 : 0)})` : '';   // < 10 %: one decimal
     return `<span style="color:var(${good ? '--paid' : '--delayed'})">${icon(diff > 0 ? 'arrowUp' : 'arrowDown')}${fmt(Math.abs(diff))}${pct}</span>`;
   };
   const short = prevMonth.label.slice(0, 3);
@@ -2706,7 +2761,7 @@ function budgetRows(d = data, p = plan) {
   const add = (kind, key, label, limitP, spentP, committedP) => {
     if (!(limitP > 0)) return;
     rows.push({ kind, key, label, limit: limitP / 100, spent: spentP / 100, committed: committedP / 100,
-      remaining: (limitP - spentP) / 100, pct: spentP / limitP * 100, state: budgetState(limitP, spentP, committedP) });
+      remaining: (limitP - spentP) / 100, pct: spentP / limitP * 100, q: [spentP, limitP], state: budgetState(limitP, spentP, committedP) });
   };
   const isOpen = r => ['Paid', 'Pending', 'Delayed'].some(s => sameText(r.status, s));
   EXPENSE_SECTIONS.forEach(k => {
@@ -2734,6 +2789,7 @@ function goalStatus(g, cur = currentMonth) {
   const target = toPaise(g.target), saved = Math.max(0, toPaise(g.saved));
   const remaining = Math.max(0, target - saved);
   const pct = target > 0 ? saved / target * 100 : null;
+  const q = target > 0 ? [saved, target] : null;
   const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(g.targetDate || ''));   // a month outside 01–12 counts as no date
   const monthsLeft = m ? (Number(m[1]) - cur.year) * 12 + (Number(m[2]) - 1 - cur.month) + 1 : null;
   let perMonth = null, state;
@@ -2744,7 +2800,7 @@ function goalStatus(g, cur = currentMonth) {
     const planned = String(g.monthly ?? '').trim() === '' ? null : toPaise(g.monthly);
     state = perMonth === null || planned === null ? 'no-plan' : (planned >= Math.round(perMonth * 100) ? 'on-track' : 'behind');
   }
-  return { target: target / 100, saved: saved / 100, remaining: remaining / 100, pct, monthsLeft, perMonth, state };
+  return { target: target / 100, saved: saved / 100, remaining: remaining / 100, pct, q, monthsLeft, perMonth, state };
 }
 
 // ── Trends (V2-09): totals per month from the month files, read-only ──
@@ -2826,20 +2882,20 @@ function buildInsights(t, prev, budgets, past = []) {
   const pctOf = (a, b) => (b !== 0 ? (a - b) / Math.abs(b) * 100 : null);
   const say = (tone, ic, html) => out.push({ tone, icon: ic, html });
   budgets.filter(b => b.state === 'over').forEach(b => say('bad', 'alertCircle',
-    `<strong>${escHtml(b.label)}</strong> is over budget by <strong>${fmt(-b.remaining)}</strong> (${pctText(b.pct)} of ${fmt(b.limit)} used).`));
+    `<strong>${escHtml(b.label)}</strong> is over budget by <strong>${fmt(-b.remaining)}</strong> (${pctText(b.q ?? b.pct)} of ${fmt(b.limit)} used).`));
   budgets.filter(b => b.state === 'near').forEach(b => say('warn', 'gauge',
     b.spent > b.limit ? '' : b.committed > b.limit
       ? `<strong>${escHtml(b.label)}</strong> will go over budget if everything pending is paid (${fmt(b.committed)} of ${fmt(b.limit)}).`
-      : `<strong>${escHtml(b.label)}</strong> has <strong>${fmt(b.remaining)}</strong> left (${pctText(b.pct)} used).`));
+      : `<strong>${escHtml(b.label)}</strong> has <strong>${fmt(b.remaining)}</strong> left (${pctText(b.q ?? b.pct)} used).`));
   if (prev) {
     const p = prev.totals, lbl = escHtml(prev.label);
     const dExp = addMoney(t.expPaid, -p.expPaid), pExp = pctOf(t.expPaid, p.expPaid);
     if (p.expPaid > 0 && Math.abs(dExp) >= 500 && Math.abs(pExp) >= 10)
       say(dExp > 0 ? 'warn' : 'good', dExp > 0 ? 'trendingUp' : 'trendingDown',
-        `Paid expenses so far are <strong>${dExp > 0 ? 'up' : 'down'} ${pctText(Math.abs(pExp))}</strong> (${fmt(Math.abs(dExp))}) compared with ${lbl}.`);
+        `Paid expenses so far are <strong>${dExp > 0 ? 'up' : 'down'} ${pctText([Math.abs(paiseOf(dExp)), paiseOf(p.expPaid)])}</strong> (${fmt(Math.abs(dExp))}) compared with ${lbl}.`);
     if (t.savingsRate !== null && p.savingsRate !== null && Math.abs(t.savingsRate - p.savingsRate) >= 2)
       say(t.savingsRate > p.savingsRate ? 'good' : 'warn', t.savingsRate > p.savingsRate ? 'trendingUp' : 'trendingDown',
-        `Savings rate ${t.savingsRate > p.savingsRate ? 'improved' : 'fell'} from <strong>${pctText(p.savingsRate)}</strong> in ${lbl} to <strong>${pctText(t.savingsRate)}</strong>.`);
+        `Savings rate ${t.savingsRate > p.savingsRate ? 'improved' : 'fell'} from <strong>${pctText(p.q ? p.q.savingsRate : p.savingsRate)}</strong> in ${lbl} to <strong>${pctText(t.q ? t.q.savingsRate : t.savingsRate)}</strong>.`);
     const dInc = addMoney(t.incomePaid, -p.incomePaid);
     if (p.incomePaid > 0 && dInc <= -500)
       say('info', 'arrowDown', `Income received so far is <strong>${fmt(-dInc)}</strong> lower than in ${lbl}.`);
@@ -2847,7 +2903,7 @@ function buildInsights(t, prev, budgets, past = []) {
     (t.categories || []).map(c => ({ c, before: prevCat.get(c.name.toLowerCase()) || 0 }))
       .filter(x => x.before > 0 && addMoney(x.c.amount, -x.before) >= 1000 && pctOf(x.c.amount, x.before) >= 25)
       .sort((a, b) => addMoney(b.c.amount, -b.before) - addMoney(a.c.amount, -a.before)).slice(0, 3)
-      .forEach(x => say('warn', 'chartBar', `<strong>${escHtml(x.c.name)}</strong> spending is up ${pctText(pctOf(x.c.amount, x.before))} (${fmt(addMoney(x.c.amount, -x.before))}) compared with ${lbl}.`));
+      .forEach(x => say('warn', 'chartBar', `<strong>${escHtml(x.c.name)}</strong> spending is up ${pctText([paiseOf(addMoney(x.c.amount, -x.before)), paiseOf(x.before)])} (${fmt(addMoney(x.c.amount, -x.before))}) compared with ${lbl}.`));
     const key = r => String(r.source ?? '').trim().toLowerCase();
     LOAN_SECTIONS.forEach(k => {
       const before = new Map((prev.rows?.[k] || []).filter(r => key(r)).map(r => [key(r), r]));
@@ -2865,7 +2921,7 @@ function buildInsights(t, prev, budgets, past = []) {
     const avgP = Math.round(last3.reduce((s, m) => s + toPaise(m.totals.expPaid), 0) / 3);
     const curP = toPaise(t.expPaid);
     if (avgP > 0 && curP - avgP >= 100000 && (curP - avgP) * 100 >= avgP * 15)
-      say('warn', 'trendingUp', `Paid expenses are <strong>${pctText((curP - avgP) / avgP * 100)}</strong> above your 3-month average of ${fmt(avgP / 100)}.`);
+      say('warn', 'trendingUp', `Paid expenses are <strong>${pctText([curP - avgP, avgP])}</strong> above your 3-month average of ${fmt(avgP / 100)}.`);
   }
   return out.filter(x => x.html);
 }
@@ -2903,7 +2959,7 @@ function trendTableHtml(months) {
     <thead><tr><th>Month</th><th class="num">Income received</th><th class="num">Expenses paid</th><th class="num">Net saved</th><th class="num">Savings rate</th></tr></thead>
     <tbody>${months.map(m => `<tr${m.live ? ' class="is-live"' : ''}><td>${m.label}${m.live ? ' <span class="td-note">(open month' + (hasChanges ? ', unsaved' : '') + ')</span>' : ''}</td>
       <td class="num is-paid">${fmt(m.totals.incomePaid)}</td><td class="num is-alert">${fmt(m.totals.expPaid)}</td>
-      <td class="num ${m.totals.netSaved < 0 ? 'is-neg' : ''}">${fmt(m.totals.netSaved)}</td><td class="num">${pctText(m.totals.savingsRate)}</td></tr>`).join('')}</tbody>
+      <td class="num ${m.totals.netSaved < 0 ? 'is-neg' : ''}">${fmt(m.totals.netSaved)}</td><td class="num">${pctText(m.totals.q ? m.totals.q.savingsRate : m.totals.savingsRate)}</td></tr>`).join('')}</tbody>
   </table></div>`;
 }
 let trendRange = 6;
@@ -2944,7 +3000,7 @@ function renderInsights(c) {
         <div class="budget-row state-${b.state}">
           <div class="budget-top"><span class="budget-name">${escHtml(b.label)}${b.kind === 'category' ? ' <span class="td-note">category</span>' : ''}</span>${stateChip(b.state)}</div>
           <div class="progress-bar" role="progressbar" aria-label="${escAttr(b.label + ' budget used')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(b.pct))}"><div class="progress-fill" style="width:${Math.min(100, b.pct)}%"></div></div>
-          <div class="budget-figs"><span>Spent <strong>${fmt(b.spent)}</strong> of ${fmt(b.limit)}</span><span>${b.remaining >= 0 ? 'Left' : 'Over by'} <strong class="${b.remaining < 0 ? 'is-alert' : ''}">${fmt(Math.abs(b.remaining))}</strong> · ${pctText(b.pct)}</span></div>
+          <div class="budget-figs"><span>Spent <strong>${fmt(b.spent)}</strong> of ${fmt(b.limit)}</span><span>${b.remaining >= 0 ? 'Left' : 'Over by'} <strong class="${b.remaining < 0 ? 'is-alert' : ''}">${fmt(Math.abs(b.remaining))}</strong> · ${pctText(b.q)}</span></div>
           ${b.committed > b.spent ? `<div class="budget-note">With pending &amp; delayed: ${fmt(b.committed)}</div>` : ''}
         </div>`).join('')}</div>`
         : planState === 'ready' ? `<p class="panel-note">No budgets yet. Set limits for expense sections or categories to compare them with what you actually paid.</p>` : ''}
@@ -2960,7 +3016,7 @@ function renderInsights(c) {
           <div class="goal-amount"><strong>${fmt(s.saved)}</strong> <span>of ${fmt(s.target)}</span></div>
           <div class="progress-bar" role="progressbar" aria-label="${escAttr(g.name + ' progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(s.pct || 0))}"><div class="progress-fill" style="width:${Math.min(100, s.pct || 0)}%"></div></div>
           <dl class="goal-facts">
-            <div><dt>Progress</dt><dd>${pctText(s.pct)}</dd></div>
+            <div><dt>Progress</dt><dd>${pctText(s.q)}</dd></div>
             <div><dt>Remaining</dt><dd>${fmt(s.remaining)}</dd></div>
             ${g.targetDate ? `<div><dt>Target</dt><dd>${escHtml(fmtGoalDate(g.targetDate))}${s.monthsLeft > 0 ? ` · ${plural(s.monthsLeft, 'month')}` : ''}</dd></div>` : ''}
             ${s.perMonth !== null ? `<div><dt>Needed / month</dt><dd>${fmt(s.perMonth)}</dd></div>` : ''}

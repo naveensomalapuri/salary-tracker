@@ -266,7 +266,7 @@ describe('F-10 / F-39 dashboard usage line', () => {
     assert.equal(used(h), '120.1%');
     assert.match(h, /Over by ₹200\.60/);
   });
-  test('F-10 exact tie 1,200.50 ÷ 1,000 = 120.05% → "120.1%" (half away from zero)', { todo: 'DEFECT-02' }, () => {
+  test('F-10 exact tie 1,200.50 ÷ 1,000 = 120.05% → "120.1%" (half away from zero, decision A-1)', () => {
     const h = dash({ income: [{ amount: '1000', status: 'Paid' }], variable: [{ amount: '1200.50', status: 'Paid' }] });
     assert.equal(used(h), '120.1%');
     assert.match(h, /Over by ₹200\.50/);
@@ -284,11 +284,12 @@ describe('F-10 / F-39 dashboard usage line', () => {
 // ── DEFECT-02: 1-dp percentage ties ─────────────────────────────────────────
 describe('F-31 savings rate display — exact decimal rounding', () => {
   // income ₹4,000, saved ₹s → rate = s/40 % exactly. s ≡ 2 (mod 4) gives an exact .x5 tie.
-  const shown = s => app.pctText(totals({ income: [{ amount: '4000', status: 'Paid' }], savings: [{ amount: String(s), status: 'Saved' }] }).savingsRate);
+  // what the app displays: pctText of the exact ratio kept with the totals (decision A-1)
+  const shown = s => app.pctText(totals({ income: [{ amount: '4000', status: 'Paid' }], savings: [{ amount: String(s), status: 'Saved' }] }).q.savingsRate);
   test('non-tie values (s mod 4 ≠ 2, s = 1..1999) match exact rounding', () => {
     for (let s = 1; s < 2000; s++) if (s % 4 !== 2) assert.equal(shown(s), pctExact(BigInt(s) * 100n, 400000n), `saved ${s}`);
   });
-  test('exact ties round half away from zero (₹6 of ₹4,000 = 0.15% → "0.2%"; ₹46 → 1.15% → "1.2%")', { todo: 'DEFECT-02' }, () => {
+  test('exact ties round half away from zero (₹6 of ₹4,000 = 0.15% → "0.2%"; ₹46 → 1.15% → "1.2%") — decision A-1', () => {
     const bad = [];
     for (let s = 2; s < 2000; s += 4) if (shown(s) !== pctExact(BigInt(s) * 100n, 400000n)) bad.push(s);
     assert.deepEqual(bad, []);
@@ -398,9 +399,16 @@ describe('F-24 / F-25 due dates, month and leap-year boundaries', () => {
 // ── F-21 EMI guideline boundary ──────────────────────────────────────────────
 describe('F-21 EMI burden flag at exactly 40%', () => {
   const html = (emi, inc) => stripSvg(app.loansHtml(totals({ income: [{ amount: inc, status: 'Pending' }], fixed: [{ amount: emi, loanNumber: 'L' }] })));
-  test('400 / 1,000 = 40.0% → Above', () => assert.match(html('400', '1000'), /40\.0%<\/strong>[\s\S]*Above the 40%/));
-  test('399.99 / 1,000 = 39.999% → "40.0%" shown but Within (flag uses the unrounded value)', () =>
+  // decision A-2 (owner, 2026-12-28): exactly 40 % is "Within"; only more than 40 % is "Above"
+  test('400 / 1,000 = exactly 40% → "40.0%" Within (A-2)', () => assert.match(html('400', '1000'), /40\.0%<\/strong>[\s\S]*Within the 40%/));
+  test('400.01 / 1,000 = 40.001% → "40.0%" shown but Above (flag uses the exact value)', () =>
+    assert.match(html('400.01', '1000'), /40\.0%<\/strong>[\s\S]*Above the 40%/));
+  test('399.99 / 1,000 = 39.999% → "40.0%" shown and Within', () =>
     assert.match(html('399.99', '1000'), /40\.0%<\/strong>[\s\S]*Within the 40%/));
+  test('exactly 40% of a large income (₹2,50,00,000.10 × 0.4 = ₹1,00,00,000.04) is Within; one paisa more is Above', () => {
+    assert.match(html('10000000.04', '25000000.10'), /Within the 40%/);
+    assert.match(html('10000000.05', '25000000.10'), /Above the 40%/);
+  });
 });
 
 // ── F-22 average interest ───────────────────────────────────────────────────
