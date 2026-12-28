@@ -33,6 +33,15 @@ async function scan(page, where, findings) {
     return r.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map(n => n.target.join(' ') + ' — ' + (n.failureSummary || '').split('\n').slice(1, 2).join('')) }));
   });
   for (const v of res) findings.push({ where, ...v });
+  // evidence for any scrollable-region finding: what the browser reports about the region and its controls
+  if (res.some(v => v.id === 'scrollable-region-focusable')) console.log('[axe-diag] ' + where + ' ' + await page.evaluate(() => {
+    const m = document.querySelector('.modal-overlay.open .modal') || document.querySelector('#settingsModal .modal');
+    const cs = e => { const c = getComputedStyle(e); return `${c.display}/${c.visibility}/${c.opacity}`; };
+    const ctl = [...m.querySelectorAll('input:not([hidden]), button')].slice(0, 4)
+      .map(e => `${e.tagName}#${e.id || ''} tabIndex=${e.tabIndex} style=${cs(e)} rect=${Math.round(e.getBoundingClientRect().top)},${Math.round(e.getBoundingClientRect().height)}`);
+    return JSON.stringify({ overlay: cs(m.parentElement), modal: cs(m), modalRect: Math.round(m.getBoundingClientRect().top), scroll: [m.scrollHeight, m.clientHeight],
+      tabbable: window.axe.utils.getFlattenedTree ? (() => { const vn = window.axe.utils.getNodeFromTree(m); return vn && vn.tabbableElements ? vn.tabbableElements.length : 'n/a'; })() : 'n/a', ctl });
+  }).catch(e => 'diag failed: ' + e.message));
 }
 
 test('a11y: WCAG 2.1 AA scan of all main screens (light + dark)', async ({ page, drive, app }, info) => {
