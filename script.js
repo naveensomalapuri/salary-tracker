@@ -3273,8 +3273,11 @@ function setFileStatus(linked) {
   el.innerHTML=`<div class="dot"></div><span>${linked?getFileName():'No file'}</span>`;
 }
 function resetData() { hideRemoteBar(); data={}; monthExtras={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
-function openModal(id)  { document.getElementById(id).classList.add('open'); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+// Closed dialogs are `inert` (out of keyboard focus and the accessibility tree). This is set on the
+// dialog itself rather than inherited through CSS visibility: WebKit could leave a just-opened
+// dialog's text inputs with a stale inherited `visibility:hidden` (unreachable by keyboard).
+function openModal(id)  { const el = document.getElementById(id); el.inert = false; el.classList.add('open'); }
+function closeModal(id) { const el = document.getElementById(id); el.classList.remove('open'); el.inert = true; }
 // Closing without choosing — the confirm dialog counts that as "No"
 function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }
 
