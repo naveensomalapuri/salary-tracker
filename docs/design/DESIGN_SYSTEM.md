@@ -59,17 +59,19 @@ money columns. Tabular figures on all amounts.
 
 ## 3. Spacing, radius, elevation, motion
 - **Spacing:** 4px base, `--sp-1` (4px) … `--sp-10` (40px).
-- **Radius:** `--radius-xs` 6 · `sm` 8 · `md` 10 (controls) · `radius` 14 · `lg` 18 (cards) · `xl` 24 (dialogs) · `pill`.
+- **Radius:** `--radius-xs` 6 · `sm` 8 · `md` 12 (controls) · `radius` 14 · `lg` 16 (cards) · `xl` 22 (dialogs) · `pill`.
 - **Shadows:** `--shadow-xs` (resting cards) · `--shadow-card` (hover / open) · `--shadow-pop` (dialogs, sync bar, toast) · `--shadow-primary` (primary buttons).
 - **Motion:** `--dur-fast` .15s, `--dur` .22s, `--dur-slow` .35s, `--ease`. With `prefers-reduced-motion: reduce`, every animation, transition and delay collapses to ~0.
-- **Touch targets:** `--control-h` 44px for buttons, tabs, inputs and month chips.
+- **Touch targets:** `--control-h` 44px for buttons, header icon buttons, tabs (`--tab-h`), inputs and month chips; `--control-h-sm` 36px for secondary controls (`.btn-sm`, `.seg-btn`).
+
+V2 refresh changes (tokens, components, contrast table): see `V2_REDESIGN.md`.
 
 ## 4. Components
 | Component | Classes | Notes |
 |---|---|---|
 | Buttons | `.btn` + `.btn-primary` / `.btn-secondary` / `.btn-export` / `.btn-danger`, `.btn-sm`, `.btn-block`, `.btn-row` | Danger is used for Yes on delete / discard / overwrite confirms |
-| Icon buttons | `.icon-btn` | 40px, bordered, blue on hover |
-| Tabs | `.tab-btn(.active)` | Underline indicator; scrolls horizontally on small screens |
+| Icon buttons | `.icon-btn`, `.theme-toggle` | 44px, borderless, blue on hover; theme toggle shows sun/moon |
+| Tabs | `.tab-btn(.active)` | 44px pills, active = solid blue; < 1024px a snap-scrolling strip with edge fades |
 | KPI cards | `.stat-card` + `.balance` (hero) / `.income` / `.expenses` / `.savings` / `.pending` / `.projected`; `.stat-head`, `.stat-ico`, `.stat-label`, `.stat-value`, `.stat-sub` | Hero = Net Balance, including the "Spent + Saved vs Income" bar |
 | Panels | `.dash-panel`, `.panel-foot`, `.panel-row`, `.panel-meta`, `.mini-grid`/`.mini-stat` | |
 | Tables | `.sheet-table`, `.breakdown-table-wrap`, `.bd-table`, `.cmp-table`, `td.num` | Wide tables scroll inside their card, never the page |

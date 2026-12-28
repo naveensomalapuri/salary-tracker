@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Salary Tracker – Naveen Somalapuri</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="styles.css?v=20261227c">
+<link rel="stylesheet" href="styles.css?v=20261228d">
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" integrity="sha384-w9ufcIOKS67vY4KePhJtmWDp4+Ai5DMaHvqqF85VvjaGYSW2AhIbqorgKYqIJopv" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css" integrity="sha384-Br8U8P7zdzdZpqG+mfsw0m5gjgW15s3hAWgvk3K02ElfCYeOcWdLdXqixmQQTCmG" crossorigin="anonymous">
 <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
@@ -103,12 +103,17 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <h2 class="modal-title"><i data-icon="settings"></i> Settings</h2>
+    <section class="settings-group" aria-labelledby="setDataTitle">
+    <h3 class="settings-group-title" id="setDataTitle">Master template &amp; backups</h3>
     <button class="btn btn-secondary btn-block" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
     <button class="btn btn-secondary btn-block" onclick="downloadMonthJson()"><i data-icon="save"></i> Download this month (JSON backup)</button>
     <p class="form-hint">Saves a copy of the open month to this device — the same JSON that Save writes to Drive, including any unsaved changes. Nothing is uploaded.</p>
     <button class="btn btn-secondary btn-block" onclick="startRestore()"><i data-icon="history"></i> Restore from a backup file…</button>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden onchange="onRestoreFile(this)">
     <p class="form-hint">Shows what would change first. The backup only replaces the open month as unsaved changes — Save to keep it, Discard to undo.</p>
+    </section>
+    <section class="settings-group" aria-labelledby="setDriveTitle">
+    <h3 class="settings-group-title" id="setDriveTitle">Google Drive connection</h3>
     <div class="info-box">
       <strong><i data-icon="clipboard"></i> One-time setup:</strong>
       <ol>
@@ -131,6 +136,7 @@
       <input type="text" class="form-input" id="cfgFolderId" placeholder="1FpSq1CK...">
       <p class="form-hint">Drive folder URL → copy ID after /folders/</p>
     </div>
+    </section>
     <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeModal('settingsModal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSettings()"><i data-icon="save"></i> Save</button>
