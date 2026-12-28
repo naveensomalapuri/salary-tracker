@@ -84,7 +84,7 @@ The breakdown table shows **Paid**, **Pending**, and **Delayed** per expense cat
 
 **Spending by Category** groups all paid expenses by Category (case-insensitive; blank → Uncategorized), largest first, top 7 plus "Other". Tap a category to see its Subcategories.
 
-**Loans & EMIs** uses Fixed / Semi Fixed rows that have a Loan Number or Total Loan Amount: EMIs this month (their Amount), principal remaining (Pending Amount), % repaid, average interest weighted by what's outstanding, and EMI burden as a % of expected income — flagged against 40%, a common lender rule of thumb (not an RBI regulation).
+**Loans & EMIs** uses Fixed / Semi Fixed rows that have a Loan Number or Total Loan Amount: EMIs this month (their Amount), principal remaining (Pending Amount), % repaid, average interest weighted by what's outstanding, and EMI burden as a % of expected income — flagged only when it is above 40% (exactly 40% counts as within), a common lender rule of thumb (not an RBI regulation). All percentages are computed exactly from whole paise and rounded half away from zero.
 
 **Compared to last month** reads the previous month's file and shows income, paid expenses (per category), net savings and net balance side by side; for money going out, an increase is shown as bad.
 

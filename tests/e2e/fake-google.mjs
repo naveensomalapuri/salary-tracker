@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // In-memory fake of Google Identity Services + the Drive v3 REST endpoints the app uses.
 // Route handlers run in the test process, so tests can seed and inspect "Drive" directly.
 // All data is synthetic — no real accounts, tokens or financial records are involved.
@@ -45,17 +46,22 @@ export class FakeDrive {
   hold(kind) { let release; this.held = { kind, promise: new Promise(r => { release = r; }) }; return () => { this.held = null; release(); }; }
   async waitHeld(kind) { if (this.held && this.held.kind === kind) await this.held.promise; }
   tick() { this.clock += 1000; return new Date(this.clock).toISOString(); }
+  // Drive's content-version fields: a new head revision (and checksum) on every content write
+  stamp(f) { f.modifiedTime = this.tick(); f.version = (f.version || 0) + 1; f.headRevisionId = 'rev-' + f.id + '-' + f.version;
+             f.md5Checksum = createHash('md5').update(JSON.stringify(f.content)).digest('hex'); }
+  meta(f) { return { id: f.id, name: f.name, modifiedTime: f.modifiedTime, version: String(f.version), headRevisionId: f.headRevisionId, md5Checksum: f.md5Checksum }; }
   // owner: 'me' (the signed-in account) or 'other' (another Google account). Like real Drive,
   // a file the requesting account can't read answers 404 and is left out of searches.
   put(name, content, { id, parents = [FOLDER_ID], owner = 'me' } = {}) {
     id = id || `file-${++this.seq}`;
-    this.files.set(id, { id, name, parents, owner, content: structuredClone(content), modifiedTime: this.tick() });
+    this.files.set(id, { id, name, parents, owner, content: structuredClone(content) });
+    this.stamp(this.files.get(id));
     return id;
   }
   byName(name) { return [...this.files.values()].filter(f => f.name === name); }
   content(name) { const f = this.byName(name); return f.length ? f[0].content : null; }
   // Simulate another device editing a file
-  touch(name, mutate) { const f = this.byName(name)[0]; mutate(f.content); f.modifiedTime = this.tick(); }
+  touch(name, mutate) { const f = this.byName(name)[0]; mutate(f.content); this.stamp(f); }
 
   async attach(page) {
     // Playwright on WebKit cannot read FormData/Blob request bodies in route handlers
@@ -133,11 +139,13 @@ export class FakeDrive {
         await wait(); await this.waitHeld('list');
         if (fail('list')) return;
         const q = url.searchParams.get('q') || '';
-        const name = /name='([^']+)'/.exec(q)?.[1];
+        // name='a' [or name='b' …]; "contains" is PREFIX matching like real Drive (not substring)
+        const names = [...q.matchAll(/(?:^|[\s(])name='([^']+)'/g)].map(m => m[1]);
+        const contains = /name contains '([^']+)'/.exec(q)?.[1];
         const parent = /'([^']+)' in parents/.exec(q)?.[1];
         const files = [...this.files.values()]
-          .filter(f => visible(f) && (!name || f.name === name) && (!parent || f.parents.includes(parent)))
-          .map(f => ({ id: f.id, name: f.name, mimeType: 'application/json' }));
+          .filter(f => visible(f) && (!names.length || names.includes(f.name)) && (!contains || f.name.startsWith(contains)) && (!parent || f.parents.includes(parent)))
+          .map(f => ({ id: f.id, name: f.name, mimeType: 'application/json', modifiedTime: f.modifiedTime }));
         return json({ files });
       }
       // DOWNLOAD / METADATA
@@ -150,18 +158,19 @@ export class FakeDrive {
         if (isMedia) { await wait(); await this.waitHeld('download'); if (fail('download')) return; }
         if (!f) return json({ error: { message: 'File not found' } }, 404);
         if (isMedia) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(f.content) });
-        return json({ modifiedTime: f.modifiedTime });
+        return json(this.meta(f));
       }
       // UPDATE
       m = /^\/upload\/drive\/v3\/files\/([^/]+)$/.exec(url.pathname);
       if (method === 'PATCH' && m) {
         if (fail('upload')) return;
+        if (this.beforeUpdate) await this.beforeUpdate(this.files.get(m[1]));   // e.g. another device saves first
         const f = visible(this.files.get(m[1])) ? this.files.get(m[1]) : undefined;
         if (!f) return json({ error: { message: 'File not found' } }, 404);
         const [meta, content] = parseMultipart(req.postDataBuffer(), req.headers()['content-type']);
         this.log.push({ method, kind: 'update', id: f.id, name: meta.name, prevName: f.name });
-        f.name = meta.name; f.content = content; f.modifiedTime = this.tick();
-        return json({ id: f.id, name: f.name, modifiedTime: f.modifiedTime });
+        f.name = meta.name; f.content = content; this.stamp(f);
+        return json(this.meta(f));
       }
       // CREATE
       if (method === 'POST' && url.pathname === '/upload/drive/v3/files') {
@@ -172,7 +181,7 @@ export class FakeDrive {
         const id = this.put(meta.name, content, { parents: meta.parents || [], owner: account });
         this.log.push({ method, kind: 'create', id, name: meta.name });
         const f = this.files.get(id);
-        return json({ id, name: f.name, modifiedTime: f.modifiedTime });
+        return json(this.meta(f));
       }
       return json({ error: { message: 'unhandled in fake: ' + method + ' ' + url.pathname } }, 500);
     });

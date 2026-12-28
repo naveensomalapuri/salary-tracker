@@ -2,11 +2,11 @@
   "config": {
     "argv": [
       "/opt/homebrew/Cellar/node/25.8.1_1/bin/node",
-      "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/node_modules/.bin/playwright",
+      "<repo>/node_modules/.bin/playwright",
       "test"
     ],
-    "configFile": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/playwright.config.mjs",
-    "rootDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+    "configFile": "<repo>/playwright.config.mjs",
+    "rootDir": "<repo>/tests/e2e",
     "failOnFlakyTests": false,
     "forbidOnly": false,
     "fullyParallel": true,
@@ -22,7 +22,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "outputDir": "<repo>/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -30,7 +30,7 @@
         },
         "id": "desktop-chromium",
         "name": "desktop-chromium",
-        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testDir": "<repo>/tests/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -38,7 +38,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "outputDir": "<repo>/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -46,7 +46,7 @@
         },
         "id": "mobile-chromium",
         "name": "mobile-chromium",
-        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testDir": "<repo>/tests/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -58,15 +58,15 @@
       {
         "grep": {},
         "grepInvert": null,
-        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "outputDir": "<repo>/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
           "actualWorkers": 5
         },
         "name": "desktop-chromium",
-        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
-        "snapshotDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testDir": "<repo>/tests/e2e",
+        "snapshotDir": "<repo>/tests/e2e",
         "testIgnore": [],
         "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
         "timeout": 30000,
@@ -99,15 +99,15 @@
       {
         "grep": {},
         "grepInvert": null,
-        "outputDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/test-results",
+        "outputDir": "<repo>/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
           "actualWorkers": 5
         },
         "name": "mobile-chromium",
-        "testDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
-        "snapshotDir": "/Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e",
+        "testDir": "<repo>/tests/e2e",
+        "snapshotDir": "<repo>/tests/e2e",
         "testIgnore": [],
         "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
         "timeout": 30000,

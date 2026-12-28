@@ -1,0 +1,14 @@
+{
+  "splash_ready_ms": 90,
+  "signin_to_month_loaded_ms": 129,
+  "dashboard_render_1500_rows_ms": 1.1,
+  "js_heap_mb_1500_rows": null,
+  "variable_sheet_1500_rows_ms": 2104,
+  "filter_1500_rows_ms": 90,
+  "month_switch_ms": 405,
+  "insights_first_open_12_months_ms": 135,
+  "insights_rerender_cached_ms": 1.5,
+  "insights_drive_downloads": 14,
+  "variable_sheet_150_rows_ms": 264,
+  "variable_sheet_150_rows_html_ms": 15
+}

@@ -17,7 +17,11 @@ let currentMonth  = { month: new Date().getMonth(), year: new Date().getFullYear
 let pickerMonth   = { ...currentMonth };
 let currentTab    = 'dashboard';
 let currentFileId = null;
-let currentFileModified = null;  // Drive modifiedTime when we last loaded/saved — used for conflict detection
+let currentFileModified = null;  // Drive modifiedTime when we last loaded/saved — fallback conflict signal
+// Drive's content version of the open month when we last loaded/saved it ({ headRevisionId, md5Checksum }).
+// Drive v3 has no conditional (compare-and-swap) write, so Save re-reads this just before
+// writing and asks before overwriting a newer version (docs/research/V2_RESEARCH.md §1).
+let currentFileRev = null;
 let prevMonth     = null;   // { label, totals } of the previous month's file, for the dashboard comparison
 let hasChanges    = false;
 let changeSeq     = 0;      // bumps on every edit — a save only clears "unsaved" if nothing changed meanwhile
@@ -279,6 +283,12 @@ const ICONS = {
   bell:        '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   chartBar:    '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h3"/>',
   trendingUp:  '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
+  trendingDown:'<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
+  history:     '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  target:      '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  gauge:       '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  download:    '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  home:        '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 };
 function icon(name, cls = '') {
   return `<svg class="ico${cls ? ' '+cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -517,12 +527,13 @@ async function signOut() {
   if (accessToken && typeof google!=='undefined') google.accounts.oauth2.revoke(accessToken,()=>{});
   loadSeq++;
   accessToken=null; tokenExpiresAt=0; signedIn=false; signedInEmail=''; tokenCheckSeq++;
-  currentFileId=null; currentFileModified=null;
+  currentFileId=null; currentFileModified=null; currentFileRev=null;
   clearTimeout(sessionTimer); document.getElementById('sessionBar').hidden = true;
   finishRefresh(new Error('Not signed in'));
   hasChanges=false;
   document.getElementById('syncBar').classList.remove('visible');
   resetData();
+  resetPlanState();
   document.getElementById('splash').style.display='flex';
   document.getElementById('app').classList.remove('visible');
 }
@@ -560,6 +571,10 @@ async function driveFetch(url, opts = {}) {
     await ensureFreshToken();
   }
 }
+// A value inside a Drive query string literal: \ and ' escaped (Drive search syntax)
+function qStr(v) { return String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+// Drive file and folder IDs are letters, digits, - and _ (SEC-V2-03)
+const DRIVE_ID_RE = /^[A-Za-z0-9_-]{6,}$/;
 async function driveList(q) {
   await ensureFreshToken();
   const p = new URLSearchParams({ q, fields:'files(id,name,mimeType)', pageSize:'10' });
@@ -587,7 +602,7 @@ async function driveDownloadText(fileId, label = 'Drive file') {
   await ensureFreshToken();
   if (!accessToken) throw new Error('Not authenticated');
 
-  const baseUrl = `https://www.googleapis.com/drive/v3/files/${fileId}`;
+  const baseUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`;
 
   // Try 1: standard download (owned files)
   const r1 = await driveFetch(`${baseUrl}?alt=media&supportsAllDrives=true`);
@@ -608,9 +623,31 @@ async function driveDownloadText(fileId, label = 'Drive file') {
   if (r2.status === 404 || r2.status === 403) throw driveAccessError(r2.status, label, 'read');
   throw new Error('Download failed: ' + msg);
 }
+const FILE_VERSION_FIELDS = 'id,name,modifiedTime,version,headRevisionId,md5Checksum';
+// Content-version fields of a file (headRevisionId and md5Checksum exist for binary/JSON files)
+async function driveGetFileMeta(fileId, label = 'Drive file') {
+  await ensureFreshToken();
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=modifiedTime,version,headRevisionId,md5Checksum&supportsAllDrives=true`);
+  if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, label);
+  if (r.status === 404 || r.status === 403) throw driveAccessError(r.status, label, 'read');
+  if (!r.ok) throw new Error('Metadata fetch failed: '+r.status);
+  return r.json();
+}
+function revOf(meta) {
+  if (!meta || !(meta.headRevisionId || meta.md5Checksum)) return null;
+  return { headRevisionId: meta.headRevisionId || null, md5Checksum: meta.md5Checksum || null };
+}
+// Did the file's CONTENT change since `knownRev`/`knownModified`? headRevisionId changes on every
+// content upload (not on renames/sharing, unlike `version`); md5Checksum and then modifiedTime
+// are fallbacks when a field is missing.
+function fileChangedSince(remote, knownRev, knownModified) {
+  if (knownRev && knownRev.headRevisionId && remote.headRevisionId) return remote.headRevisionId !== knownRev.headRevisionId;
+  if (knownRev && knownRev.md5Checksum && remote.md5Checksum) return remote.md5Checksum !== knownRev.md5Checksum;
+  return !!(knownModified && remote.modifiedTime && remote.modifiedTime !== knownModified);
+}
 async function driveGetModifiedTime(fileId) {
   await ensureFreshToken();
-  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime&supportsAllDrives=true`);
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=modifiedTime&supportsAllDrives=true`);
   if (!r.ok) throw new Error('Metadata fetch failed: '+r.status);
   return (await r.json()).modifiedTime || null;
 }
@@ -620,7 +657,7 @@ async function driveUploadJson(fileId, obj, name) {
   form.append('metadata', new Blob([JSON.stringify({name})], {type:'application/json'}));
   form.append('file',     new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
   // Not retried (see driveFetch): one attempt, and a failure is reported to the caller
-  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id,name,modifiedTime`, {
+  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=multipart&fields=${FILE_VERSION_FIELDS}`, {
     method:'PATCH', headers:H(), body:form
   });
   if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, name);
@@ -635,7 +672,7 @@ async function driveCreateJson(name, obj, folderId) {
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
   form.append('file',     new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
-  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime', {
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=' + FILE_VERSION_FIELDS, {
     method:'POST', headers:H(), body:form
   });
   if (!r.ok) throw new Error('Create failed: '+r.status+' '+(await r.text()));
@@ -669,7 +706,7 @@ async function loadOrCreateMonth(seq) {
       if (isStale(seq)) return false;
     }
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
-    if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+    if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = await driveList(q);
     if (isStale(seq)) return false;
 
@@ -705,13 +742,17 @@ async function loadPreviousMonth(seq = loadSeq) {
   const name = `${MONTHS[prevM]}-${prevY}_Salary_Tracker.json`;
   try {
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
-    if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+    if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = await driveList(q);
     if (files.length === 0) return null;   // no previous month file — silent no-op
+    // Version BEFORE content (like loadJsonData): a save from another device that lands in
+    // between makes the carry-over write skip, instead of overwriting it with older content
+    const meta = await driveGetFileMeta(files[0].id, name);
     const prev = { id: files[0].id, name, label: `${MONTHS[prevM]} ${prevY}`,
+                   rev: revOf(meta), modified: meta.modifiedTime || null,
                    data: JSON.parse(await driveDownloadText(files[0].id, name)) };
     if (isStale(seq)) return null;
-    prevMonth = { label: prev.label, totals: computeTotals(prev.data) };
+    prevMonth = { label: prev.label, totals: computeTotals(prev.data), rows: { fixed: prev.data.fixed || [], semifixed: prev.data.semifixed || [] } };
     if (currentTab === 'dashboard') switchTab('dashboard');
     return prev;
   } catch (e) {
@@ -734,10 +775,21 @@ async function migrateFromPreviousMonth(prev) {
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
+    // Auto-saving below writes this month without asking — only if nobody else saved it since
+    // it was loaded. Otherwise the carried rows are left unsaved and the normal Save (which
+    // asks before overwriting) takes over. Checked BEFORE any row is added, so a failed check
+    // leaves this month untouched.
+    let monthMoved = false;
+    if (!hasChanges) {
+      const remote = await driveGetFileMeta(currentFileId, getFileName());
+      if (isStale(seq)) return;
+      monthMoved = !(currentFileRev || currentFileModified) || fileChangedSince(remote, currentFileRev, currentFileModified);
+    }
 
     let migrated = 0;
     staged.forEach(src => {
-      const targetKey = NEXTMONTH_TARGET_MAP[src.targetSection] || 'variable';
+      // matched like status is: case and stray spaces don't matter (DEFECT-06)
+      const targetKey = NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
       // Hand-edited staged rows may lack an _id — give them one (saved with the source
@@ -777,8 +829,8 @@ async function migrateFromPreviousMonth(prev) {
     // _carriedFromId check above prevents duplicates on the next load.
     // The source is marked Migrated right after the user's next successful save of this
     // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
-    if (hasChanges) {
-      pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData };
+    if (hasChanges || monthMoved) {
+      pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
         showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep`, 'info');
@@ -786,15 +838,17 @@ async function migrateFromPreviousMonth(prev) {
       return;
     }
     // Persist the carried rows in this month before marking the sources Migrated
+    let sourceMarked = true;
     carrySourceSaving++;
     try {
       if (migrated > 0) await uploadCurrentMonth();
-      await driveUploadJson(prevId, prevData, prevName);
+      sourceMarked = await uploadCarrySource({ id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified });
     } finally { carrySourceSaving--; }
 
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
-      showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved`, 'success');
+      showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved` +
+        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`), sourceMarked ? 'success' : 'info');
     }
   } catch (e) {
     console.error('Migration error:', e);
@@ -830,6 +884,7 @@ async function createFromMaster(name, seq = loadSeq) {
     buildSchemasFromData(masterData);
     currentFileId       = result.id;
     currentFileModified = result.modifiedTime || null;
+    currentFileRev = revOf(result);
 
     loadDataFromObject(newData);
     setFileStatus(true);
@@ -847,14 +902,18 @@ async function createFromMaster(name, seq = loadSeq) {
 // can't overwrite the Drive copy with empty data.
 async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
   try {
-    const text = await driveDownloadText(fileId, `This month's file (${getFileName()})`);
+    const label = `This month's file (${getFileName()})`;
+    // Version first, content second: a save from another device landing in between leaves us
+    // with an OLDER version than the content, so our next Save asks — never the reverse.
+    const meta = await driveGetFileMeta(fileId, label);
+    const text = await driveDownloadText(fileId, label);
     const obj  = JSON.parse(text);
     const problem = masterShapeError(obj);
     if (problem) throw new Error('month file is not usable: ' + problem);
-    const modified = await driveGetModifiedTime(fileId);
     if (isStale(seq)) return false;   // month switched while loading — this result belongs elsewhere
     currentFileId       = fileId;
-    currentFileModified = modified;
+    currentFileModified = meta.modifiedTime || null;
+    currentFileRev      = revOf(meta);
     pendingCarrySource  = null;
     hasChanges = false; document.getElementById('syncBar').classList.remove('visible');
     // Rebuild schemas from the loaded file's actual keys
@@ -866,7 +925,7 @@ async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
     return true;
   } catch(e) {
     if (isStale(seq)) return false;
-    currentFileId = null; currentFileModified = null;
+    currentFileId = null; currentFileModified = null; currentFileRev = null;
     resetData(); setFileStatus(false); switchTab(currentTab);
     showToast('Load error: '+e.message,'error');
     console.error(e);
@@ -874,23 +933,37 @@ async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
   }
 }
 
+// Top-level keys of the month file this version doesn't use (e.g. written by a newer version).
+// They are written back unchanged on Save, so an older open tab can't silently drop them.
+let monthExtras = {};
+const MONTH_META_KEYS = ['_version', '_month', '_year', '_saved'];
+const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
+function extrasOf(obj) {
+  return Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !MONTH_META_KEYS.includes(k) && !DATA_SECTIONS.includes(k) && !UNSAFE_KEYS.includes(k)));
+}
 function loadDataFromObject(obj) {
+  data = monthDataFrom(obj);
+  monthExtras = extrasOf(obj);
+}
+// The rows of a month object, normalised the way the app holds them (no side effects)
+function monthDataFrom(obj) {
   const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
-  data = {};
+  const out = {};
   sections.forEach(k => {
-    data[k] = (obj[k] || []).map((row, i) => ({
+    out[k] = (obj[k] || []).map((row, i) => ({
       ...row,
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
       _id: (typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now()),
       ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {})
     }));
   });
+  return out;
 }
 
 // ── SAVE MONTH FILE ───────────────────────────────────────────────────────
 function buildPayload() {
   const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
-  const payload = { _version:1, _month:MONTHS[currentMonth.month], _year:currentMonth.year, _saved:new Date().toISOString() };
+  const payload = { ...monthExtras, _version:1, _month:MONTHS[currentMonth.month], _year:currentMonth.year, _saved:new Date().toISOString() };
   sections.forEach(k => {
     // Keep stored sno in step with display order (deletes leave gaps otherwise)
     payload[k] = (data[k] || []).map((r, i) => (r.sno !== undefined ? { ...r, sno: i + 1 } : r));
@@ -910,6 +983,8 @@ async function uploadCurrentMonth() {
   const result = await driveUploadJson(fileId, buildPayload(), name);
   if (isStale(seq)) return;
   currentFileModified = result.modifiedTime || null;
+  currentFileRev = revOf(result);
+  hideRemoteBar();
   if (changeSeq === editsAtStart) {   // edits made during the upload stay "unsaved"
     hasChanges = false;
     document.getElementById('syncBar').classList.remove('visible');
@@ -920,11 +995,63 @@ async function uploadCurrentMonth() {
   if (carry && pendingCarrySource === carry && carry.seq === seq) {
     pendingCarrySource = null;
     carrySourceSaving++;
-    try { await driveUploadJson(carry.id, carry.data, carry.name); }
+    try { await uploadCarrySource(carry); }
     catch (e) { console.error('Carry-over source update failed:', e); }
     finally { carrySourceSaving--; }
   }
 }
+
+// Mark the previous month's carried rows Migrated — unless that file was saved from somewhere
+// else since we read it (we'd overwrite that newer version). Skipping is safe: the next load
+// recognises rows already carried (_carriedFromId) and doesn't add them twice.
+async function uploadCarrySource(c) {
+  {
+    // no known version → can't prove nothing newer is there → never write blind
+    const remote = (c.rev || c.modified) ? await driveGetFileMeta(c.id, c.name) : null;
+    if (!remote || fileChangedSince(remote, c.rev, c.modified)) {
+      showToast(`${c.name.split('_')[0].replace('-', ' ')} ${remote ? 'was changed elsewhere' : 'could not be checked'}, so its carried entries were not marked Migrated — nothing was overwritten`, 'info');
+      return false;
+    }
+  }
+  await driveUploadJson(c.id, c.data, c.name);
+  return true;
+}
+
+// ── CROSS-DEVICE CHANGES ─────────────────────────────────────────────────
+// When the user comes back to this tab, check (one read, no popup) whether the open month was
+// saved from another device. Nothing is reloaded or overwritten automatically.
+let remoteCheckBusy = false;
+async function checkRemoteChange() {
+  if (remoteCheckBusy || !signedIn || !currentFileId || !(currentFileRev || currentFileModified)) return;
+  if (Date.now() >= tokenExpiresAt || loadInFlight) return;   // never open a sign-in window for this
+  const seq = loadSeq, fileId = currentFileId, rev = currentFileRev, mod = currentFileModified;
+  remoteCheckBusy = true;
+  try {
+    const remote = await driveGetFileMeta(fileId, getFileName());
+    // a load or our own save happened meanwhile — this answer is about an older state
+    if (isStale(seq) || fileId !== currentFileId || rev !== currentFileRev || mod !== currentFileModified) return;
+    if (fileChangedSince(remote, rev, mod)) showRemoteChanged();
+  } catch (_) { /* a background check never interrupts the user */ }
+  finally { remoteCheckBusy = false; }
+}
+function showRemoteChanged() {
+  const bar = document.getElementById('remoteBar');
+  document.getElementById('remoteText').innerHTML = hasChanges
+    ? '<strong>Saved from another device.</strong> Your unsaved changes are still here — Save will ask before replacing that version.'
+    : '<strong>Updated on another device.</strong> Load the latest version to see it.';
+  document.getElementById('remoteLoad').hidden = hasChanges;
+  bar.hidden = false;
+}
+function hideRemoteBar() { const b = document.getElementById('remoteBar'); if (b) b.hidden = true; }
+function loadLatest() {
+  if (hasChanges) return;            // never drop unsaved edits from here
+  hideRemoteBar();
+  loadSeq++;
+  currentFileId = null; currentFileModified = null; currentFileRev = null;
+  resetData(); setFileStatus(false); switchTab(currentTab);
+  loadOrCreateCurrentMonth();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRemoteChange(); });
 
 async function saveToGDrive() {
   // Nothing to save without a loaded file — load it instead of uploading blind
@@ -935,12 +1062,15 @@ async function saveToGDrive() {
   btn.disabled = true;
   try {
     // Saving replaces the whole file — warn if it changed elsewhere (e.g. another device) since we loaded it
-    if (currentFileModified) {
-      const remote = await driveGetModifiedTime(currentFileId);
-      if (remote && remote !== currentFileModified) {
+    if (currentFileRev || currentFileModified) {
+      const remote = await driveGetFileMeta(currentFileId, getFileName());
+      if (fileChangedSince(remote, currentFileRev, currentFileModified)) {
         const ok = await showConfirmModal(
           'File changed on Drive',
-          'This month\'s file was modified elsewhere (another device or tab) after you loaded it. Saving will <strong>overwrite those changes</strong>. Save anyway?',
+          'This month\'s file was saved from somewhere else (another device or tab) after you opened it. ' +
+          'Saving now will <strong>replace that version</strong> with what you see here.' +
+          `<span class="muted-note">Not sure? Choose No, keep a copy of the Drive version with the button below, then compare.</span>` +
+          `<button type="button" class="btn btn-secondary btn-sm conflict-download" onclick="downloadDriveCopy()">${icon('download')} Download the Drive version</button>`,
           'danger'
         );
         if (!ok) return;
@@ -972,13 +1102,16 @@ async function downloadMaster() {
 // from this app can land between the two reads
 function readMasterForEditor(id) {
   return queueMasterChange(async () => {
+    // version first, then content (a change landing in between makes Save refuse — the safe direction)
+    const meta = await driveGetFileMeta(id, 'master.json');
     const text = await driveDownloadText(id, 'master.json');
-    return { id, text, modified: await driveGetModifiedTime(id) };
+    return { id, text, rev: revOf(meta), modified: meta.modifiedTime || null };
   });
 }
 // The configured master.json can't be opened (404): offer a same-named file, if the user wants it
 async function offerOtherMaster(original) {
-  const files = await driveList(`name='master.json' and trashed=false and mimeType='application/json'`);
+  // only files this account owns — never a master.json someone else shared (SEC-V2-04)
+  const files = await driveList(`name='master.json' and 'me' in owners and trashed=false and mimeType='application/json'`);
   if (files.length === 0) throw original;
   const other = files[0].id;
   const who = signedInEmail ? ` (<strong>${escHtml(signedInEmail)}</strong>)` : '';
@@ -1018,7 +1151,7 @@ async function editMasterJson() {
       showToast('master.json File ID updated in Settings','success');
     }
     const { text } = got;
-    masterEditor = { id: got.id, modified: got.modified };
+    masterEditor = { id: got.id, rev: got.rev, modified: got.modified };
     document.getElementById('masterJsonEditor').value = JSON.stringify(JSON.parse(text), null, 2);
     showToast('master.json loaded','success');
     openModal('masterJsonModal');
@@ -1071,10 +1204,12 @@ async function saveMasterJson() {
     const ed = masterEditor;
     if (!ed) throw new Error('Open Edit Master JSON again before saving.');
     await queueMasterChange(async () => {
-      if (await driveGetModifiedTime(ed.id) !== ed.modified) throw new Error(
+      const remote = await driveGetFileMeta(ed.id, 'master.json');
+      if (!(ed.rev || ed.modified) || fileChangedSince(remote, ed.rev, ed.modified)) throw new Error(
         'master.json changed after you opened the editor (for example a row deletion was synced to it). ' +
         'Nothing was saved, so that change is kept. Your edits are still in the editor — copy what you need, then close and reopen Edit Master JSON.');
-      ed.modified = (await driveUploadJson(ed.id, json, 'master.json')).modifiedTime || null;
+      const res = await driveUploadJson(ed.id, json, 'master.json');
+      ed.rev = revOf(res); ed.modified = res.modifiedTime || null;
     });
     // Rebuild schemas from updated master
     buildSchemasFromData(json);
@@ -1088,16 +1223,129 @@ async function saveMasterJson() {
 
 // ── EXPORT TO EXCEL ───────────────────────────────────────────────────────
 // Backup copy of the open month on this device: exactly what Save would write to Drive
-function downloadMonthJson() {
-  if (!currentFileId) { showToast('Open a month first — there is nothing to back up yet','error'); return; }
-  const name = getFileName();
-  const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' });
+// Keep a local copy of what is on Drive right now (used from the "File changed on Drive" question)
+async function downloadDriveCopy() {
+  if (!currentFileId) return;
+  try {
+    const text = await driveDownloadText(currentFileId, getFileName());
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    saveBlob(new Blob([text], { type: 'application/json' }), getFileName().replace('.json', `_Drive-copy_${stamp}.json`));
+  } catch (e) { showToast('Could not download the Drive version: ' + e.message, 'error'); }
+}
+function saveBlob(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);   // iOS may start the download late
   showToast(`Downloaded ${name}`, 'success');
 }
+function downloadMonthJson() {
+  if (!currentFileId) { showToast('Open a month first — there is nothing to back up yet','error'); return; }
+  saveBlob(new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' }), getFileName());
+}
+// ── RESTORE FROM A BACKUP FILE ───────────────────────────────────────────
+// Read → validate → preview what changes → explicit confirm → the backup becomes UNSAVED
+// changes of the open month. Nothing is written to Drive until the user presses Save, and
+// Discard brings back the Drive version — the existing data is untouched until then.
+const RESTORE_MAX_BYTES = 2 * 1024 * 1024;
+let restoreCandidate = null;
+function startRestore() {
+  if (!currentFileId) { showToast('Open a month first — the backup is restored into the open month','error'); return; }
+  const input = document.getElementById('restoreFile');
+  input.value = '';
+  input.click();
+}
+async function onRestoreFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    if (file.size > RESTORE_MAX_BYTES) throw new Error('That file is larger than 2 MB — it is not a Salary Tracker month backup.');
+    let obj;
+    try { obj = JSON.parse(await file.text()); } catch (_) { throw new Error('That file is not valid JSON.'); }
+    const problem = masterShapeError(obj) || backupValuesError(obj);
+    if (problem) throw new Error('That file is not a usable month backup: ' + problem);
+    if (!DATA_SECTIONS.some(k => Array.isArray(obj[k]))) throw new Error('That file has no Salary Tracker sections (income, savings, expenses …).');
+    restoreCandidate = { obj, fileName: file.name, seq: loadSeq, fileId: currentFileId };
+    closeModal('settingsModal');
+    document.getElementById('restoreBody').innerHTML = restorePreviewHtml(obj, file.name);
+    openModal('restoreModal');
+  } catch (e) {
+    restoreCandidate = null;
+    showToast('Restore stopped: ' + e.message, 'error');
+  }
+}
+// A backup's rows may only hold plain values, and not absurdly many (SEC-V2-05: deeply nested
+// values crash rendering and Save). Files on Drive keep the older, looser check so no existing month stops loading.
+const RESTORE_MAX_ROWS = 5000;
+function backupValuesError(obj) {
+  for (const k of DATA_SECTIONS) {
+    const rows = obj[k] || [];
+    if (rows.length > RESTORE_MAX_ROWS) return `"${k}" has more than ${RESTORE_MAX_ROWS} rows`;
+    const i = rows.findIndex(r => Object.values(r).some(v => v !== null && typeof v === 'object'));
+    if (i >= 0) return `"${k}" row ${i + 1} contains a nested value`;
+  }
+  return '';
+}
+// What the backup would change, section by section, plus the effect on the key totals
+function restoreDiff(current, backup) {
+  const strip = r => { const { sno, balance, ...rest } = r; return JSON.stringify(rest); };
+  return DATA_SECTIONS.map(k => {
+    const cur = current[k] || [], bak = backup[k] || [];
+    const curById = new Map(cur.map(r => [r._id, r]));
+    const bakIds = new Set(bak.map(r => r._id));
+    let added = 0, changed = 0, same = 0;
+    bak.forEach(r => {
+      const c = curById.get(r._id);
+      if (!c) added++; else if (strip(c) !== strip(r)) changed++; else same++;
+    });
+    const removed = cur.filter(r => !bakIds.has(r._id)).length;
+    return { key: k, now: cur.length, after: bak.length, added, removed, changed, same };
+  });
+}
+function restorePreviewHtml(obj, fileName) {
+  const backup = monthDataFrom(obj);
+  const diff = restoreDiff(data, backup);
+  const a = computeTotals(data), b = computeTotals(backup);
+  const label = { income:'Income', savings:'Savings', fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected', lending:'Lending', nextmonth:'Next Month' };
+  const month = MONTHS[currentMonth.month] + ' ' + currentMonth.year;
+  const fileMonth = obj._month && obj._year ? `${obj._month} ${obj._year}` : '';
+  const warnings = [];
+  if (fileMonth && fileMonth !== month) warnings.push(`This backup is from <strong>${escHtml(fileMonth)}</strong>, but the open month is <strong>${escHtml(month)}</strong>.`);
+  if (!fileMonth) warnings.push('The backup does not say which month it is from.');
+  const badAmounts = DATA_SECTIONS.reduce((n, k) => n + (backup[k] || []).filter(r => String(r.amount ?? '').trim() !== '' && !isMoneyText(r.amount)).length, 0);
+  if (badAmounts) warnings.push(`${plural(badAmounts, 'row')} ${badAmounts === 1 ? 'has an amount' : 'have amounts'} that can't be read as money — check them after restoring.`);
+  if (hasChanges) warnings.push('Your current <strong>unsaved changes</strong> will be replaced by the backup.');
+  const rows = diff.filter(d => d.now || d.after).map(d => `<tr>
+      <td>${label[d.key]}</td><td class="num">${d.now}</td><td class="num">${d.after}</td>
+      <td class="restore-delta">${[d.added && `<span class="is-paid">+${d.added} new</span>`, d.removed && `<span class="is-alert">−${d.removed} removed</span>`, d.changed && `<span class="is-pending">${d.changed} changed</span>`].filter(Boolean).join(' · ') || '<span class="muted">no change</span>'}</td></tr>`).join('');
+  const tot = (name, x, y) => `<tr><td>${name}</td><td class="num">${fmt(x)}</td><td class="num">${fmt(y)}</td><td class="restore-delta">${x === y ? '<span class="muted">same</span>' : fmt(addMoney(y, -x))}</td></tr>`;
+  return `
+    <p class="modal-lead">From <strong>${escHtml(fileName)}</strong> into <strong>${escHtml(month)}</strong>. Nothing is written to Google Drive until you press <strong>Save</strong>; <strong>Discard</strong> brings back the Drive version.</p>
+    ${warnings.map(w => `<div class="restore-warning">${icon('alertCircle')}<span>${w}</span></div>`).join('')}
+    <div class="breakdown-table-wrap"><table class="bd-table restore-table">
+      <thead><tr><th>Section</th><th class="num">Now</th><th class="num">Backup</th><th>Change</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="4">Both are empty</td></tr>'}</tbody>
+    </table></div>
+    <div class="breakdown-table-wrap"><table class="bd-table restore-table">
+      <thead><tr><th>Total</th><th class="num">Now</th><th class="num">Backup</th><th>Difference</th></tr></thead>
+      <tbody>${tot('Income received', a.incomePaid, b.incomePaid)}${tot('Expenses paid', a.expPaid, b.expPaid)}${tot('Net savings', a.netSaved, b.netSaved)}${tot('Net balance', a.net, b.net)}</tbody>
+    </table></div>`;
+}
+function applyRestore() {
+  const c = restoreCandidate;
+  restoreCandidate = null;
+  closeModal('restoreModal');
+  // The month (or file) changed while the preview was open — this backup was checked against other data
+  if (!c || c.seq !== loadSeq || c.fileId !== currentFileId) { showToast('The open month changed — nothing was restored','error'); return; }
+  buildSchemasFromData(c.obj);
+  loadDataFromObject(c.obj);
+  pendingCarrySource = null;   // carried rows not in the backup must not get their source marked Migrated
+  markDirty();
+  switchTab(currentTab);
+  showToast(`Restored ${c.fileName} — review it, then Save to keep it or Discard to undo`, 'success');
+}
+function cancelRestore() { restoreCandidate = null; closeModal('restoreModal'); }
+
 function exportExcel() {
   try {
     const wb = XLSX.utils.book_new();
@@ -1120,7 +1368,7 @@ function exportExcel() {
       ['Salary Tracker — '+MONTHS[currentMonth.month]+' '+currentMonth.year],[''],
       ['Income Received (Paid)', t.incomePaid, '', 'Pending Income', t.incomePending, '', 'Delayed Income', t.incomeDelayed],[''],
       ['Total Expenses (Paid)', t.expPaid, '', 'Savings (Saved)', t.saved, '', 'Net Balance', t.net],
-      ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.savingsRate)],[''],
+      ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.q.savingsRate)],[''],
       ['Category', 'Paid', 'Pending', 'Delayed'],
       ['Fixed Expenses',      t.cat.fixed.paid,      t.cat.fixed.pending,      t.cat.fixed.delayed],
       ['Semi Fixed Expenses', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
@@ -1130,7 +1378,7 @@ function exportExcel() {
       [t.withdrawn > 0 ? 'Savings (Saved − Withdrawn)' : 'Savings', t.netSaved, t.savingsPending, ''],[''],
       ['Lending', 'Total Lent', t.lent, 'Total Borrowed', t.borrowed, 'To Receive', t.toReceive, 'To Pay', t.toPay],
       ...(t.loanCount ? [[''], ['Loans', 'EMIs This Month', t.emi, 'Principal Remaining', t.loanRemaining,
-                               'EMI % of Expected Income', t.emiPct === null ? '' : t.emiPct.toFixed(1) + '%']] : []),
+                               'EMI % of Expected Income', t.emiPct === null ? '' : pctText(t.q.emiPct)]] : []),
       ...(t.categories.length ? [[''], ['Spending by Category (Paid)', 'Amount', 'Subcategories'],
           ...t.categories.map(c => [c.name, c.amount, c.subs.map(x => `${x.name}: ${fmt(x.amount)}`).join(', ')])] : []),
     ])), 'Dashboard');
@@ -1155,9 +1403,29 @@ function exportExcel() {
 
 // ── MATH HELPERS ─────────────────────────────────────────────────────────
 // Amounts are stored as strings and may be hand-edited in master.json ("1,250", "₹500", " 300 ")
+// Interest rates are free text ("8.5%", "9% p.a.", "@ 9%"): the first number written is the rate (DEFECT-07)
+function rateNum(v) {
+  const m = /\d+(?:\.\d+)?|\.\d+/.exec(String(v ?? '').replace(/,/g, ''));
+  return m ? Number(m[0]) : 0;
+}
+// The same rate as an exact decimal: [digits, decimals] ("8.25%" → [825n, 2])
+function rateDecimal(v) {
+  const m = /\d+(?:\.\d+)?|\.\d+/.exec(String(v ?? '').replace(/,/g, ''));
+  if (!m) return [0n, 0];
+  const [i, f = ''] = m[0].split('.');
+  return [BigInt((i || '0') + f), f.length];
+}
+// Exact outstanding-weighted average rate, as [n, d, 1] for pctText: Σ rate × pending ÷ Σ pending
+function loanRateRatio(rows) {
+  const parts = rows.map(r => ({ rate: rateDecimal(r.interestRate), p: BigInt(toPaise(r.pendingAmount)) }));
+  const k = Math.max(0, ...parts.map(x => x.rate[1]));
+  const n = parts.reduce((s, x) => s + x.rate[0] * 10n ** BigInt(k - x.rate[1]) * x.p, 0n);
+  const d = parts.reduce((s, x) => s + x.p, 0n) * 10n ** BigInt(k);
+  return [n.toString(), d.toString(), 1];   // strings: totals stay plain JSON-safe data
+}
 function toNum(v) {
   if (typeof v === 'number') return isFinite(v) ? v : 0;
-  const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
+  const n = parseFloat(String(v ?? '').replace(/\u2212/g, '-').replace(/[₹,\s]/g, ''));
   return isFinite(n) ? n : 0;
 }
 // Strict check for what a user may type into an amount field: ₹ and spaces allowed, a
@@ -1177,7 +1445,8 @@ const MAX_AMOUNT = 1e12;   // ₹1,00,000 crore
 // Numbers are first turned into their shortest round-trip decimal string (0.1+0.2 →
 // "0.30000000000000004" → 30). Exact while the result is below 2^53 paise.
 function toPaise(v) {
-  let s = typeof v === 'number' ? (isFinite(v) ? String(v) : '0') : String(v ?? '').replace(/[₹,\s]/g, '');
+  // "−" (U+2212) is the minus this app displays — a hand-edited file may contain it (DEFECT-04)
+  let s = typeof v === 'number' ? (isFinite(v) ? String(v) : '0') : String(v ?? '').replace(/\u2212/g, '-').replace(/[₹,\s]/g, '');
   const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || (m[2] === '' && !m[3])) {              // exponent form or a lenient legacy read ("12abc")
     const n = toNum(v);
@@ -1211,15 +1480,29 @@ function moneyInput(cls, raw, onchange, style = '') {
 function lendBalance(r)     { return (toPaise(r.amount) - toPaise(r.returned)) / 100; }
 
 // ── TABS ─────────────────────────────────────────────────────────────────
+// The tab strip scrolls sideways on phones: keep the chosen tab fully visible. Only the strip
+// scrolls — never the page (switchTab also runs on every re-render while the user edits).
+function revealActiveTab() {
+  const btn = document.querySelector('.tab-btn.active'), nav = btn && btn.parentElement;
+  if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+  const left = btn.offsetLeft - nav.offsetLeft, right = left + btn.offsetWidth;
+  const fade = 24;   // the strip's edges fade out — a tab under the fade counts as hidden
+  if (left - fade >= nav.scrollLeft && right + fade <= nav.scrollLeft + nav.clientWidth) return;
+  // Scroll to the tab's own snap position (its start, less the strip's scroll-padding): any
+  // other offset would be pulled back to the nearest snap point by scroll-snap
+  const padStart = parseFloat(getComputedStyle(nav).scrollPaddingInlineStart) || 0;
+  nav.scrollLeft = Math.max(0, left - padStart);
+}
 function switchTab(tab) {
   currentTab = tab;
-  const tabs = ['dashboard','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
+  const tabs = ['dashboard','insights','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
   document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',tabs[i]===tab));
+  revealActiveTab();
   const c = document.getElementById('content');
   const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
                   nextmonth:'Next Month'};
-  if (tab==='dashboard') renderDashboard(c); else renderSheet(c, tab, titles[tab]);
+  if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c); else renderSheet(c, tab, titles[tab]);
 }
 
 // Single source of truth for every number on the dashboard and in the Excel export.
@@ -1227,7 +1510,12 @@ function switchTab(tab) {
 // Lending & Next Month are kept separate. Takes any month's data (used for the comparison too).
 const EXPENSE_SECTIONS = ['fixed','semifixed','variable','unexpected'];
 const LOAN_SECTIONS    = ['fixed','semifixed'];
-const EMI_GUIDELINE_PCT = 40;   // common lender rule of thumb (not an RBI regulation — see docs/research): total EMIs under ~40% of income
+const EMI_GUIDELINE_PCT = 40;
+function emiAboveGuideline(t) {
+  if (!t.q || !t.q.emiPct) return false;
+  const [n, d] = t.q.emiPct;
+  return BigInt(n) * 100n > BigInt(d) * BigInt(EMI_GUIDELINE_PCT);
+}   // common lender rule of thumb (not an RBI regulation — see docs/research): total EMIs under ~40% of income
 function computeTotals(d = data) {
   const by = (k, st) => sumIf(d[k] || [], 'amount', 'status', st);
   const t = {
@@ -1261,13 +1549,19 @@ function computeTotals(d = data) {
   // F-31 Savings rate: share of the income received this month that was kept as (net) savings
   t.savingsRate = t.incomePaid > 0 ? t.netSaved / t.incomePaid * 100 : null;
   t.savingsPct = t.savingsTarget > 0 ? Math.max(0, t.netSaved) / t.savingsTarget * 100 : null;
+  // exact ratios for display (pctText) and threshold checks — the floats above are for bars and sorting
+  t.q = {
+    usedPct:     t.incomePaid > 0 ? moneyRatio(addMoney(t.expPaid, t.netSaved), t.incomePaid) : null,
+    savingsRate: t.incomePaid > 0 ? moneyRatio(t.netSaved, t.incomePaid) : null,
+    savingsPct:  t.savingsTarget > 0 ? moneyRatio(Math.max(0, t.netSaved), t.savingsTarget) : null,
+  };
 
   // Loans: Fixed / Semi Fixed rows with a loan number or a total loan amount.
   // Amount is the monthly EMI, Pending Amount the principal still outstanding.
   // (amounts are judged after rounding to paise, like every other money value: "0.001" is ₹0.00)
   const loans = LOAN_SECTIONS.flatMap(k => (d[k] || []).filter(r => String(r.loanNumber ?? '').trim() !== '' || toPaise(r.totalLoanAmount) > 0));
   const withTotal = loans.filter(r => toPaise(r.totalLoanAmount) > 0);
-  const rated     = loans.filter(r => toNum(r.interestRate) > 0 && toPaise(r.pendingAmount) > 0);
+  const rated     = loans.filter(r => rateNum(r.interestRate) > 0 && toPaise(r.pendingAmount) > 0);
   t.loanCount     = loans.length;
   t.emi           = sum(loans, 'amount');
   t.loanRemaining = sum(loans, 'pendingAmount');
@@ -1277,7 +1571,11 @@ function computeTotals(d = data) {
   t.emiPct        = t.incomeExpected > 0 ? t.emi / t.incomeExpected * 100 : null;
   // Interest rate weighted by what's still outstanding ("8.5%", "8.5 % p.a." → 8.5)
   const ratedBase = sum(rated, 'pendingAmount');
-  t.loanRate      = ratedBase > 0 ? rated.reduce((s, r) => s + toNum(r.interestRate) * toNum(r.pendingAmount), 0) / ratedBase : null;
+  t.loanRate      = ratedBase > 0 ? rated.reduce((s, r) => s + rateNum(r.interestRate) * toNum(r.pendingAmount), 0) / ratedBase : null;
+  t.q.emiPct        = t.incomeExpected > 0 ? moneyRatio(t.emi, t.incomeExpected) : null;
+  t.q.loanRepaidPct = t.loanTotal > 0
+    ? [Math.min(paiseOf(t.loanTotal), Math.max(0, paiseOf(t.loanTotal) - toPaise(sum(withTotal, 'pendingAmount')))), paiseOf(t.loanTotal)] : null;
+  t.q.loanRate      = ratedBase > 0 ? loanRateRatio(rated) : null;
 
   // Where the money went: paid expenses grouped by Category (case-insensitive), with Subcategory detail
   const groups = new Map();
@@ -1370,7 +1668,7 @@ function noFileCardHtml() {
 
 function renderDashboard(c) {
   const t = computeTotals();
-  const usedBar = t.usedPct === null ? 0 : Math.min(100, t.usedPct);  // bar is capped, the % text is not
+  const usedBar = t.usedPct === null ? 0 : Math.max(0, Math.min(100, t.usedPct));  // bar is kept in 0–100, the % text is not (DEFECT-03)
   const over    = t.usedPct !== null && t.usedPct > 100;
 
   const noFile = noFileCardHtml();
@@ -1389,7 +1687,7 @@ function renderDashboard(c) {
         <div class="hero-usage">
           <div class="panel-row">
             <span>Spent + Saved vs Income Received</span>
-            <strong>${t.usedPct === null ? '—' : t.usedPct.toFixed(1)+'%'}</strong>
+            <strong>${pctText(t.q.usedPct)}</strong>
           </div>
           <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${usedBar}%"></div></div>
           ${over ? `<div class="over-note">${icon('alertCircle')} Over by ${fmt(-t.net)} — more spent/saved than received</div>` : ''}
@@ -1410,12 +1708,12 @@ function renderDashboard(c) {
         <div class="stat-value savings${lenCls(fmt(t.netSaved))}">${fmt(t.netSaved)}</div>
         ${t.withdrawn > 0 ? `<div class="stat-sub">Saved ${fmt(t.saved)} − Withdrawn <span class="is-alert">${fmt(t.withdrawn)}</span></div>` : ''}
         <div class="stat-sub">Pending: <span class="is-pending">${fmt(t.savingsPending)}</span></div>
-        ${t.savingsRate !== null ? `<div class="stat-sub savings-rate">Savings rate: <strong>${pctText(t.savingsRate)}</strong> of income received</div>` : ''}
+        ${t.savingsRate !== null ? `<div class="stat-sub savings-rate">Savings rate: <strong>${pctText(t.q.savingsRate)}</strong> of income received</div>` : ''}
         ${t.savingsPct !== null ? `
         <div class="stat-target">
           <div class="panel-row">
             <span>Target: ${fmt(t.savingsTarget)}</span>
-            <strong>${t.savingsPct.toFixed(1)}%</strong>
+            <strong>${pctText(t.q.savingsPct)}</strong>
           </div>
           <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${Math.min(100, t.savingsPct)}%"></div></div>
         </div>` : ''}
@@ -1494,7 +1792,8 @@ function renderDashboard(c) {
       </div>`;
   })();
 
-  c.innerHTML = noFile + dueAlertsHtml() + kpis + `
+  // Same order on screen and for screen readers: key figures first, then what's due soon
+  c.innerHTML = noFile + kpis + dueAlertsHtml() + `
     <div class="dash-cols">
       <div class="dash-col">
         ${breakdown}
@@ -1512,12 +1811,33 @@ function renderDashboard(c) {
 
 // ── DASHBOARD SECTIONS ────────────────────────────────────────────────────
 // Size class for an amount by its length, so long figures shrink instead of wrapping mid-number
-// One-decimal percentage for display; negatives use the same "−" as money, and never "−0.0%"
-function pctText(v) {
-  if (v === null || v === undefined || !isFinite(v)) return '—';
-  const s = Math.abs(v).toFixed(1);
-  return (v < 0 && s !== '0.0' ? '−' : '') + s + '%';
+// Percentages for display (decision A-1, 2026-12-28): computed EXACTLY from whole paise as
+// n ÷ d × mult, rounded half away from zero (0.15 → "0.2", −0.15 → "−0.2"). Never toFixed on a
+// float ratio: 0.4 × 100 is 40.00000000000001 in floating point, and exact .x5 ties came out
+// either way. `v` is [n, d] or [n, d, mult] (mult defaults to 100); negatives use the same "−"
+// as money, and never "−0.0%". A plain number (no exact ratio known) is still accepted.
+function ratioText(n, d, dp = 1, mult = 100n) {
+  n = BigInt(n); d = BigInt(d);
+  if (d === 0n) return null;
+  if (d < 0n) { n = -n; d = -d; }
+  const neg = n < 0n, scale = 10n ** BigInt(dp);
+  const num = (neg ? -n : n) * BigInt(mult) * scale;
+  let q = num / d;
+  if ((num % d) * 2n >= d) q += 1n;                    // ties go up in magnitude
+  const digits = q.toString().padStart(dp + 1, '0');
+  const txt = dp ? digits.slice(0, -dp) + '.' + digits.slice(-dp) : digits;
+  return (neg && q !== 0n ? '−' : '') + txt;
 }
+function pctText(v, dp = 1) {
+  if (Array.isArray(v)) { const t = ratioText(v[0], v[1], dp, v[2] ?? 100n); return t === null ? '—' : t + '%'; }
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  const s = Math.abs(v).toFixed(dp);
+  return (v < 0 && Number(s) !== 0 ? '−' : '') + s + '%';
+}
+// Whole paise of a money value (money values always hold whole paise within the supported range)
+function paiseOf(v) { return Math.round(v * 100); }
+// Exact ratio a ÷ b of two money values, for pctText
+function moneyRatio(a, b) { return b ? [paiseOf(a), paiseOf(b)] : null; }
 function lenCls(text) { const n = String(text).length; return n >= 18 ? ' len-xl' : n >= 14 ? ' len-l' : ''; }
 function sectionHead(ic, title, note) {
   return `<div class="section-head">${icon(ic)} ${title}${note ? `<span class="section-note">— ${note}</span>` : ''}</div>`;
@@ -1562,13 +1882,14 @@ function categoryChartHtml(t) {
   const total = addMoney(...cats.map(c => c.amount));
   const max   = Math.max(...cats.map(c => c.amount));
   const row = c => {
-    const pct = c.amount / total * 100;
+    const share = [paiseOf(c.amount), paiseOf(total)];
+    const small = BigInt(share[0]) * 10n < BigInt(share[1]);          // under 10 %: one decimal
     const head = `<div class="cat-top">
         <span class="cat-name">${escHtml(c.name)}${c.subs.length ? icon('chevronRight', 'cat-chev') : ''}</span>
-        <span class="cat-amt">${fmt(c.amount)}<span class="cat-pct">${pct.toFixed(pct < 10 ? 1 : 0)}%</span></span>
+        <span class="cat-amt">${fmt(c.amount)}<span class="cat-pct">${pctText(share, small ? 1 : 0)}</span></span>
       </div>
       <div class="cat-track"><div class="cat-bar" style="width:${Math.max(1, c.amount / max * 100)}%"></div></div>`;
-    const tip = `${escAttr(c.name)}: ${fmt(c.amount)} · ${pct.toFixed(1)}% of paid expenses`;
+    const tip = `${escAttr(c.name)}: ${fmt(c.amount)} · ${pctText(share)} of paid expenses`;
     if (!c.subs.length) return `<div class="cat-row" title="${tip}">${head}</div>`;
     return `<details class="cat-row"><summary title="${tip}">${head}</summary>
       <div class="cat-subs">${c.subs.map(x => `<div class="cat-sub"><span>${escHtml(x.name)}</span><span>${fmt(x.amount)}</span></div>`).join('')}</div>
@@ -1586,19 +1907,21 @@ function miniStat(label, value, color) {
 
 function loansHtml(t) {
   if (t.loanCount === 0) return '';
-  const high = t.emiPct !== null && t.emiPct >= EMI_GUIDELINE_PCT;
+  // decision A-2 (2026-12-28): exactly 40 % is "Within"; only MORE than 40 % is "Above".
+  // Compared exactly (EMI × 100 > income × 40, in paise), never on the floating-point %.
+  const high = emiAboveGuideline(t);
   return `${sectionHead('bank', 'Loans & EMIs', plural(t.loanCount, 'loan'))}
     <div class="dash-panel">
       <div class="mini-grid">
         ${miniStat('EMIs This Month', fmt(t.emi), '--accent2')}
         ${miniStat('Principal Remaining', fmt(t.loanRemaining), '--pending')}
-        ${miniStat('Repaid', t.loanRepaidPct === null ? '—' : t.loanRepaidPct.toFixed(1) + '%', '--paid')}
-        ${miniStat('Avg Interest', t.loanRate === null ? '—' : t.loanRate.toFixed(2) + '%')}
+        ${miniStat('Repaid', pctText(t.q.loanRepaidPct), '--paid')}
+        ${miniStat('Avg Interest', pctText(t.q.loanRate, 2))}
       </div>
       <div class="panel-foot">
         <div class="panel-row">
           <span class="muted">EMI burden vs expected income</span>
-          <strong>${t.emiPct === null ? '—' : t.emiPct.toFixed(1) + '%'}</strong>
+          <strong>${pctText(t.q.emiPct)}</strong>
         </div>
         <div class="progress-bar" role="presentation"><div class="progress-fill${high ? ' is-alert' : ''}" style="width:${t.emiPct === null ? 0 : Math.min(100, t.emiPct)}%"></div></div>
         ${t.emiPct === null ? '' : `<div class="status-line ${high ? 'tone-alert' : 'tone-success'}">
@@ -1624,7 +1947,8 @@ function comparisonHtml(t) {
     const diff = addMoney(cur, -prev);
     if (diff === 0) return `<span class="tone-muted">No change</span>`;
     const good = (diff > 0) === upIsGood;
-    const pct  = prev !== 0 ? ` (${Math.abs(diff / prev * 100).toFixed(Math.abs(diff / prev) < .1 ? 1 : 0)}%)` : '';
+    const dP = Math.abs(paiseOf(diff)), pP = Math.abs(paiseOf(prev));
+    const pct  = prev !== 0 ? ` (${pctText([dP, pP], BigInt(dP) * 10n < BigInt(pP) ? 1 : 0)})` : '';   // < 10 %: one decimal
     return `<span style="color:var(${good ? '--paid' : '--delayed'})">${icon(diff > 0 ? 'arrowUp' : 'arrowDown')}${fmt(Math.abs(diff))}${pct}</span>`;
   };
   const short = prevMonth.label.slice(0, 3);
@@ -1937,11 +2261,12 @@ function validateEdit(key, row, field, value) {
   if (!isMoneyText(value)) return 'Please enter a valid number';
   if (toNum(value) < 0) return `${col.label.replace(/\s*\(₹\)/, '')} can't be negative`;
   if (toNum(value) > 0 && toPaise(value) === 0) return `${col.label.replace(/\s*\(₹\)/, '')} is less than ₹0.01`;
-  if (toNum(value) > MAX_AMOUNT) return `${col.label.replace(/\s*\(₹\)/, '')} is too large (max ${fmt(MAX_AMOUNT)})`;
+  if (toPaise(value) > MAX_AMOUNT * 100) return `${col.label.replace(/\s*\(₹\)/, '')} is too large (max ${fmt(MAX_AMOUNT)})`;
   if (key === 'lending' && (field === 'amount' || field === 'returned')) {
-    const amount   = field === 'amount'   ? toNum(value) : toNum(row.amount);
-    const returned = field === 'returned' ? toNum(value) : toNum(row.returned);
-    if (returned > amount) return `Returned (${fmt(returned)}) can't be more than Amount (${fmt(amount)})`;
+    // compared after rounding to paise, as they are stored (DEFECT-05)
+    const amount   = toPaise(field === 'amount'   ? value : row.amount);
+    const returned = toPaise(field === 'returned' ? value : row.returned);
+    if (returned > amount) return `Returned (${fmt(returned / 100)}) can't be more than Amount (${fmt(amount / 100)})`;
   }
   return '';
 }
@@ -2145,7 +2470,7 @@ async function discardChanges() {
   // Drop the edited rows and unlink the file BEFORE reloading: if the reload fails or is
   // slow, nothing discarded can still be on screen or reach Drive through a later Save
   const hadFile = !!currentFileId;
-  currentFileId = null; currentFileModified = null;
+  currentFileId = null; currentFileModified = null; currentFileRev = null;
   resetData(); setFileStatus(false); switchTab(currentTab);
   if (hadFile) loadOrCreateCurrentMonth();
 }
@@ -2285,6 +2610,580 @@ async function syncAddToMasterNow(key, newRow) {
   }
 }
 
+// ══ V2 ANALYTICS: trends · budget vs actual · savings goals · insights ═══════════════════
+// Everything here is computed from the user's own month files with fixed, documented rules
+// (docs/engineering/V2_ANALYTICS_SPEC.md). No predictions, no external services.
+// Budgets and goals live in their own Drive file (PLAN_FILE) so month files and master.json keep
+// their format: an older version of the app open elsewhere can't drop them.
+const PLAN_FILE = 'Salary_Tracker_Plan.json';
+const SECTION_LABELS = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+function emptyPlan() { return { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [] }; }
+let plan = emptyPlan();
+let planFile = null;            // { id, rev, modified } of PLAN_FILE, null while it doesn't exist
+let planState = 'idle';         // idle | loading | ready | error
+let planError = '';
+let planFolder = null;          // folder the plan was loaded from (a Settings change reloads it)
+let planLoadSeq = 0;            // only the newest load may set the plan; bumped by sign-out too
+let planEpoch = 0;              // bumped on sign-out: a write finishing later must not restore old state
+let planGen = 0;                // bumped whenever a plan is read from Drive (editors compare it)
+let planEditGen = -1;           // planGen when the open budget/goal editor was filled
+// Sign-out: nothing of one account's plan or history may be shown to the next account
+function resetPlanState() {
+  planLoadSeq++; planEpoch++; historySeq++;
+  plan = emptyPlan(); planFile = null; planState = 'idle'; planError = ''; planFolder = null; planEditGen = -1;
+  history = { key: '', state: 'idle', months: [], error: '' };
+  historyCache.clear();
+}
+
+// '' when obj is a usable plan, otherwise what's wrong. Unknown keys are kept as they are.
+function planShapeError(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 'top level must be a JSON object';
+  const b = obj.budgets ?? {};
+  if (typeof b !== 'object' || Array.isArray(b)) return '"budgets" must be an object';
+  if (b.sections != null && (typeof b.sections !== 'object' || Array.isArray(b.sections))) return '"budgets.sections" must be an object';
+  if (b.categories != null && (!Array.isArray(b.categories) || b.categories.some(c => !c || typeof c !== 'object' || typeof c.name !== 'string'))) return '"budgets.categories" must be a list of { name, limit }';
+  if (obj.goals != null && (!Array.isArray(obj.goals) || obj.goals.some(g => !g || typeof g !== 'object' || typeof g.name !== 'string'))) return '"goals" must be a list of { name, target, … }';
+  return '';
+}
+function normalisePlan(obj) {
+  const b = obj.budgets || {};
+  obj = Object.fromEntries(Object.entries(obj).filter(([k]) => !UNSAFE_KEYS.includes(k)));
+  return { ...obj, _schema: obj._schema || 1,
+    budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
+    goals: goalsWithIds(obj.goals || []) };
+}
+// Every goal needs an id that is unique and the same on every read (editors find goals by id).
+// Goals added by hand get one from their name, so a re-read gives the same id; duplicates get a suffix.
+function goalsWithIds(goals) {
+  const valid = g => typeof g.id === 'string' && /^[\w-]{1,64}$/.test(g.id);
+  // saved ids are claimed first (first holder keeps it), so a goal added by hand above a saved
+  // one can never take that saved goal's id
+  const owner = new Map();
+  goals.forEach((g, i) => { if (valid(g) && !owner.has(g.id)) owner.set(g.id, i); });
+  const seen = new Set(owner.keys());
+  return goals.map((g, i) => {
+    if (valid(g) && owner.get(g.id) === i) return { ...g };
+    const base = valid(g) ? g.id
+      : 'g_n_' + (String(g.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'goal');
+    const stem = base.slice(0, 56);
+    let id = base;
+    for (let k = 2; seen.has(id); k++) id = stem + '_d' + k;   // stays a valid id, so the next read keeps it
+    seen.add(id);
+    return { ...g, id };
+  });
+}
+function planQuery() {
+  let q = `name='${PLAN_FILE}' and trashed=false and mimeType='application/json'`;
+  if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
+  return q;
+}
+// Read-only. A missing plan file is normal (nothing planned yet) — it is NOT created here.
+async function loadPlan(force = false) {
+  if (planState === 'loading' && !force) return;
+  const my = ++planLoadSeq;
+  planState = 'loading'; planError = '';
+  const folder = DEST_FOLDER_ID;
+  try {
+    const files = await driveList(planQuery());
+    if (my !== planLoadSeq) return;
+    if (files.length === 0) { plan = emptyPlan(); planFile = null; planGen++; }
+    else {
+      const id = files[0].id;
+      const meta = await driveGetFileMeta(id, PLAN_FILE);          // version before content
+      let obj;
+      try { obj = JSON.parse(await driveDownloadText(id, PLAN_FILE)); } catch (e) { if (e instanceof SyntaxError) throw new Error(`${PLAN_FILE} is not valid JSON — fix or remove it in Drive`); throw e; }
+      if (my !== planLoadSeq) return;
+      const problem = planShapeError(obj);
+      if (problem) throw new Error(`${PLAN_FILE} is not usable: ${problem}`);
+      plan = normalisePlan(obj); planFile = { id, rev: revOf(meta), modified: meta.modifiedTime || null }; planGen++;
+    }
+    planFolder = folder; planState = 'ready';
+  } catch (e) {
+    if (my !== planLoadSeq) return;
+    planState = 'error'; planError = e.message;
+  }
+  if (currentTab === 'insights') switchTab('insights');
+}
+// Writes go one at a time, are never retried, and never replace a plan saved elsewhere since we read it
+let planQueue = Promise.resolve();
+function savePlan(next) {
+  // what this change was made against: if the plan is re-read, saved by an earlier queued write,
+  // or the user signs out before this write runs, it is refused (never written over newer data
+  // and never into another account's Drive)
+  const base = { gen: planGen, epoch: planEpoch, loading: planState === 'loading' };
+  const run = planQueue.then(() => savePlanNow(next, base));
+  planQueue = run.catch(() => {});
+  return run;
+}
+async function savePlanNow(next, base) {
+  const body = { ...next, _schema: 1, _saved: new Date().toISOString() };
+  const gone = () => {
+    if (base.epoch !== planEpoch) throw new Error('Signed out');
+    if (base.loading || base.gen !== planGen || planState === 'loading')
+      throw new Error('Your plan changed while this change was waiting (another save or a reload). Check the latest version and make your change again.');
+  };
+  gone();
+  if (planFile) {
+    const remote = await driveGetFileMeta(planFile.id, PLAN_FILE);
+    gone();
+    if (fileChangedSince(remote, planFile.rev, planFile.modified)) {
+      loadPlan(true);
+      throw new Error('Your plan was changed on another device. The latest version is being loaded — please make your change again.');
+    }
+    const res = await driveUploadJson(planFile.id, body, PLAN_FILE);
+    if (base.epoch !== planEpoch) return;   // signed out meanwhile: the write is done, keep nothing
+    planFile = { id: planFile.id, rev: revOf(res), modified: res.modifiedTime || null };
+  } else {
+    // Another device may have created it since we looked — never make a second one
+    const existing = await driveList(planQuery());
+    gone();
+    if (existing.length) {
+      loadPlan(true);
+      throw new Error('A plan was created on another device. It is being loaded — please make your change again.');
+    }
+    const res = await driveCreateJson(PLAN_FILE, body, DEST_FOLDER_ID);
+    if (base.epoch !== planEpoch) return;
+    planFile = { id: res.id, rev: revOf(res), modified: res.modifiedTime || null };
+  }
+  plan = normalisePlan(body); planGen++;   // a write queued behind this one was made against the old plan
+}
+
+// ── Budget vs actual (V2-01…V2-04) ──
+// spent = Paid amounts; committed = Paid + Pending + Delayed (what the month will cost if all is paid)
+// state: over (spent > limit) · near (committed > limit, or spent ≥ 80% of limit) · within
+function budgetState(limitP, spentP, committedP) {
+  if (spentP > limitP) return 'over';
+  if (committedP > limitP || spentP * 100 >= limitP * 80) return 'near';
+  return 'within';
+}
+function budgetRows(d = data, p = plan) {
+  const rows = [];
+  const add = (kind, key, label, limitP, spentP, committedP) => {
+    if (!(limitP > 0)) return;
+    rows.push({ kind, key, label, limit: limitP / 100, spent: spentP / 100, committed: committedP / 100,
+      remaining: (limitP - spentP) / 100, pct: spentP / limitP * 100, q: [spentP, limitP], state: budgetState(limitP, spentP, committedP) });
+  };
+  const isOpen = r => ['Paid', 'Pending', 'Delayed'].some(s => sameText(r.status, s));
+  EXPENSE_SECTIONS.forEach(k => {
+    const rowsK = d[k] || [];
+    const spent = rowsK.filter(r => sameText(r.status, 'Paid')).reduce((s, r) => s + toPaise(r.amount), 0);
+    const committed = rowsK.filter(isOpen).reduce((s, r) => s + toPaise(r.amount), 0);
+    add('section', k, SECTION_LABELS[k], toPaise(p.budgets.sections[k]), spent, committed);
+  });
+  (p.budgets.categories || []).forEach(c => {
+    const name = String(c.name || '').trim();
+    if (!name) return;
+    const all = EXPENSE_SECTIONS.flatMap(k => (d[k] || []).filter(r => sameText(r.category, name)));
+    const spent = all.filter(r => sameText(r.status, 'Paid')).reduce((s, r) => s + toPaise(r.amount), 0);
+    const committed = all.filter(isOpen).reduce((s, r) => s + toPaise(r.amount), 0);
+    add('category', name.toLowerCase(), name, toPaise(c.limit), spent, committed);
+  });
+  return rows;
+}
+
+// ── Savings goals (V2-05…V2-08) ──
+// monthsLeft counts the current month and the target month (target this month → 1).
+// perMonth = remaining ÷ monthsLeft, rounded UP to the paisa so that perMonth × monthsLeft ≥ remaining.
+// status: complete · overdue (target month passed) · on-track / behind (planned monthly ≥ / < perMonth) · no-plan
+function goalStatus(g, cur = currentMonth) {
+  const target = toPaise(g.target), saved = Math.max(0, toPaise(g.saved));
+  const remaining = Math.max(0, target - saved);
+  const pct = target > 0 ? saved / target * 100 : null;
+  const q = target > 0 ? [saved, target] : null;
+  const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(g.targetDate || ''));   // a month outside 01–12 counts as no date
+  const monthsLeft = m ? (Number(m[1]) - cur.year) * 12 + (Number(m[2]) - 1 - cur.month) + 1 : null;
+  let perMonth = null, state;
+  if (target > 0 && remaining === 0) state = 'complete';
+  else if (monthsLeft !== null && monthsLeft < 1) state = 'overdue';
+  else {
+    if (monthsLeft !== null) perMonth = Math.ceil(remaining / monthsLeft) / 100;
+    const planned = String(g.monthly ?? '').trim() === '' ? null : toPaise(g.monthly);
+    state = perMonth === null || planned === null ? 'no-plan' : (planned >= Math.round(perMonth * 100) ? 'on-track' : 'behind');
+  }
+  return { target: target / 100, saved: saved / 100, remaining: remaining / 100, pct, q, monthsLeft, perMonth, state };
+}
+
+// ── Trends (V2-09): totals per month from the month files, read-only ──
+let history = { key: '', state: 'idle', months: [], error: '' };   // months: [{ label, short, year, month, totals, live }]
+function historyKey() { return `${DEST_FOLDER_ID}|${currentMonth.year}-${currentMonth.month}`; }
+function monthFileInfo(name) {
+  const m = /^([A-Za-z]+)-(\d{4})_Salary_Tracker\.json$/.exec(name);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[1]);
+  return month < 0 ? null : { month, year: Number(m[2]) };
+}
+async function driveListAll(q) {
+  await ensureFreshToken();
+  const out = []; let pageToken = '';
+  for (let page = 0; page < 5; page++) {           // ≤ 500 files: far more than 12 months need
+    const p = new URLSearchParams({ q, fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '100' });
+    if (pageToken) p.set('pageToken', pageToken);
+    const r = await driveFetch('https://www.googleapis.com/drive/v3/files?' + p);
+    if (!r.ok) throw new Error('List failed: ' + r.status);
+    const j = await r.json();
+    out.push(...(j.files || []));
+    if (!j.nextPageToken) break;
+    pageToken = j.nextPageToken;
+  }
+  return out;
+}
+let historySeq = 0;
+const historyCache = new Map();   // file id + modifiedTime → totals (re-read only when the file changed)
+async function loadHistory(force = false) {
+  const key = historyKey();
+  if (!force && history.key === key && (history.state === 'ready' || history.state === 'loading')) return;
+  history = { key, state: 'loading', months: [], error: '' };
+  // only the newest load may write results; sign-out (resetPlanState) also makes this one stale
+  const my = ++historySeq;
+  const stale = () => my !== historySeq || history.key !== key;
+  try {
+    const want = [];
+    for (let i = 11; i >= 1; i--) {
+      const idx = currentMonth.year * 12 + currentMonth.month - i;
+      want.push({ year: Math.floor(idx / 12), month: idx % 12 });
+    }
+    // Exact names, not "name contains": Drive's contains is prefix matching on name terms, so a
+    // suffix like "_Salary_Tracker.json" would not reliably match (security/correctness review SEC-V2-02)
+    let q = `(${want.map(w => `name='${MONTHS[w.month]}-${w.year}_Salary_Tracker.json'`).join(' or ')}) and trashed=false and mimeType='application/json'`;
+    if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
+    const files = await driveListAll(q);
+    if (stale()) return;
+    const byMonth = new Map();
+    files.forEach(f => { const info = monthFileInfo(f.name); if (info && !byMonth.has(`${info.year}-${info.month}`)) byMonth.set(`${info.year}-${info.month}`, f); });
+    const months = [];
+    for (const w of want) {
+      const f = byMonth.get(`${w.year}-${w.month}`);
+      if (!f) continue;
+      const ck = f.id + '|' + (f.modifiedTime || '');
+      let totals = historyCache.get(ck);
+      if (!totals) {
+        const obj = JSON.parse(await driveDownloadText(f.id, f.name));
+        if (stale()) return;                                     // signed out / month switched: stop reading
+        if (masterShapeError(obj)) continue;                     // an unreadable month is left out, not guessed
+        totals = computeTotals(monthDataFrom(obj));
+        historyCache.set(ck, totals);
+      }
+      if (stale()) return;                                       // month switched meanwhile
+      months.push({ ...w, label: `${MONTHS[w.month]} ${w.year}`, short: MONTHS[w.month].slice(0, 3), totals, live: false });
+    }
+    if (stale()) return;
+    history = { key, state: 'ready', months, error: '' };
+  } catch (e) {
+    if (stale()) return;
+    history = { key, state: 'error', months: [], error: e.message };
+  }
+  if (currentTab === 'insights') switchTab('insights');
+}
+
+// ── Insights (V2-10): fixed rules over this month, the previous month, budgets and history ──
+// Thresholds keep noise out: a change is mentioned only when it is large in % AND in rupees.
+function buildInsights(t, prev, budgets, past = []) {
+  const out = [];
+  const pctOf = (a, b) => (b !== 0 ? (a - b) / Math.abs(b) * 100 : null);
+  const say = (tone, ic, html) => out.push({ tone, icon: ic, html });
+  budgets.filter(b => b.state === 'over').forEach(b => say('bad', 'alertCircle',
+    `<strong>${escHtml(b.label)}</strong> is over budget by <strong>${fmt(-b.remaining)}</strong> (${pctText(b.q ?? b.pct)} of ${fmt(b.limit)} used).`));
+  budgets.filter(b => b.state === 'near').forEach(b => say('warn', 'gauge',
+    b.spent > b.limit ? '' : b.committed > b.limit
+      ? `<strong>${escHtml(b.label)}</strong> will go over budget if everything pending is paid (${fmt(b.committed)} of ${fmt(b.limit)}).`
+      : `<strong>${escHtml(b.label)}</strong> has <strong>${fmt(b.remaining)}</strong> left (${pctText(b.q ?? b.pct)} used).`));
+  if (prev) {
+    const p = prev.totals, lbl = escHtml(prev.label);
+    const dExp = addMoney(t.expPaid, -p.expPaid), pExp = pctOf(t.expPaid, p.expPaid);
+    if (p.expPaid > 0 && Math.abs(dExp) >= 500 && Math.abs(pExp) >= 10)
+      say(dExp > 0 ? 'warn' : 'good', dExp > 0 ? 'trendingUp' : 'trendingDown',
+        `Paid expenses so far are <strong>${dExp > 0 ? 'up' : 'down'} ${pctText([Math.abs(paiseOf(dExp)), paiseOf(p.expPaid)])}</strong> (${fmt(Math.abs(dExp))}) compared with ${lbl}.`);
+    if (t.savingsRate !== null && p.savingsRate !== null && Math.abs(t.savingsRate - p.savingsRate) >= 2)
+      say(t.savingsRate > p.savingsRate ? 'good' : 'warn', t.savingsRate > p.savingsRate ? 'trendingUp' : 'trendingDown',
+        `Savings rate ${t.savingsRate > p.savingsRate ? 'improved' : 'fell'} from <strong>${pctText(p.q ? p.q.savingsRate : p.savingsRate)}</strong> in ${lbl} to <strong>${pctText(t.q ? t.q.savingsRate : t.savingsRate)}</strong>.`);
+    const dInc = addMoney(t.incomePaid, -p.incomePaid);
+    if (p.incomePaid > 0 && dInc <= -500)
+      say('info', 'arrowDown', `Income received so far is <strong>${fmt(-dInc)}</strong> lower than in ${lbl}.`);
+    const prevCat = new Map((p.categories || []).map(c => [c.name.toLowerCase(), c.amount]));
+    (t.categories || []).map(c => ({ c, before: prevCat.get(c.name.toLowerCase()) || 0 }))
+      .filter(x => x.before > 0 && addMoney(x.c.amount, -x.before) >= 1000 && pctOf(x.c.amount, x.before) >= 25)
+      .sort((a, b) => addMoney(b.c.amount, -b.before) - addMoney(a.c.amount, -a.before)).slice(0, 3)
+      .forEach(x => say('warn', 'chartBar', `<strong>${escHtml(x.c.name)}</strong> spending is up ${pctText([paiseOf(addMoney(x.c.amount, -x.before)), paiseOf(x.before)])} (${fmt(addMoney(x.c.amount, -x.before))}) compared with ${lbl}.`));
+    const key = r => String(r.source ?? '').trim().toLowerCase();
+    LOAN_SECTIONS.forEach(k => {
+      const before = new Map((prev.rows?.[k] || []).filter(r => key(r)).map(r => [key(r), r]));
+      (data[k] || []).forEach(r => {
+        const b = before.get(key(r));
+        if (!b || !key(r)) return;
+        const a0 = toPaise(b.amount), a1 = toPaise(r.amount);
+        if (a0 > 0 && a1 > 0 && a0 !== a1)
+          say('info', 'history', `Recurring <strong>${escHtml(r.source)}</strong> (${SECTION_LABELS[k]}) changed from ${fmt(a0 / 100)} to <strong>${fmt(a1 / 100)}</strong>.`);
+      });
+    });
+  }
+  const last3 = past.slice(-3);
+  if (last3.length === 3) {
+    const avgP = Math.round(last3.reduce((s, m) => s + toPaise(m.totals.expPaid), 0) / 3);
+    const curP = toPaise(t.expPaid);
+    if (avgP > 0 && curP - avgP >= 100000 && (curP - avgP) * 100 >= avgP * 15)
+      say('warn', 'trendingUp', `Paid expenses are <strong>${pctText([curP - avgP, avgP])}</strong> above your 3-month average of ${fmt(avgP / 100)}.`);
+  }
+  return out.filter(x => x.html);
+}
+
+// ── Rendering ──
+const STATE_TEXT = { within: 'Within budget', near: 'Close to limit', over: 'Over budget',
+                     complete: 'Complete', overdue: 'Target date passed', 'on-track': 'On track', behind: 'Behind', 'no-plan': 'No monthly plan' };
+function stateChip(state) {
+  const ic = { within: 'checkCircle', near: 'gauge', over: 'alertCircle', complete: 'checkCircle', overdue: 'alertCircle', 'on-track': 'checkCircle', behind: 'alertCircle', 'no-plan': 'info' }[state];
+  return `<span class="state-chip state-${state}">${icon(ic)} ${STATE_TEXT[state]}</span>`;
+}
+function trendChartHtml(months) {
+  const series = [['incomePaid', 'Income received', 'income'], ['expPaid', 'Expenses paid', 'expense'], ['netSaved', 'Net saved', 'saved']];
+  const vals = months.flatMap(m => series.map(([k]) => m.totals[k]));
+  const max = Math.max(0, ...vals), min = Math.min(0, ...vals);
+  const span = (max - min) || 1;
+  const W = 640, H = 220, padL = 8, padB = 22, top = 10;
+  const plotH = H - padB - top, zeroY = top + plotH * (max / span);
+  const gw = (W - padL) / months.length, bw = Math.min(28, gw / 4.2);
+  const bars = months.map((m, i) => series.map(([k, , cls], j) => {
+    const v = m.totals[k], h = Math.abs(v) / span * plotH;
+    const x = padL + i * gw + gw / 2 - bw * 1.5 + j * bw;
+    const y = v >= 0 ? zeroY - h : zeroY;
+    return `<rect class="bar bar-${cls}${m.live ? ' is-live' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.max(h, v ? 1 : 0).toFixed(1)}" rx="2"><title>${escHtml(m.label)}: ${series[j][1]} ${fmt(v)}</title></rect>`;
+  }).join('') + `<text class="axis-label" x="${(padL + i * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${escHtml(m.short)}${m.live ? '*' : ''}</text>`).join('');
+  const summary = months.map(m => `${m.label}: income ${fmt(m.totals.incomePaid)}, expenses ${fmt(m.totals.expPaid)}, saved ${fmt(m.totals.netSaved)}`).join('; ');
+  return `<div class="trend-chart">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escAttr('Monthly trend. ' + summary)}">
+        <line class="axis-zero" x1="0" x2="${W}" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}"/>${bars}</svg>
+      <div class="chart-legend">${series.map(([, label, cls]) => `<span><i class="swatch swatch-${cls}"></i>${label}</span>`).join('')}</div>
+    </div>`;
+}
+function trendTableHtml(months) {
+  return `<div class="breakdown-table-wrap"><table class="bd-table trend-table">
+    <thead><tr><th>Month</th><th class="num">Income received</th><th class="num">Expenses paid</th><th class="num">Net saved</th><th class="num">Savings rate</th></tr></thead>
+    <tbody>${months.map(m => `<tr${m.live ? ' class="is-live"' : ''}><td>${m.label}${m.live ? ' <span class="td-note">(open month' + (hasChanges ? ', unsaved' : '') + ')</span>' : ''}</td>
+      <td class="num is-paid">${fmt(m.totals.incomePaid)}</td><td class="num is-alert">${fmt(m.totals.expPaid)}</td>
+      <td class="num ${m.totals.netSaved < 0 ? 'is-neg' : ''}">${fmt(m.totals.netSaved)}</td><td class="num">${pctText(m.totals.q ? m.totals.q.savingsRate : m.totals.savingsRate)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
+let trendRange = 6;
+function setTrendRange(n) { trendRange = n; switchTab('insights'); }
+function renderInsights(c) {
+  if (!currentFileId) { c.innerHTML = noFileCardHtml() + `<div class="empty-state">${icon('chartBar')}<p>Open a month to see insights.</p></div>`; return; }
+  if (planState === 'idle' || (planState === 'ready' && planFolder !== DEST_FOLDER_ID)) loadPlan();
+  if (history.key !== historyKey() || history.state === 'idle') loadHistory();
+  const t = computeTotals();
+  const live = { year: currentMonth.year, month: currentMonth.month, label: `${MONTHS[currentMonth.month]} ${currentMonth.year}`, short: MONTHS[currentMonth.month].slice(0, 3), totals: t, live: true };
+  const past = history.state === 'ready' ? history.months : [];
+  const months = [...past, live].slice(-trendRange);
+  const loadingNote = (state, err, what) => state === 'loading' ? `<p class="panel-note">${icon('clock')} Reading ${what} from Drive…</p>`
+    : state === 'error' ? `<p class="panel-note is-alert">${icon('alertCircle')} Couldn't read ${what}: ${escHtml(err)} <button type="button" class="btn btn-secondary btn-sm" onclick="${what === 'earlier months' ? 'loadHistory(true)' : 'planState=\'idle\';loadPlan()'}">Retry</button></p>` : '';
+
+  const budgets = planState === 'ready' ? budgetRows() : [];
+  const prevForInsights = prevMonth ? prevMonth : (past.length && past[past.length - 1].year * 12 + past[past.length - 1].month === currentMonth.year * 12 + currentMonth.month - 1 ? { label: past[past.length - 1].label, totals: past[past.length - 1].totals } : null);
+  const insights = buildInsights(t, prevForInsights, budgets, past);
+
+  const insightsHtml = `${sectionHead('lightbulb', 'Insights', 'rules over your own entries — no predictions')}
+    <div class="insight-list">${insights.length ? insights.map(i => `<div class="insight insight-${i.tone}">${icon(i.icon)}<p>${i.html}</p></div>`).join('')
+      : `<div class="insight insight-info">${icon('info')}<p>Nothing stands out yet${prevForInsights ? '' : ' — insights compare with the previous month once it exists'}.</p></div>`}</div>`;
+
+  const trendHtml = `${sectionHead('chartBar', 'Monthly trend', months.length > 1 ? `${months.length} months` : '')}
+    <div class="dash-panel">
+      <div class="seg" role="group" aria-label="Trend range">${[6, 12].map(n => `<button type="button" class="seg-btn${trendRange === n ? ' active' : ''}" aria-pressed="${trendRange === n}" onclick="setTrendRange(${n})">${n} months</button>`).join('')}
+        <button type="button" class="btn btn-secondary btn-sm trend-refresh" onclick="loadHistory(true)" aria-label="Re-read earlier months from Drive">${icon('history')} Refresh</button></div>
+      ${loadingNote(history.state, history.error, 'earlier months')}
+      ${months.length > 1 ? trendChartHtml(months) : `<p class="panel-note">Trends appear once there is more than one month file in your Drive folder.</p>`}
+      <details class="trend-details"${months.length > 1 ? '' : ' open'}><summary>Monthly figures</summary>${trendTableHtml(months)}</details>
+      <p class="panel-note">* ${MONTHS[currentMonth.month]} is the open month${hasChanges ? ', including unsaved changes' : ''}. Earlier months are read from Drive and never changed here.</p>
+    </div>`;
+
+  const budgetHtml = `${sectionHead('gauge', 'Budget vs actual', 'Paid this month against your limits')}
+    <div class="dash-panel">
+      ${loadingNote(planState, planError, 'your plan')}
+      ${budgets.length ? `<div class="budget-list">${budgets.map(b => `
+        <div class="budget-row state-${b.state}">
+          <div class="budget-top"><span class="budget-name">${escHtml(b.label)}${b.kind === 'category' ? ' <span class="td-note">category</span>' : ''}</span>${stateChip(b.state)}</div>
+          <div class="progress-bar" role="progressbar" aria-label="${escAttr(b.label + ' budget used')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(b.pct))}"><div class="progress-fill" style="width:${Math.min(100, b.pct)}%"></div></div>
+          <div class="budget-figs"><span>Spent <strong>${fmt(b.spent)}</strong> of ${fmt(b.limit)}</span><span>${b.remaining >= 0 ? 'Left' : 'Over by'} <strong class="${b.remaining < 0 ? 'is-alert' : ''}">${fmt(Math.abs(b.remaining))}</strong> · ${pctText(b.q)}</span></div>
+          ${b.committed > b.spent ? `<div class="budget-note">With pending &amp; delayed: ${fmt(b.committed)}</div>` : ''}
+        </div>`).join('')}</div>`
+        : planState === 'ready' ? `<p class="panel-note">No budgets yet. Set limits for expense sections or categories to compare them with what you actually paid.</p>` : ''}
+      ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openBudgetModal()">${icon('edit')} ${budgets.length ? 'Edit budgets' : 'Set budgets'}</button>` : ''}
+    </div>`;
+
+  const goals = planState === 'ready' ? plan.goals : [];
+  const goalsHtml = `${sectionHead('target', 'Savings goals')}
+    <div class="dash-panel">
+      ${goals.length ? `<div class="goal-grid">${goals.map((g, i) => { const s = goalStatus(g); return `
+        <div class="goal-card state-${s.state}">
+          <div class="budget-top"><span class="budget-name">${escHtml(g.name)}</span>${stateChip(s.state)}</div>
+          <div class="goal-amount"><strong>${fmt(s.saved)}</strong> <span>of ${fmt(s.target)}</span></div>
+          <div class="progress-bar" role="progressbar" aria-label="${escAttr(g.name + ' progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(s.pct || 0))}"><div class="progress-fill" style="width:${Math.min(100, s.pct || 0)}%"></div></div>
+          <dl class="goal-facts">
+            <div><dt>Progress</dt><dd>${pctText(s.q)}</dd></div>
+            <div><dt>Remaining</dt><dd>${fmt(s.remaining)}</dd></div>
+            ${g.targetDate ? `<div><dt>Target</dt><dd>${escHtml(fmtGoalDate(g.targetDate))}${s.monthsLeft > 0 ? ` · ${plural(s.monthsLeft, 'month')}` : ''}</dd></div>` : ''}
+            ${s.perMonth !== null ? `<div><dt>Needed / month</dt><dd>${fmt(s.perMonth)}</dd></div>` : ''}
+            ${String(g.monthly ?? '').trim() !== '' ? `<div><dt>You plan / month</dt><dd>${fmt(toPaise(g.monthly) / 100)}</dd></div>` : ''}
+          </dl>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openGoalModal(${i})">${icon('edit')} Update</button>
+        </div>`; }).join('')}</div>`
+        : planState === 'ready' ? `<p class="panel-note">No goals yet — add one to track a target amount and date.</p>` : ''}
+      ${planState === 'ready' ? `<button type="button" class="btn btn-primary btn-sm" onclick="openGoalModal(-1)">${icon('plus')} Add goal</button>` : ''}
+    </div>`;
+
+  c.innerHTML = noFileCardHtml() + insightsHtml + `<div class="dash-cols"><div class="dash-col">${trendHtml}</div><div class="dash-col">${budgetHtml}${goalsHtml}</div></div>`
+    + `<p class="panel-note plan-note">${icon('info')} Budgets and goals are saved in <code>${PLAN_FILE}</code> in your Drive folder — separate from your month files.</p>`;
+}
+function fmtGoalDate(s) { const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : String(s); }
+
+// ── Budget & goal editors (saved straight to the plan file) ──
+function moneyFieldError(v, { required = false, allowZero = true } = {}) {
+  const s = String(v ?? '').trim();
+  if (!s) return required ? 'Required' : '';
+  if (!isMoneyText(s)) return 'Enter an amount like 25000 or 25,000.50';
+  const p = toPaise(s);
+  if (p < 0) return 'Must not be negative';
+  if (!allowZero && p === 0) return 'Must be more than zero';
+  if (p > MAX_AMOUNT * 100) return 'Too large';
+  return '';
+}
+// The plan was re-read from Drive (changed on another device) since this editor was filled:
+// saving the form would replace those changes. Refill it with the latest values instead.
+function planEditorOutdated(errId, refill) {
+  if (planEditGen === planGen) return false;
+  refill();
+  const err = document.getElementById(errId);
+  if (err) err.textContent = 'Your plan was changed on another device — this form now shows the latest version. Make your change again.';
+  return true;
+}
+// A refilled form must show the values it was built with — WebKit can carry typed text over to
+// the rebuilt inputs, so set each value explicitly
+function syncInputValues(formId) {
+  document.querySelectorAll(`#${formId} input`).forEach(el => { el.value = el.getAttribute('value') ?? ''; });
+}
+function openBudgetModal() {
+  planEditGen = planGen;
+  const cats = [...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))].sort();
+  const catRows = (plan.budgets.categories.length ? plan.budgets.categories : [{ name: '', limit: '' }]);
+  document.getElementById('budgetForm').innerHTML = `
+    <p class="form-hint">Leave a limit empty for no budget. Amounts are compared with what you <strong>paid</strong> this month.</p>
+    <fieldset class="form-fieldset"><legend>By section</legend>${EXPENSE_SECTIONS.map(k => `
+      <div class="form-group form-inline"><label class="form-label" for="bud-${k}">${SECTION_LABELS[k]}</label>
+        <input class="form-input" id="bud-${k}" inputmode="decimal" autocomplete="off" value="${escAttr(plan.budgets.sections[k] ?? '')}" placeholder="No limit"></div>`).join('')}
+    </fieldset>
+    <fieldset class="form-fieldset"><legend>By category</legend>
+      <datalist id="budgetCats">${cats.map(c => `<option value="${escAttr(c)}">`).join('')}</datalist>
+      <div id="budgetCatRows">${catRows.map(budgetCatRowHtml).join('')}</div>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="addBudgetCatRow()">${icon('plus')} Add category</button>
+    </fieldset>
+    <p class="form-error" id="budgetError" role="alert"></p>`;
+  syncInputValues('budgetForm');
+  openModal('budgetModal');
+}
+function budgetCatRowHtml(c) {
+  return `<div class="budget-cat-row"><input class="form-input" list="budgetCats" aria-label="Category" placeholder="Category" value="${escAttr(c.name || '')}">
+    <input class="form-input" inputmode="decimal" aria-label="Monthly limit" placeholder="Limit" value="${escAttr(c.limit ?? '')}">
+    <button type="button" class="icon-btn" aria-label="Remove category" onclick="this.parentElement.remove()">${icon('x')}</button></div>`;
+}
+function addBudgetCatRow() { document.getElementById('budgetCatRows').insertAdjacentHTML('beforeend', budgetCatRowHtml({})); }
+async function saveBudgets() {
+  const err = document.getElementById('budgetError');
+  const sections = {}, categories = [], problems = [];
+  EXPENSE_SECTIONS.forEach(k => {
+    const v = document.getElementById('bud-' + k).value.trim();
+    const e = moneyFieldError(v);
+    if (e) problems.push(`${SECTION_LABELS[k]}: ${e}`); else if (v) sections[k] = v;
+  });
+  const seen = new Set();
+  document.querySelectorAll('#budgetCatRows .budget-cat-row').forEach(row => {
+    const [nameEl, limitEl] = row.querySelectorAll('input');
+    const name = nameEl.value.trim(), limit = limitEl.value.trim();
+    if (!name && !limit) return;
+    if (!name) { problems.push('A category limit needs a category name'); return; }
+    if (name.length > 60) { problems.push(`${name.slice(0, 20)}…: name is too long`); return; }
+    if (seen.has(name.toLowerCase())) { problems.push(`${name}: listed twice`); return; }
+    const e = moneyFieldError(limit, { required: true });
+    if (e) { problems.push(`${name}: ${e}`); return; }
+    seen.add(name.toLowerCase()); categories.push({ name, limit });
+  });
+  if (problems.length) { err.textContent = problems.join(' · '); return; }
+  err.textContent = '';
+  if (planEditorOutdated('budgetError', openBudgetModal)) return;
+  await commitPlan({ ...plan, budgets: { ...plan.budgets, sections, categories } }, 'budgetModal', 'Budgets saved');
+}
+let goalEditing = null;   // id of the goal being edited (never its position: a reload can reorder goals)
+function openGoalModal(i) {
+  planEditGen = planGen;
+  goalEditing = i >= 0 ? (plan.goals[i]?.id ?? null) : null;
+  if (i >= 0 && !plan.goals[i]) i = -1;
+  const g = i >= 0 ? plan.goals[i] : { name: '', target: '', saved: '', targetDate: '', monthly: '' };
+  document.getElementById('goalModalTitle').textContent = i >= 0 ? 'Update goal' : 'New savings goal';
+  document.getElementById('goalForm').innerHTML = `
+    <div class="form-group"><label class="form-label" for="goalName">Goal name</label><input class="form-input" id="goalName" maxlength="60" value="${escAttr(g.name)}" placeholder="e.g. Emergency fund"></div>
+    <div class="form-group"><label class="form-label" for="goalTarget">Target amount (₹)</label><input class="form-input" id="goalTarget" inputmode="decimal" value="${escAttr(g.target ?? '')}"></div>
+    <div class="form-group"><label class="form-label" for="goalSaved">Saved so far (₹)</label><input class="form-input" id="goalSaved" inputmode="decimal" value="${escAttr(g.saved ?? '')}" placeholder="0"></div>
+    <div class="form-group"><label class="form-label" for="goalDate">Target month <span class="muted">(optional)</span></label><input class="form-input" id="goalDate" type="month" value="${escAttr(String(g.targetDate || '').slice(0, 7))}"></div>
+    <div class="form-group"><label class="form-label" for="goalMonthly">You plan to add each month (₹) <span class="muted">(optional)</span></label><input class="form-input" id="goalMonthly" inputmode="decimal" value="${escAttr(g.monthly ?? '')}"></div>
+    <p class="form-hint">"On track" means your planned monthly amount covers what's still needed before the target month. Update "Saved so far" as you save.</p>
+    <p class="form-error" id="goalError" role="alert"></p>`;
+  syncInputValues('goalForm');
+  document.getElementById('goalDelete').hidden = i < 0;
+  openModal('goalModal');
+}
+async function saveGoal() {
+  const v = id => document.getElementById(id).value.trim();
+  const name = v('goalName'), target = v('goalTarget'), saved = v('goalSaved'), targetDate = v('goalDate'), monthly = v('goalMonthly');
+  const problems = [];
+  if (!name) problems.push('Name: Required');
+  const et = moneyFieldError(target, { required: true, allowZero: false }); if (et) problems.push('Target: ' + et);
+  const es = moneyFieldError(saved); if (es) problems.push('Saved so far: ' + es);
+  const em = moneyFieldError(monthly); if (em) problems.push('Monthly: ' + em);
+  if (targetDate && !/^\d{4}-\d{2}$/.test(targetDate)) problems.push('Target month: use YYYY-MM');
+  if (problems.length) { document.getElementById('goalError').textContent = problems.join(' · '); return; }
+  if (goalEditorOutdated()) return;
+  const goals = [...plan.goals];
+  const at = goalEditing != null ? goals.findIndex(x => x.id === goalEditing) : -1;
+  const old = at >= 0 ? goals[at] : null;
+  const g = { ...(old || {}), id: old?.id || ('g_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name, target, saved: saved || '0', targetDate, monthly };
+  if (old) goals[at] = g; else goals.push(g);
+  await commitPlan({ ...plan, goals }, 'goalModal', old ? 'Goal updated' : 'Goal added');
+}
+// Goal editor version of planEditorOutdated: reopen on the same goal (found by id), or close it
+// if that goal no longer exists
+function goalEditorOutdated() {
+  if (planEditGen === planGen || goalEditing == null) return false;   // a new goal is just added to the latest plan
+  const i = goalEditing != null ? plan.goals.findIndex(x => x.id === goalEditing) : -1;
+  if (goalEditing != null && i < 0) {
+    closeModal('goalModal');
+    showToast('This goal was deleted on another device — nothing was saved', 'error');
+    return true;
+  }
+  return planEditorOutdated('goalError', () => openGoalModal(i));
+}
+async function deleteGoal() {
+  if (goalEditorOutdated()) return;
+  const g = goalEditing != null ? plan.goals.find(x => x.id === goalEditing) : null;
+  if (!g) return;
+  closeModal('goalModal');
+  const gen = planGen;
+  if (!await showConfirmModal('Delete goal?', `Delete the goal <strong>${escHtml(g.name)}</strong>? Your month entries are not affected.`, 'danger')) return;
+  // the plan was re-read while the dialog was open: the user confirmed against older data
+  if (gen !== planGen) { showToast('Your plan changed while you were confirming — nothing was deleted. Check it and try again.', 'error'); return; }
+  await commitPlan({ ...plan, goals: plan.goals.filter(x => x.id !== g.id) }, null, 'Goal deleted');
+}
+async function commitPlan(next, modalId, okMsg) {
+  const btns = modalId ? document.querySelectorAll(`#${modalId} .btn-primary`) : [];
+  btns.forEach(b => b.disabled = true);
+  try {
+    showToast('Saving your plan to Drive…', 'info');
+    await savePlan(next);
+    if (modalId) closeModal(modalId);
+    showToast(okMsg, 'success');
+  } catch (e) {
+    showToast('Plan not saved — ' + e.message, 'error');   // the editor stays open with the user's input
+  } finally {
+    btns.forEach(b => b.disabled = false);
+    if (currentTab === 'insights') switchTab('insights');
+  }
+}
+
 // ── MONTH PICKER ──────────────────────────────────────────────────────────
 function showMonthPicker() {
   pickerMonth={...currentMonth};
@@ -2315,7 +3214,7 @@ async function applyMonth() {
   }
   loadSeq++;   // abandon any load still running for the old month
   currentMonth={...pickerMonth}; updateMonthDisplay(); closeModal('monthModal');
-  currentFileId=null; currentFileModified=null;
+  currentFileId=null; currentFileModified=null; currentFileRev=null;
   hasChanges=false; document.getElementById('syncBar').classList.remove('visible');
   resetData(); setFileStatus(false); switchTab(currentTab);
 }
@@ -2335,6 +3234,9 @@ function saveSettings() {
   const cid=document.getElementById('cfgClientId').value.trim();
   const mid=document.getElementById('cfgMasterId').value.trim();
   const fid=document.getElementById('cfgFolderId').value.trim();
+  const bad = [[mid, 'Master JSON File ID'], [fid, 'Destination Folder ID']].filter(([v]) => v && !DRIVE_ID_RE.test(v)).map(([, n]) => n);
+  if (cid && !/^[\w.-]+\.apps\.googleusercontent\.com$/.test(cid)) bad.unshift('Google OAuth Client ID');
+  if (bad.length) { showToast(`Not saved — ${bad.join(' and ')} ${bad.length > 1 ? "don't" : "doesn't"} look right. Copy it again from Google Drive / Cloud Console.`, 'error'); return; }
   if (cid){ CLIENT_ID=cid;      localStorage.setItem('st_client_id',cid); }
   if (mid){ MASTER_FILE_ID=mid; localStorage.setItem('st_master_id',mid); }
   if (fid){ DEST_FOLDER_ID=fid; localStorage.setItem('st_folder_id',fid); }
@@ -2370,11 +3272,11 @@ function setFileStatus(linked) {
   el.className='file-status'+(linked?' linked':'');
   el.innerHTML=`<div class="dot"></div><span>${linked?getFileName():'No file'}</span>`;
 }
-function resetData() { data={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
+function resetData() { hideRemoteBar(); data={}; monthExtras={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 // Closing without choosing — the confirm dialog counts that as "No"
-function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else closeModal(id); }
+function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }
 
 let toastTimer;
 function showToast(msg, type='info') {

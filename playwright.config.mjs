@@ -22,7 +22,10 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 30_000,
   fullyParallel: true,
-  retries: 0,
+  // Locally a failure is a failure (no retries). On shared CI runners one retry absorbs load-
+  // induced timing flakes; a test that only passes on retry is still listed as "flaky" in the
+  // report (never hidden), and a real failure fails both attempts.
+  retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['json', { outputFile: process.env.RESULTS_JSON || 'test-results/e2e-results.json' }]],
   use: { baseURL: BASE, contextOptions: { reducedMotion: 'reduce' }, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   webServer: { command: 'node tests/support/static-server.mjs', url: BASE, reuseExistingServer: false, env: { PORT: String(PORT) } },

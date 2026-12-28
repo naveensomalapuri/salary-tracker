@@ -142,10 +142,13 @@ describe('F-26 Next-month carry-over', () => {
     app.uploadCurrentMonth = async () => { uploads.push({ kind: 'current', data: plain(app.buildPayload()) }); };
     app.driveUploadJson = async (id, obj, name) => { uploads.push({ kind: 'prev', id, name, data: plain(obj) }); return {}; };
     app.switchTab = () => {};
+    // nobody else saved either file since it was read: Drive reports the versions we hold
+    app.driveGetFileMeta = async () => ({ headRevisionId: 'r1', modifiedTime: 't1' });
+    app.__set('currentFileId', 'cur'); app.__set('currentFileRev', { headRevisionId: 'r1', md5Checksum: null });
     app.__set('data', { variable: [], unexpected: [], fixed: [], semifixed: [] });
     return { app, uploads };
   }
-  const prev = () => ({ id: 'p', name: 'March-2026_Salary_Tracker.json', label: 'March 2026', data: { nextmonth: [
+  const prev = () => ({ id: 'p', name: 'March-2026_Salary_Tracker.json', label: 'March 2026', rev: { headRevisionId: 'r1' }, modified: 't1', data: { nextmonth: [
     { _id: 'n1', source: 'Gift', amount: '500', date: '2026-03-30', targetSection: 'Unexpected', status: 'Staged' },
     { _id: 'n2', source: 'Card bill', amount: '1200', date: '2026-03-28', targetSection: 'Fixed', status: 'staged ' },
     { _id: 'n3', source: 'Done', amount: '1', targetSection: 'Variable', status: 'Migrated' },
@@ -167,6 +170,27 @@ describe('F-26 Next-month carry-over', () => {
     await app.migrateFromPreviousMonth(prev());   // previous file still says Staged (its upload "failed")
     const d = plain(app.__get('data'));
     assert.equal(d.unexpected.length, 1); assert.equal(d.fixed.length, 1);
+  });
+  test('V2 audit #1: with no known version of the previous month, it is never written (no blind overwrite)', async () => {
+    const { app, uploads } = setup();
+    await app.migrateFromPreviousMonth({ ...prev(), rev: null, modified: null });
+    assert.deepEqual(uploads.map(u => u.kind), ['current']);
+  });
+  test('V2 audit #4: this month saved elsewhere since it was loaded → carried rows stay unsaved, nothing uploaded', async () => {
+    const { app, uploads } = setup();
+    app.driveGetFileMeta = async () => ({ headRevisionId: 'r2', modifiedTime: 't2' });
+    await app.migrateFromPreviousMonth(prev());
+    assert.equal(uploads.length, 0);
+    assert.equal(app.__get('hasChanges'), true);
+    assert.equal(plain(app.__get('data')).unexpected.length, 1);
+  });
+  test('REAUD-5 if this month\'s version cannot be checked, no row is added and nothing is uploaded', async () => {
+    const { app, uploads } = setup();
+    app.driveGetFileMeta = async () => { throw new Error('offline'); };
+    await app.migrateFromPreviousMonth(prev());
+    const d = plain(app.__get('data'));
+    assert.equal(d.unexpected.length + d.fixed.length + d.variable.length, 0);
+    assert.equal(uploads.length, 0);
   });
   test('if saving the current month fails, the source rows are NOT marked Migrated', async () => {
     const { app, uploads } = setup();
@@ -307,7 +331,7 @@ describe('Save guards (audit: guards not covered by any test)', () => {
   test('save aborts if the month changed while the conflict check was running', async () => {
     const app = saveApp();
     let uploaded = false;
-    app.driveGetModifiedTime = async () => { app.__set('loadSeq', app.__get('loadSeq') + 1); return 't0'; };
+    app.driveGetFileMeta = async () => { app.__set('loadSeq', app.__get('loadSeq') + 1); return { modifiedTime: 't0' }; };
     app.driveUploadJson = async () => { uploaded = true; return {}; };
     await app.saveToGDrive();
     assert.equal(uploaded, false);
@@ -340,7 +364,8 @@ describe('Round-3 fixes', () => {
     app.__set('data', { variable: [] }); app.switchTab = () => {};
     const uploads = [];
     app.driveUploadJson = async (id, obj) => { uploads.push([id, plain(obj).nextmonth?.map(r => [r.status, !!r._id])]); return {}; };
-    await app.migrateFromPreviousMonth({ id: 'feb', name: 'F', label: 'February 2026', data: { nextmonth: [
+    app.driveGetFileMeta = async () => ({ headRevisionId: 'r1' });   // February unchanged since read
+    await app.migrateFromPreviousMonth({ id: 'feb', name: 'F', label: 'February 2026', rev: { headRevisionId: 'r1' }, data: { nextmonth: [
       { source: 'X', amount: '5', targetSection: 'Variable', status: 'Staged' }] } });
     assert.deepEqual(uploads, []);
     await app.uploadCurrentMonth();

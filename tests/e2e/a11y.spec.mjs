@@ -23,13 +23,25 @@ function month() {
 }
 
 async function scan(page, where, findings) {
+  // Scan the settled screen, not a frame of a transition: a fixed 150 ms wait let a slow CI runner
+  // scan the Settings dialog mid-fade (controls still hidden) → a false "scrollable region" finding
   await page.waitForTimeout(150);
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
   await page.addScriptTag({ content: AXE });
   const res = await page.evaluate(async () => {
     const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
     return r.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map(n => n.target.join(' ') + ' — ' + (n.failureSummary || '').split('\n').slice(1, 2).join('')) }));
   });
   for (const v of res) findings.push({ where, ...v });
+  // evidence for any scrollable-region finding: what the browser reports about the region and its controls
+  if (res.some(v => v.id === 'scrollable-region-focusable')) console.log('[axe-diag] ' + where + ' ' + await page.evaluate(() => {
+    const m = document.querySelector('.modal-overlay.open .modal') || document.querySelector('#settingsModal .modal');
+    const cs = e => { const c = getComputedStyle(e); return `${c.display}/${c.visibility}/${c.opacity}`; };
+    const ctl = [...m.querySelectorAll('input:not([hidden]), button')].slice(0, 4)
+      .map(e => `${e.tagName}#${e.id || ''} tabIndex=${e.tabIndex} style=${cs(e)} rect=${Math.round(e.getBoundingClientRect().top)},${Math.round(e.getBoundingClientRect().height)}`);
+    return JSON.stringify({ overlay: cs(m.parentElement), modal: cs(m), modalRect: Math.round(m.getBoundingClientRect().top), scroll: [m.scrollHeight, m.clientHeight],
+      tabbable: window.axe.utils.getFlattenedTree ? (() => { const vn = window.axe.utils.getNodeFromTree(m); return vn && vn.tabbableElements ? vn.tabbableElements.length : 'n/a'; })() : 'n/a', ctl });
+  }).catch(e => 'diag failed: ' + e.message));
 }
 
 test('a11y: WCAG 2.1 AA scan of all main screens (light + dark)', async ({ page, drive, app }, info) => {

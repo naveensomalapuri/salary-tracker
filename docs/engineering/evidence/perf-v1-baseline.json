@@ -1,0 +1,11 @@
+{
+  "splash_ready_ms": 2835,
+  "signin_to_month_loaded_ms": 123,
+  "dashboard_render_1500_rows_ms": 1.1,
+  "js_heap_mb_1500_rows": null,
+  "variable_sheet_1500_rows_ms": 2044,
+  "filter_1500_rows_ms": 86,
+  "month_switch_ms": 397,
+  "variable_sheet_150_rows_ms": 266,
+  "variable_sheet_150_rows_html_ms": 16
+}

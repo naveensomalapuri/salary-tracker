@@ -165,3 +165,53 @@ BUG-002's test didn't isolate the backdrop fix → added BUG-002b. BUG-005's tes
 | OPEN-08 | P3 | Toast overlaps the header on narrow screens | Cosmetic, transient. |
 | OPEN-09 | P3 | Drive folder id / file ids from Settings are put into query strings / URL paths unescaped | Only the user's own input reaches them; low value. |
 | OPEN-10 | P3 | `toNum` stays lenient when reading existing files (`"12abc"` in a hand-edited file reads as 12) | Deliberate, to keep old files loadable; new input is strict. |
+
+## V2 (branch `product/salary-tracker-v2`)
+
+Each bug was reproduced, then a test was written that **fails before the fix** and passes after it. Each fix was then reviewed independently.
+
+| ID | Sev | Bug | Root cause | Fix · test | Status |
+|---|---|---|---|---|---|
+| V2-BUG-01 | P2 | A save from another device that landed *while this month was loading* was not detected, so the next Save replaced it silently. | Content was read before the version, so we held old content with the new version. | The version is read before the content (`driveGetFileMeta` first); the master editor does the same. CNF-03. | Fixed |
+| V2-BUG-02 | P2 | Carry-over rewrote the previous month without checking whether it was saved elsewhere in the meantime. | There was no version check on the carry-source write. | `uploadCarrySource` checks `headRevisionId` and skips the write, saying so; `_carriedFromId` prevents duplicates. CNF-05. | Fixed |
+| V2-BUG-03 | P3 | Buttons with a `hidden` attribute stayed visible ("Load latest" shown while there were unsaved edits). | `.btn{display:inline-flex}` overrode `[hidden]`. | Global `[hidden]{display:none!important}`. CNF-04. | Fixed |
+| V2-BUG-04 | P2 (found in review) | The trend history query matched nothing on real Drive. | Drive's `contains` is prefix-only; the fake Drive did substring matching and hid it. | Exact-name query; the fake Drive now matches prefixes. INS-01 fails on the old query. | Fixed |
+| V2-BUG-05 | P3 | A tapped tab could stay half-hidden under the phone strip's fade. | `scroll-snap` pulled the scroll position back to the nearest snap point. | The strip scrolls to the tab's own snap position; the page itself never scrolls. UI-V2-01. | Fixed |
+| DEFECT-03 | P3 | The usage % showed "-0.0%" or "-500.0%" with a hyphen, and the bar width could be negative. | The standard formatter wasn't used. | `pctText`; bar kept between 0 and 100. | Fixed |
+| DEFECT-04 | P3 | "−500" (U+2212, the app's own minus sign) in a hand-edited file was read as ₹0. | The parser didn't recognise U+2212. | U+2212 is normalised to "-". | Fixed |
+| DEFECT-05 | P3 | Validation used the unrounded value, so "100.004" was rejected against 100. | Unrounded comparison. | Values are compared in paise. | Fixed |
+| DEFECT-06 | P3 | A staged row with target "fixed" (lower case) was carried into Variable. | Case-sensitive lookup. | `sameText` lookup. | Fixed |
+| DEFECT-07 | P3 | A rate written as "@ 9%" was read as 0, so the loan dropped out of the average interest. | `parseFloat` on the whole text. | `rateNum` takes the first number. | Fixed |
+| DEFECT-01 | P3 | Totals are exact only up to about ₹70.37 trillion, not the ₹90 trillion documented. | Documentation. | A single amount is capped at ₹1,00,000 crore. | Open (doc) |
+| DEFECT-02 | P3 | Exact .x5 ties in percentages round inconsistently. | Binary floating point in `toFixed`. | Owner decision A-1 (2026-12-28): all displayed percentages computed exactly from paise, ties half away from zero. A-2: exactly 40% EMI is Within. Former todo tests now pass. | Fixed |
+| SEC-V2-03…08 | Low/Info | See V2_SECURITY_REVIEW.md | | | Fixed |
+| SEC-V2-01 | Medium | Full `drive` scope with no full CSP | | | **Open — owner decision** |
+| OPEN-07, OPEN-09 | — | Updated: a minimal CSP was added, and IDs are now validated and escaped (SEC-V2-03). | | | Partly fixed |
+
+### Found by the independent V2 release audit (all fixed; tests in `tests/e2e/v2-audit.spec.mjs`)
+
+Each test below was confirmed to fail on commit 56705b9 and to pass after the fix.
+
+| ID | Sev | Bug | Fix · test |
+|---|---|---|---|
+| AUD-V2-01 | **Blocker** | Carry-over downloaded the previous month's content before reading its version. A save from another device landing in between was then treated as already seen and overwritten. If reading the version failed, the write went ahead with no check at all. | `loadPreviousMonth` reads the version first. `uploadCarrySource` never writes without a known version. Tests: AUD-V2-01 and 01b, plus unit "V2 audit #1". |
+| AUD-V2-02 | High | Re-saving a goal after a conflict used its list position. If the other device had added a goal, the wrong goal was overwritten. The budget form likewise re-submitted values from before the reload. | Goals are found by id, and goals without one get an id when the plan is read. Editors record the plan version they opened on. If the plan was reloaded since, Save and Delete refuse and refill the form with the latest values. Tests: AUD-V2-02 and 02b. |
+| AUD-V2-03 | High | After signing out and in with another account, Insights showed the first account's budgets, goals and earlier-month totals. | `resetPlanState()` runs on sign-out. Plan loads are sequenced so only the newest one applies, and a write that finishes after sign-out changes nothing. Test: AUD-V2-03. |
+| AUD-V2-04 | Medium (existed before V2) | The carry-over auto-save wrote this month without checking whether it had been saved elsewhere since loading. | The version is checked first. If it changed, the carried rows stay unsaved and the normal Save, which asks before overwriting, takes over. Test: unit "V2 audit #4". |
+| AUD-V2-05 | Low | Two plan loads could run at once and finish out of order. | Only the newest load (`planLoadSeq`) applies. |
+| MUT-01/02 | Test gap | The mutation run showed two guards with no test: the stale-search guard and the `loadSeq++` on sign-out. They became partly redundant when V2 started reading the version first. | MUT-after-search and MUT-signOut, each confirmed to fail against its mutant. |
+| V2-BUG-06 | P3 (WebKit only) | After the goal form was refilled with the latest values, Safari still showed the value the user had typed, while the attribute and Drive held the latest one. | `syncInputValues()` sets each input's value after rebuilding the form. Caught by AUD-V2-02 on desktop and mobile WebKit. |
+| MUT-03/04 | Test gap | Mutation round 2 found two untested guards: "plan never duplicated" (a plan created on another device after we looked) and "newest plan load wins". | MUT-plan-create and MUT-plan-load-order, each confirmed to fail against its mutant. |
+
+### Found by independent re-audits of the audit fixes (all fixed)
+
+Each test was confirmed to fail on the code before its fix.
+
+| ID | Sev | Bug | Fix · test |
+|---|---|---|---|
+| REAUD-1 | High | Pressing Save again while the conflict reload was still running overwrote the other device's plan. The check ran against the version the reload had just fetched. | A plan write records the plan version it was made against when it is queued. It is refused if the plan was re-read, saved, or still loading. Tests: REAUD-1 (e2e) and REAUD-3b (unit). |
+| REAUD-2 | Medium | An earlier-months load of the previous account that finished after another account signed in showed its totals. | `historySeq`, bumped on sign-out, means only the newest load writes results. Test: REAUD-2. |
+| REAUD-3 | Medium | A plan write still queued at sign-out could run against the next account's Drive. | The account epoch is captured when the write is queued. Test: REAUD-3 (unit). |
+| REAUD-4/6 | Low–Medium | Ids for goals without one were random on each read, giving a wrong "deleted elsewhere" message. Duplicate ids weren't separated. A goal added by hand could take a saved goal's id. | Ids are now derived from the goal's name. Saved ids are claimed first, and duplicates get a valid `_dN` suffix. Tests: REAUD-4 and REAUD-6. |
+| REAUD-5 | Low | If this month's version check failed during carry-over, carried rows stayed in memory without being marked unsaved. | The check now runs before any row is added. Test: REAUD-5 (unit). |
+| REAUD-7 | Low | If the plan reloaded while the "Delete goal?" confirmation was open, the delete went ahead against data the user hadn't seen. | The delete is refused if the plan changed during the dialog. The refusal message no longer blames "Drive" when the change came from this device's own earlier save. |

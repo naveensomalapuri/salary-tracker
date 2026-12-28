@@ -2,7 +2,7 @@
 
 Business definitions come from README.md "Dashboard Logic" (the only stated requirements). Source references are to `script.js` on the working branch (line numbers are approximate after the round-2 fixes; function names are authoritative).
 
-**Global precision / rounding policy (all F-IDs):** amounts are stored as strings. `toPaise` strips `₹`, commas and spaces and converts the **decimal digits as written** to integer paise, rounding **half away from zero** on the third decimal (no binary floating-point step; numbers go through their shortest round-trip decimal string). Sums and differences are integer paise (`sum`, `addMoney`), exact while totals stay below 2^53 paise (≈ ₹90 trillion); user input is capped at ₹1,00,000 crore per entry so month totals stay far inside that. Non-decimal legacy text in hand-edited files (e.g. `"12abc"`) falls back to the lenient `toNum` read. Percentages are floats, displayed with `toFixed`. Display: `fmt` → `₹` + en-IN grouping + 2 decimals; negatives as `−₹`.
+**Global precision / rounding policy (all F-IDs):** amounts are stored as strings. `toPaise` strips `₹`, commas and spaces and converts the **decimal digits as written** to integer paise, rounding **half away from zero** on the third decimal (no binary floating-point step; numbers go through their shortest round-trip decimal string). Sums and differences are integer paise (`sum`, `addMoney`), exact while totals stay below 2^53 paise (≈ ₹90 trillion); user input is capped at ₹1,00,000 crore per entry so month totals stay far inside that. Non-decimal legacy text in hand-edited files (e.g. `"12abc"`) falls back to the lenient `toNum` read. Percentages (decision A-1, 2026-12-28): every displayed percentage is computed **exactly** from integer paise with BigInt (`ratioText`/`pctText` on `[n, d]` ratios kept in `t.q`, budget/goal `q`) and rounded **half away from zero** at the shown precision; the float percentages remain only for bar widths, sorting and insight thresholds. Display: `fmt` → `₹` + en-IN grouping + 2 decimals; negatives as `−₹`.
 Before the fix, totals used float addition with a final `round2` — correct for normal data but with asymmetric negative rounding (BUG-010).
 
 Status: PASS = independently verified by hand vectors and/or the BigInt reference model (`tests/support/reference-model.mjs`, written from README, not from script.js).
@@ -29,7 +29,7 @@ Status: PASS = independently verified by hand vectors and/or the BigInt referenc
 | F-18 | Loans: count & EMIs this month | `computeTotals` | fixed, semifixed | loan = Loan Number set or Total Loan Amount > ₹0.00 (in paise, BUG-026); EMI = Σ amount of loans (any status) | — | 1 / 15,000 | F-18..22 | PASS |
 | F-19 | Principal remaining | L1004 | | Σ pendingAmount of loans | | 750,000 | same | PASS |
 | F-20 | % repaid | L1006 | loans with total > 0 | (Σ total − Σ pending) ÷ Σ total × 100, clamped 0–100 | | 25% | same, div-by-zero edge | PASS |
-| F-21 | EMI burden | L1008 | | EMI ÷ Expected Income × 100; flag ≥ 40% | F-04, F-18 | 27.67% | same | PASS (40% is a "common guideline" per README, not a statutory rule) |
+| F-21 | EMI burden | `computeTotals`, `emiAboveGuideline` | | EMI ÷ Expected Income × 100; flag only when **> 40%** (decision A-2, 2026-12-28: exactly 40% is Within), compared exactly as EMI × 100 > income × 40 in paise | F-04, F-18 | 27.67% | same | PASS (40% is a "common guideline" per README, not a statutory rule) |
 | F-22 | Average interest | L1011 | loans with rate>0 and pending>0 | Σ(rate × pending) ÷ Σ pending; rate parsed from text ("8.5%") | | 8.5 | same | PASS |
 | F-23 | Spending by category (+ Other) | L1014-1031, `categoryChartHtml` | Paid expense rows | Group by trimmed lower-case category (blank → Uncategorized), sub-group by subcategory, drop ≤ 0, sort desc; > 8 groups → top 7 + "Other (n)" | F-05 | Σ categories = Expenses Paid (property); Other = 600.03 | F-23, identity, J-01, J-15 | PASS (see OPEN-03 for negative inputs) |
 | F-24 | Due date parsing | `parseDueDate` L1061 | Date To Pay / Due Date | yyyy-mm-dd, dd/mm/yyyy (also `.`/`-`), or day-of-month in viewed month clamped to month end; impossible dates → none | — | table in tests | F-24 | PASS |
@@ -44,3 +44,21 @@ Status: PASS = independently verified by hand vectors and/or the BigInt referenc
 ## Payroll & tax
 
 Not implemented anywhere in the code (no basic/gross/net salary derivation, PF, ESI, professional tax, TDS, regimes, FY logic). Salary is a user-entered income amount. Nothing statutory to verify; no rules were invented.
+
+## V2 additions (branch `product/salary-tracker-v2`)
+
+- **F-32 … F-39.** These are baseline calculations that were not registered before. The independent audit found and verified them;
+  the inventory, hand vectors and results are in [V2_FINANCIAL_VERIFICATION.md](V2_FINANCIAL_VERIFICATION.md).
+  The audit counted 39 calculations in total. Some line numbers in this table are out of date, but the function names are correct.
+- **Audit defects:**
+  - **DEFECT-03 … 07 fixed.** Each now has a mandatory test that failed before the fix:
+    - DEFECT-03: the usage % uses `pctText` and the bar stays between 0 and 100.
+    - DEFECT-04: "−" (U+2212) is parsed as a minus sign.
+    - DEFECT-05: validation runs after rounding to paise.
+    - DEFECT-06: the carry-over target is matched case-insensitively.
+    - DEFECT-07: the interest rate is the first number in the text, via `rateNum`. This affects F-22 for values like "@ 9%". Values like "8.5%" and "9% p.a." are unchanged.
+  - **DEFECT-01 open.** Totals are exact up to about ₹70.37 trillion, not the ₹90 trillion stated above. This is documentation only: a single amount is capped at ₹1,00,000 crore.
+  - **DEFECT-02 fixed (2026-12-28).** Owner decision A-1: deterministic decimal-safe rounding, ties half away from zero. All displayed percentages now use exact paise ratios; the former `todo` tests are real tests and pass. Owner decision A-2: exactly 40% EMI burden is Within.
+- **V2-01 … V2-10:** budget vs actual, savings goals, trends and insights. The definitions are in [V2_ANALYTICS_SPEC.md](V2_ANALYTICS_SPEC.md),
+  and they are tested by tests/unit/v2-analytics.test.mjs and tests/e2e/v2-insights.spec.mjs. All V2 formulas reuse F-01 … F-31.
+  They change none of them.

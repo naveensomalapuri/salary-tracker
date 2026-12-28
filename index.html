@@ -3,9 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Minimal CSP: blocks plugins, <base> hijacking and form posts. Script/connect limits need a
+     real-device Google sign-in test first (docs/engineering/V2_SECURITY_REVIEW.md, SEC-V2-01). -->
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Salary Tracker – Naveen Somalapuri</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-<link rel="stylesheet" href="styles.css?v=20261227c">
+<link rel="stylesheet" href="styles.css?v=20261228v2">
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" integrity="sha384-w9ufcIOKS67vY4KePhJtmWDp4+Ai5DMaHvqqF85VvjaGYSW2AhIbqorgKYqIJopv" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css" integrity="sha384-Br8U8P7zdzdZpqG+mfsw0m5gjgW15s3hAWgvk3K02ElfCYeOcWdLdXqixmQQTCmG" crossorigin="anonymous">
 <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
@@ -62,6 +65,7 @@
     <div class="tab-nav-wrap">
       <nav class="tab-nav">
         <button class="tab-btn active"  onclick="switchTab('dashboard')">Dashboard</button>
+        <button class="tab-btn"         onclick="switchTab('insights')">Insights</button>
         <button class="tab-btn"         onclick="switchTab('income')">Income</button>
         <button class="tab-btn"         onclick="switchTab('savings')">Savings</button>
         <button class="tab-btn"         onclick="switchTab('fixed')">Fixed Exp</button>
@@ -80,6 +84,13 @@
     <button type="button" class="btn btn-primary btn-sm" onclick="reconnectGoogle()">Continue</button>
   </div>
 
+  <div class="session-bar remote-bar" id="remoteBar" role="status" hidden>
+    <i data-icon="history" aria-hidden="true"></i>
+    <span class="session-text" id="remoteText"></span>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="downloadDriveCopy()"><i data-icon="download"></i> Drive copy</button>
+    <button type="button" class="btn btn-primary btn-sm" id="remoteLoad" onclick="loadLatest()">Load latest</button>
+  </div>
+
   <div class="content" id="content"></div>
 
   <div class="sync-bar" id="syncBar" role="region" aria-label="Unsaved changes">
@@ -95,9 +106,17 @@
   <div class="modal">
     <div class="modal-handle"></div>
     <h2 class="modal-title"><i data-icon="settings"></i> Settings</h2>
+    <section class="settings-group" aria-labelledby="setDataTitle">
+    <h3 class="settings-group-title" id="setDataTitle">Master template &amp; backups</h3>
     <button class="btn btn-secondary btn-block" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
     <button class="btn btn-secondary btn-block" onclick="downloadMonthJson()"><i data-icon="save"></i> Download this month (JSON backup)</button>
     <p class="form-hint">Saves a copy of the open month to this device — the same JSON that Save writes to Drive, including any unsaved changes. Nothing is uploaded.</p>
+    <button class="btn btn-secondary btn-block" onclick="startRestore()"><i data-icon="history"></i> Restore from a backup file…</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden onchange="onRestoreFile(this)">
+    <p class="form-hint">Shows what would change first. The backup only replaces the open month as unsaved changes — Save to keep it, Discard to undo.</p>
+    </section>
+    <section class="settings-group" aria-labelledby="setDriveTitle">
+    <h3 class="settings-group-title" id="setDriveTitle">Google Drive connection</h3>
     <div class="info-box">
       <strong><i data-icon="clipboard"></i> One-time setup:</strong>
       <ol>
@@ -120,6 +139,7 @@
       <input type="text" class="form-input" id="cfgFolderId" placeholder="1FpSq1CK...">
       <p class="form-hint">Drive folder URL → copy ID after /folders/</p>
     </div>
+    </section>
     <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeModal('settingsModal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSettings()"><i data-icon="save"></i> Save</button>
@@ -175,6 +195,46 @@
   </div>
 </div>
 
+<!-- RESTORE PREVIEW MODAL -->
+<div class="modal-overlay" id="restoreModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="history"></i> Restore from backup?</h2>
+    <div id="restoreBody"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="cancelRestore()">Cancel</button>
+      <button class="btn btn-primary" id="restoreConfirm" onclick="applyRestore()"><i data-icon="check"></i> Restore as unsaved changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- BUDGETS MODAL -->
+<div class="modal-overlay" id="budgetModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="gauge"></i> Monthly budgets</h2>
+    <div id="budgetForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('budgetModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveBudgets()"><i data-icon="save"></i> Save budgets</button>
+    </div>
+  </div>
+</div>
+
+<!-- GOAL MODAL -->
+<div class="modal-overlay" id="goalModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="target"></i> <span id="goalModalTitle">Savings goal</span></h2>
+    <div id="goalForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-danger" id="goalDelete" onclick="deleteGoal()"><i data-icon="trash"></i> Delete</button>
+      <button class="btn btn-secondary" onclick="closeModal('goalModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveGoal()"><i data-icon="save"></i> Save goal</button>
+    </div>
+  </div>
+</div>
+
 <!-- CONFIRM MODAL (used for delete/add → master sync prompts) -->
 <div class="modal-overlay" id="confirmModal">
   <div class="modal confirm-modal">
@@ -191,6 +251,6 @@
 <!-- TOAST -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="script.js?v=20261227c"></script>
+<script src="script.js?v=20261228v2"></script>
 </body>
 </html>

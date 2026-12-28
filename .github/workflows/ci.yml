@@ -1,0 +1,80 @@
+# Quality gates for every push and pull request. Free on GitHub-hosted runners for public repos.
+# Read-only: this workflow never deploys (GitHub Pages still builds from `main` as before) and
+# never talks to Google — every Drive/sign-in test runs against the in-test fake.
+name: CI
+
+on:
+  push:
+    branches: [main, 'product/**', 'fix/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint · build validation · unit & financial tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint + build validation (syntax, inline handlers resolve, external resources pinned with SRI)
+        run: npm run lint
+      - name: Unit tests (financial formulas, reference model, Drive/sign-in logic, V2 analytics)
+        run: npm run test:unit
+
+  browser:
+    name: Browser regression (${{ matrix.browsers }})
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browsers: chromium
+            projects: --project=desktop-chromium --project=mobile-chromium
+            install: chromium
+          # one engine per runner: three projects on one 2-vCPU runner took ~15 min and timed out
+          # under load (WebKit), so Firefox and WebKit get their own jobs
+          - browsers: firefox
+            projects: --project=desktop-firefox
+            install: firefox
+          - browsers: webkit
+            projects: --project=desktop-webkit --project=mobile-webkit
+            install: webkit
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps ${{ matrix.install }}
+      - name: Browser tests (fake Google Drive — not proof of real Drive behaviour)
+        run: npx playwright test ${{ matrix.projects }}
+        env:
+          BROWSERS: all
+      - name: Upload report on failure (synthetic test data only)
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-${{ matrix.browsers }}
+          path: test-results/
+          retention-days: 7

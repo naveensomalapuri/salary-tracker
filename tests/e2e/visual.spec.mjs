@@ -87,6 +87,15 @@ for (const size of SIZES) {
       expect(clipped, 'clipped money values').toEqual([]);
       await shot('02-dashboard');
 
+      // Insights (V2): trend + insights; a plan with budgets and a goal is seeded below for this screen
+      drive.put('Salary_Tracker_Plan.json', { _schema: 1, budgets: { sections: { variable: '15000', semifixed: '26000' }, categories: [{ name: 'Food', limit: '5000' }] },
+        goals: [{ id: 'g1', name: 'Emergency fund', target: '300000', saved: '120000', targetDate: '2026-12', monthly: '20000' }] });
+      await app.tab('Insights');
+      await expect(page.locator('.goal-card')).toBeVisible();
+      await expect(page.locator('#content')).not.toContainText('Reading earlier months');
+      await noPageOverflow('insights');
+      await shot('02b-insights');
+
       for (const [tab, file] of [['Income', '03-income'], ['Fixed Exp', '04-fixed'], ['Variable', '05-variable'], ['Lending', '06-lending'], ['Next Month', '07-nextmonth']]) {
         await app.tab(tab);
         if (!(await app.isMobile())) await expect(page.locator('.dataTables_wrapper #dataTable')).toBeVisible();
