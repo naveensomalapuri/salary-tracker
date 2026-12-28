@@ -129,8 +129,9 @@ test('INS-05 a broken plan file is reported, never replaced or duplicated', asyn
   seed(drive, { plan: { budgets: [] } });
   await openInsights(page, app);
   await expect(page.locator('#content')).toContainText(`Couldn't read your plan: ${PLAN} is not usable: "budgets" must be an object`);
-  await expect(page.getByRole('button', { name: /budgets/i })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add goal' })).toHaveCount(0);
+  // no plan editors are offered on the page (the closed budget dialog's own Save button doesn't count)
+  await expect(page.locator('#content').getByRole('button', { name: /budgets/i })).toHaveCount(0);
+  await expect(page.locator('#content').getByRole('button', { name: 'Add goal' })).toHaveCount(0);
   expect(writes(drive)).toEqual([]);
   expect(drive.byName(PLAN)).toHaveLength(1);
 });

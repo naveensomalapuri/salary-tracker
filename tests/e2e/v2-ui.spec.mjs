@@ -30,3 +30,19 @@ test('UI-V2-02 dashboard reads in the same order it is shown: key figures, then 
   });
   expect(order).toEqual({ domFirst: true, shownFirst: true });
 });
+
+test('UI-V2-03 dialogs: closed ones are inert; an opened dialog\'s fields are visible and keyboard-focusable', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  expect(await page.evaluate(() => [...document.querySelectorAll('.modal-overlay:not(.open)')].every(m => m.inert))).toBe(true);
+  await page.locator('[title="Settings"]').click();
+  await expect(page.locator('#settingsModal')).toHaveClass(/open/);
+  const fields = await page.evaluate(() => ['cfgClientId', 'cfgMasterId', 'cfgFolderId'].map(id => {
+    const el = document.getElementById(id); el.focus();
+    return [id, getComputedStyle(el).visibility, document.activeElement === el, el.closest('[inert]') === null];
+  }));
+  expect(fields).toEqual([['cfgClientId', 'visible', true, true], ['cfgMasterId', 'visible', true, true], ['cfgFolderId', 'visible', true, true]]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settingsModal')).not.toHaveClass(/open/);
+  expect(await page.evaluate(() => document.getElementById('settingsModal').inert)).toBe(true);
+});

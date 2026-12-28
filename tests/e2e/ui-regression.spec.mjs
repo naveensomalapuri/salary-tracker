@@ -56,7 +56,9 @@ test('KB-01 keyboard: header, tabs and dialogs are reachable, focus is visible, 
   await expect(page.locator('#cfgClientId')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#settingsModal')).not.toHaveClass(/open/);
-  await expect(page.locator('#cfgClientId')).toBeHidden();
+  // closed dialogs are inert: transparent, not clickable, not focusable, out of the accessibility tree
+  expect(await page.evaluate(() => { const el = document.getElementById('cfgClientId'); el.focus();
+    return [document.getElementById('settingsModal').inert, document.activeElement === el]; })).toEqual([true, false]);
   expect(app.consoleErrors).toEqual([]);
 });
 
