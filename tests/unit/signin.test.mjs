@@ -13,7 +13,7 @@ function withFakeGis(app) {
   app.google = { accounts: { oauth2: {
     initTokenClient(cfg) {
       gis.clients.push(cfg); gis.last = cfg;
-      return { requestAccessToken() { gis.requests++; } };
+      return { requestAccessToken(opts) { gis.requests++; gis.opts = opts; } };
     },
     revoke() {},
   } } };
@@ -163,6 +163,91 @@ describe('A. Expired session inside a tap renews in place (review fix)', () => {
     const before = gis.requests;
     await assert.rejects(app.ensureFreshToken(), /session expired/i);
     assert.equal(gis.requests, before);
+  });
+});
+
+describe('P1 delete/master: a renewal must stay on the same Google account', () => {
+  // Drive's "about" answers with the account the token belongs to
+  const emails = { 'tok-1': 'Owner@Example.com', 'tok-same': 'owner@example.com', 'tok-other': 'someone.else@example.com' };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  async function signedIn(aboutWorks = true) {
+    const app = loadApp();
+    const gis = withFakeGis(app);
+    app.onSignedIn = () => {};
+    app.fetch = async (url, opts) => {
+      assert.match(url, /\/drive\/v3\/about/);
+      if (!aboutWorks) throw new Error('offline');
+      const tok = opts.headers.Authorization.replace('Bearer ', '');
+      return { ok: true, json: async () => ({ user: { emailAddress: emails[tok] } }) };
+    };
+    app.handleGoogleSignIn();
+    gis.last.callback({ access_token: 'tok-1', expires_in: 3600 });
+    await tick(); await tick();
+    app.__set('tokenExpiresAt', Date.now() - 1);
+    app.navigator = { userActivation: { isActive: true } };
+    return { app, gis };
+  }
+
+  test('the account is remembered and renewals ask Google for it (login_hint)', async () => {
+    const { app, gis } = await signedIn();
+    assert.equal(app.__get('signedInEmail'), 'owner@example.com');
+    const p = app.ensureFreshToken();
+    assert.deepEqual({ ...gis.opts }, { prompt: '', login_hint: 'owner@example.com' });
+    gis.last.callback({ access_token: 'tok-same', expires_in: 3600 });
+    await p;
+    assert.equal(app.__get('accessToken'), 'tok-same');
+  });
+
+  test('a renewal for another account is refused: token not used, request fails with both accounts named, edits kept', async () => {
+    const { app, gis } = await signedIn();
+    app.__set('hasChanges', true);
+    const p = app.ensureFreshToken();
+    gis.last.callback({ access_token: 'tok-other', expires_in: 3600 });
+    await assert.rejects(p, /someone\.else@example\.com.*owner@example\.com/);
+    assert.equal(app.__get('accessToken'), 'tok-1');
+    assert.ok(app.__get('tokenExpiresAt') < Date.now(), 'still expired, so nothing proceeds');
+    assert.equal(app.__get('hasChanges'), true);
+    assert.equal(app.document.getElementById('sessionBar').hidden, false);
+  });
+
+  test('"Continue" with another account is refused the same way', async () => {
+    const { app, gis } = await signedIn();
+    app.reconnectGoogle();
+    gis.last.callback({ access_token: 'tok-other', expires_in: 3600 });
+    await tick(); await tick();
+    assert.equal(app.__get('accessToken'), 'tok-1');
+    assert.match(app.__toasts.at(-1).msg, /someone\.else@example\.com/);
+  });
+
+  test('an older, slower account check cannot override a newer token', async () => {
+    const { app, gis } = await signedIn();
+    let releaseSlow;
+    const fast = app.fetch;
+    app.fetch = async (url, opts) => {
+      if (opts.headers.Authorization === 'Bearer tok-other') await new Promise(r => { releaseSlow = r; });
+      return fast(url, opts);
+    };
+    app.reconnectGoogle();
+    gis.last.callback({ access_token: 'tok-other', expires_in: 3600 });   // wrong account, check is slow
+    app.reconnectGoogle();
+    gis.last.callback({ access_token: 'tok-same', expires_in: 3600 });    // right account, check is fast
+    await tick(); await tick();
+    assert.equal(app.__get('accessToken'), 'tok-same');
+    const toasts = app.__toasts.length;
+    releaseSlow(); await tick(); await tick();
+    assert.equal(app.__get('accessToken'), 'tok-same');
+    assert.equal(app.__toasts.length, toasts, 'no late "wrong account" message');
+    assert.equal(app.document.getElementById('sessionBar').hidden, true);
+  });
+
+  test('if the account cannot be checked at all, sign-in still works (no lock-out)', async () => {
+    const { app, gis } = await signedIn(false);
+    assert.equal(app.__get('signedInEmail'), '');
+    const p = app.ensureFreshToken();
+    assert.deepEqual({ ...gis.opts }, { prompt: '' });
+    gis.last.callback({ access_token: 'tok-same', expires_in: 3600 });
+    await p;
+    assert.equal(app.__get('accessToken'), 'tok-same');
   });
 });
 

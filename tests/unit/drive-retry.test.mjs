@@ -60,9 +60,19 @@ describe('I. Drive retry policy', () => {
     await assert.rejects(app.driveCreateJson('X.json', {}, 'folder'), /Create failed: 503/);
     assert.equal(calls.length, 1);
   });
+  test('P1: a rate-limit 403 is reported as "busy", never as access denied or missing', async () => {
+    const a = appWithFetch([rateLimit, rateLimit, rateLimit, rateLimit, rateLimit, rateLimit, rateLimit, rateLimit]);
+    const e = await a.app.driveDownloadText('id1', 'master.json').catch(x => x);
+    assert.match(e.message, /busy.*\(403\)/); assert.doesNotMatch(e.message, /denied|not found|can.t be opened/i);
+    const b = appWithFetch([rateLimit]);
+    await assert.rejects(b.app.driveUploadJson('f', {}, 'master.json'), /busy/);
+    assert.equal(b.calls.length, 1, 'still never retried');
+    const c = appWithFetch([forbidden, forbidden]);
+    await assert.rejects(c.app.driveDownloadText('id3', 'master.json'), /Access denied \(403\) to master\.json/);
+  });
   test('download: acknowledgeAbuse second try only after a 403', async () => {
     const a = appWithFetch([{ status: 404 }]);
-    await assert.rejects(a.app.driveDownloadText('id1'), /not found \(404\)/);
+    await assert.rejects(a.app.driveDownloadText('id1'), /can.t be opened \(404\)/);
     assert.equal(a.calls.length, 1);
     const b = appWithFetch([forbidden, { status: 200, body: { ok: 1 } }]);
     assert.equal(await b.app.driveDownloadText('id2'), '{"ok":1}');

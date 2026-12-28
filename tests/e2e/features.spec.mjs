@@ -242,7 +242,7 @@ test('FEAT-I transient Drive read errors are retried; saves, creating a file and
   expect(drive.byName('April-2026_Salary_Tracker.json')).toHaveLength(0);
   // "not found" is final: one request, no acknowledgeAbuse second try
   const downloads = () => drive.log.filter(l => l.kind === 'download' && l.id === 'missing-id').length;
-  await expect(page.evaluate(() => driveDownloadText('missing-id'))).rejects.toThrow(/not found \(404\)/);
+  await expect(page.evaluate(() => driveDownloadText('missing-id'))).rejects.toThrow(/can.t be opened \(404\)/);
   expect(downloads()).toBe(1);
 });
 
