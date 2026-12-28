@@ -772,7 +772,8 @@ async function migrateFromPreviousMonth(prev) {
 
     let migrated = 0;
     staged.forEach(src => {
-      const targetKey = NEXTMONTH_TARGET_MAP[src.targetSection] || 'variable';
+      // matched like status is: case and stray spaces don't matter (DEFECT-06)
+      const targetKey = NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
       // Hand-edited staged rows may lack an _id — give them one (saved with the source
@@ -1371,9 +1372,14 @@ function exportExcel() {
 
 // ── MATH HELPERS ─────────────────────────────────────────────────────────
 // Amounts are stored as strings and may be hand-edited in master.json ("1,250", "₹500", " 300 ")
+// Interest rates are free text ("8.5%", "9% p.a.", "@ 9%"): the first number written is the rate (DEFECT-07)
+function rateNum(v) {
+  const m = /\d+(?:\.\d+)?|\.\d+/.exec(String(v ?? '').replace(/,/g, ''));
+  return m ? Number(m[0]) : 0;
+}
 function toNum(v) {
   if (typeof v === 'number') return isFinite(v) ? v : 0;
-  const n = parseFloat(String(v ?? '').replace(/[₹,\s]/g, ''));
+  const n = parseFloat(String(v ?? '').replace(/\u2212/g, '-').replace(/[₹,\s]/g, ''));
   return isFinite(n) ? n : 0;
 }
 // Strict check for what a user may type into an amount field: ₹ and spaces allowed, a
@@ -1393,7 +1399,8 @@ const MAX_AMOUNT = 1e12;   // ₹1,00,000 crore
 // Numbers are first turned into their shortest round-trip decimal string (0.1+0.2 →
 // "0.30000000000000004" → 30). Exact while the result is below 2^53 paise.
 function toPaise(v) {
-  let s = typeof v === 'number' ? (isFinite(v) ? String(v) : '0') : String(v ?? '').replace(/[₹,\s]/g, '');
+  // "−" (U+2212) is the minus this app displays — a hand-edited file may contain it (DEFECT-04)
+  let s = typeof v === 'number' ? (isFinite(v) ? String(v) : '0') : String(v ?? '').replace(/\u2212/g, '-').replace(/[₹,\s]/g, '');
   const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || (m[2] === '' && !m[3])) {              // exponent form or a lenient legacy read ("12abc")
     const n = toNum(v);
@@ -1483,7 +1490,7 @@ function computeTotals(d = data) {
   // (amounts are judged after rounding to paise, like every other money value: "0.001" is ₹0.00)
   const loans = LOAN_SECTIONS.flatMap(k => (d[k] || []).filter(r => String(r.loanNumber ?? '').trim() !== '' || toPaise(r.totalLoanAmount) > 0));
   const withTotal = loans.filter(r => toPaise(r.totalLoanAmount) > 0);
-  const rated     = loans.filter(r => toNum(r.interestRate) > 0 && toPaise(r.pendingAmount) > 0);
+  const rated     = loans.filter(r => rateNum(r.interestRate) > 0 && toPaise(r.pendingAmount) > 0);
   t.loanCount     = loans.length;
   t.emi           = sum(loans, 'amount');
   t.loanRemaining = sum(loans, 'pendingAmount');
@@ -1493,7 +1500,7 @@ function computeTotals(d = data) {
   t.emiPct        = t.incomeExpected > 0 ? t.emi / t.incomeExpected * 100 : null;
   // Interest rate weighted by what's still outstanding ("8.5%", "8.5 % p.a." → 8.5)
   const ratedBase = sum(rated, 'pendingAmount');
-  t.loanRate      = ratedBase > 0 ? rated.reduce((s, r) => s + toNum(r.interestRate) * toNum(r.pendingAmount), 0) / ratedBase : null;
+  t.loanRate      = ratedBase > 0 ? rated.reduce((s, r) => s + rateNum(r.interestRate) * toNum(r.pendingAmount), 0) / ratedBase : null;
 
   // Where the money went: paid expenses grouped by Category (case-insensitive), with Subcategory detail
   const groups = new Map();
@@ -1586,7 +1593,7 @@ function noFileCardHtml() {
 
 function renderDashboard(c) {
   const t = computeTotals();
-  const usedBar = t.usedPct === null ? 0 : Math.min(100, t.usedPct);  // bar is capped, the % text is not
+  const usedBar = t.usedPct === null ? 0 : Math.max(0, Math.min(100, t.usedPct));  // bar is kept in 0–100, the % text is not (DEFECT-03)
   const over    = t.usedPct !== null && t.usedPct > 100;
 
   const noFile = noFileCardHtml();
@@ -1605,7 +1612,7 @@ function renderDashboard(c) {
         <div class="hero-usage">
           <div class="panel-row">
             <span>Spent + Saved vs Income Received</span>
-            <strong>${t.usedPct === null ? '—' : t.usedPct.toFixed(1)+'%'}</strong>
+            <strong>${pctText(t.usedPct)}</strong>
           </div>
           <div class="progress-bar" role="presentation"><div class="progress-fill" style="width:${usedBar}%"></div></div>
           ${over ? `<div class="over-note">${icon('alertCircle')} Over by ${fmt(-t.net)} — more spent/saved than received</div>` : ''}
@@ -2153,11 +2160,12 @@ function validateEdit(key, row, field, value) {
   if (!isMoneyText(value)) return 'Please enter a valid number';
   if (toNum(value) < 0) return `${col.label.replace(/\s*\(₹\)/, '')} can't be negative`;
   if (toNum(value) > 0 && toPaise(value) === 0) return `${col.label.replace(/\s*\(₹\)/, '')} is less than ₹0.01`;
-  if (toNum(value) > MAX_AMOUNT) return `${col.label.replace(/\s*\(₹\)/, '')} is too large (max ${fmt(MAX_AMOUNT)})`;
+  if (toPaise(value) > MAX_AMOUNT * 100) return `${col.label.replace(/\s*\(₹\)/, '')} is too large (max ${fmt(MAX_AMOUNT)})`;
   if (key === 'lending' && (field === 'amount' || field === 'returned')) {
-    const amount   = field === 'amount'   ? toNum(value) : toNum(row.amount);
-    const returned = field === 'returned' ? toNum(value) : toNum(row.returned);
-    if (returned > amount) return `Returned (${fmt(returned)}) can't be more than Amount (${fmt(amount)})`;
+    // compared after rounding to paise, as they are stored (DEFECT-05)
+    const amount   = toPaise(field === 'amount'   ? value : row.amount);
+    const returned = toPaise(field === 'returned' ? value : row.returned);
+    if (returned > amount) return `Returned (${fmt(returned / 100)}) can't be more than Amount (${fmt(amount / 100)})`;
   }
   return '';
 }

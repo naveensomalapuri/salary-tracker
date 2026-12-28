@@ -82,8 +82,7 @@ describe('F-28 toPaise / round2 — hand vectors', () => {
       assert.equal(app.round2(s), R(P(s)), s);
     }
   });
-  test('U+2212 minus ("−500", as shown by fmt) is read as −500, not silently 0',
-    { todo: 'DEFECT-04' }, () => {
+  test('U+2212 minus ("−500", as shown by fmt) is read as −500, not silently 0', () => {
       assert.equal(app.toPaise('−500'), -50000);
       assert.equal(app.toPaise('−₹1,234.50'), -123450);
     });
@@ -272,11 +271,11 @@ describe('F-10 / F-39 dashboard usage line', () => {
     assert.equal(used(h), '120.1%');
     assert.match(h, /Over by ₹200\.50/);
   });
-  test('F-10 a ₹0.01 withdrawal against ₹1,000 income shows "0.0%", not "-0.0%"', { todo: 'DEFECT-03' }, () => {
+  test('F-10 a ₹0.01 withdrawal against ₹1,000 income shows "0.0%", not "-0.0%"', () => {
     const h = dash({ income: [{ amount: '1000', status: 'Paid' }], savings: [{ amount: '0.01', status: 'Withdrawn' }] });
     assert.equal(used(h), '0.0%');   // (0 − 0.01) ÷ 1,000 = −0.001%
   });
-  test('F-10 negative usage uses the app\'s "−" sign like every other negative figure', { todo: 'DEFECT-03' }, () => {
+  test('F-10 negative usage uses the app\'s "−" sign like every other negative figure', () => {
     const h = dash({ income: [{ amount: '100', status: 'Paid' }], savings: [{ amount: '500', status: 'Withdrawn' }] });
     assert.equal(used(h), '−500.0%');       // (expPaid 0 + netSaved −500) ÷ 100 = −500%
   });
@@ -413,7 +412,7 @@ describe('F-22 weighted average interest', () => {
     ] });
     close(t.loanRate, (9 * 100000 + 8.5 * 50000) / 150000, 'loanRate');
   });
-  test('a rate written with a prefix ("@ 9%", "p.a. 9%") is not silently dropped from the average', { todo: 'DEFECT-07' }, () => {
+  test('a rate written with a prefix ("@ 9%", "p.a. 9%") is not silently dropped from the average', () => {
     const t = totals({ fixed: [
       { amount: '1000', loanNumber: 'L', pendingAmount: '100000', interestRate: '@ 9%' },
       { amount: '500', loanNumber: 'M', pendingAmount: '50000', interestRate: '8.5%' },
@@ -458,7 +457,7 @@ describe('F-26 / F-36 next month', () => {
     assert.deepEqual(d.fixed.map(r => [r.amount, r.status]), [['₹1,000', 'Pending']]);
     assert.deepEqual(d.semifixed.map(r => [r.amount, r.status]), [['250.50', 'Pending']]);
   });
-  test('carry-over target section matches case-insensitively like status does ("fixed" → Fixed)', { todo: 'DEFECT-06' }, async () => {
+  test('carry-over target section matches case-insensitively like status does ("fixed" → Fixed)', async () => {
     const a2 = loadApp();
     a2.__set('hasChanges', true); a2.__set('data', {});
     await a2.migrateFromPreviousMonth({ id: 'p', name: 'n', label: 'December 2026', data: { nextmonth: [
@@ -485,7 +484,7 @@ describe('F-32 / F-33 amount validation and stored form', () => {
     assert.match(v('100.01', 'lending', { amount: '100' }, 'returned'), /can't be more than Amount/);
     assert.equal(v('100', 'lending', { amount: '100' }, 'returned'), '');
   });
-  test('validation judges amounts after rounding to paise, like storage does', { todo: 'DEFECT-05' }, () => {
+  test('validation judges amounts after rounding to paise, like storage does', () => {
     // "100.004" is stored as 100.00 = Amount, yet is rejected with "Returned (₹100.00) can't be more than Amount (₹100.00)"
     assert.equal(v('100.004', 'lending', { amount: '100' }, 'returned'), '');
     // "1000000000000.004" is stored as exactly the ₹1,00,000 crore cap, yet is rejected as too large
