@@ -6,6 +6,12 @@ import path from 'node:path';
 import { test, expect, masterTemplate, MASTER_ID } from './fake-google.mjs';
 
 const OUT = process.env.PERF_OUT || 'test-results/perf.json';
+// Budgets were set on a developer laptop. Shared CI runners (2 vCPU) measured ~2–5× slower — the
+// first GitHub run took 10.1 s for the 1,500-row stress sheet that renders in ~2.1 s locally — so
+// on CI every budget is scaled (default 3×). The budgets only catch gross regressions there; the
+// numbers in docs/engineering/evidence/ come from local runs.
+const SCALE = Number(process.env.PERF_BUDGET_SCALE || (process.env.CI ? 3 : 1));
+const budget = ms => ms * SCALE;
 const results = {};
 const record = (k, v) => { results[k] = Math.round(v * 10) / 10; };
 test.afterAll(() => { fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(results, null, 2)); });
@@ -43,7 +49,7 @@ test('PERF-01 load, sign-in and dashboard with a 1,500-row month', async ({ page
   record('signin_to_month_loaded_ms', Date.now() - t1);
   const dash = await page.evaluate(() => { const s = performance.now(); for (let i = 0; i < 10; i++) switchTab('dashboard'); return (performance.now() - s) / 10; });
   record('dashboard_render_1500_rows_ms', dash);
-  expect(dash).toBeLessThan(500);
+  expect(dash).toBeLessThan(budget(500));
   const heap = await page.evaluate(() => performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null);
   if (heap !== null) record('js_heap_mb_1500_rows', heap);
 });
@@ -56,7 +62,7 @@ test('PERF-02 1,500-row Variable sheet render, filter, and month switch', async 
   const t0 = Date.now();
   await app.tab('Variable');
   record('variable_sheet_1500_rows_ms', Date.now() - t0);
-  expect(Date.now() - t0).toBeLessThan(5000);
+  expect(Date.now() - t0).toBeLessThan(budget(5000));
   const f0 = Date.now();
   await page.locator('#sectionFilter').fill('transport');
   await expect(page.locator('#content')).toContainText(/of 1,?500|188|187/);
@@ -87,7 +93,7 @@ test('PERF-03 Insights with 11 earlier months of 300 rows each', async ({ page, 
   record('insights_first_open_12_months_ms', Date.now() - t0);
   const again = await page.evaluate(() => { const s = performance.now(); for (let i = 0; i < 10; i++) switchTab('insights'); return (performance.now() - s) / 10; });
   record('insights_rerender_cached_ms', again);
-  expect(again).toBeLessThan(300);
+  expect(again).toBeLessThan(budget(300));
   record('insights_drive_downloads', drive.log.filter(l => l.kind === 'download').length);
 });
 
@@ -99,7 +105,7 @@ test('PERF-04 realistic month (150 variable rows): sheet render incl. DataTables
   await app.tab('Variable');
   await expect(page.locator('.dataTables_wrapper #dataTable')).toBeVisible();
   record('variable_sheet_150_rows_ms', Date.now() - t0);
-  expect(Date.now() - t0).toBeLessThan(1500);
+  expect(Date.now() - t0).toBeLessThan(budget(1500));
   const sync = await page.evaluate(() => { const s = performance.now(); renderSheet(document.getElementById('content'), 'variable', 'Variable Expenses'); return performance.now() - s; });
   record('variable_sheet_150_rows_html_ms', sync);
 });

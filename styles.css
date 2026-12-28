@@ -1374,3 +1374,10 @@ html { scroll-padding-top:164px; scroll-padding-bottom:88px; }
 .settings-group .btn-block + .form-hint { margin:var(--sp-1) 0 var(--sp-3); }
 .settings-group .form-hint:last-child { margin-bottom:0; }
 .settings-group .info-box { margin-top:0; }
+
+/* Very narrow phones (≤ 360px): the hero balance must fit long amounts in wide system fonts too
+   (Linux/Android fonts run ~15% wider than Apple's — CI caught a clipped −₹1,99,99,99,99,998.98 at 320px) */
+@media (max-width: 360px) {
+  .stat-card.balance .stat-value.len-l.len-l   { font-size:var(--fs-xl); }
+  .stat-card.balance .stat-value.len-xl.len-xl { font-size:var(--fs-lg); }
+}
