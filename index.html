@@ -62,6 +62,7 @@
     <div class="tab-nav-wrap">
       <nav class="tab-nav">
         <button class="tab-btn active"  onclick="switchTab('dashboard')">Dashboard</button>
+        <button class="tab-btn"         onclick="switchTab('insights')">Insights</button>
         <button class="tab-btn"         onclick="switchTab('income')">Income</button>
         <button class="tab-btn"         onclick="switchTab('savings')">Savings</button>
         <button class="tab-btn"         onclick="switchTab('fixed')">Fixed Exp</button>
@@ -194,6 +195,33 @@
     <div class="btn-row">
       <button class="btn btn-secondary" onclick="cancelRestore()">Cancel</button>
       <button class="btn btn-primary" id="restoreConfirm" onclick="applyRestore()"><i data-icon="check"></i> Restore as unsaved changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- BUDGETS MODAL -->
+<div class="modal-overlay" id="budgetModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="gauge"></i> Monthly budgets</h2>
+    <div id="budgetForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('budgetModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveBudgets()"><i data-icon="save"></i> Save budgets</button>
+    </div>
+  </div>
+</div>
+
+<!-- GOAL MODAL -->
+<div class="modal-overlay" id="goalModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="target"></i> <span id="goalModalTitle">Savings goal</span></h2>
+    <div id="goalForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-danger" id="goalDelete" onclick="deleteGoal()"><i data-icon="trash"></i> Delete</button>
+      <button class="btn btn-secondary" onclick="closeModal('goalModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveGoal()"><i data-icon="save"></i> Save goal</button>
     </div>
   </div>
 </div>

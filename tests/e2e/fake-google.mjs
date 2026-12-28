@@ -140,10 +140,11 @@ export class FakeDrive {
         if (fail('list')) return;
         const q = url.searchParams.get('q') || '';
         const name = /name='([^']+)'/.exec(q)?.[1];
+        const contains = /name contains '([^']+)'/.exec(q)?.[1];
         const parent = /'([^']+)' in parents/.exec(q)?.[1];
         const files = [...this.files.values()]
-          .filter(f => visible(f) && (!name || f.name === name) && (!parent || f.parents.includes(parent)))
-          .map(f => ({ id: f.id, name: f.name, mimeType: 'application/json' }));
+          .filter(f => visible(f) && (!name || f.name === name) && (!contains || f.name.includes(contains)) && (!parent || f.parents.includes(parent)))
+          .map(f => ({ id: f.id, name: f.name, mimeType: 'application/json', modifiedTime: f.modifiedTime }));
         return json({ files });
       }
       // DOWNLOAD / METADATA

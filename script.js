@@ -743,7 +743,7 @@ async function loadPreviousMonth(seq = loadSeq) {
     const prev = { id: files[0].id, name, label: `${MONTHS[prevM]} ${prevY}`,
                    data: JSON.parse(await driveDownloadText(files[0].id, name)) };
     if (isStale(seq)) return null;
-    prevMonth = { label: prev.label, totals: computeTotals(prev.data) };
+    prevMonth = { label: prev.label, totals: computeTotals(prev.data), rows: { fixed: prev.data.fixed || [], semifixed: prev.data.semifixed || [] } };
     if (currentTab === 'dashboard') switchTab('dashboard');
     return prev;
   } catch (e) {
@@ -1429,13 +1429,13 @@ function lendBalance(r)     { return (toPaise(r.amount) - toPaise(r.returned)) /
 // ── TABS ─────────────────────────────────────────────────────────────────
 function switchTab(tab) {
   currentTab = tab;
-  const tabs = ['dashboard','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
+  const tabs = ['dashboard','insights','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
   document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',tabs[i]===tab));
   const c = document.getElementById('content');
   const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
                   nextmonth:'Next Month'};
-  if (tab==='dashboard') renderDashboard(c); else renderSheet(c, tab, titles[tab]);
+  if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c); else renderSheet(c, tab, titles[tab]);
 }
 
 // Single source of truth for every number on the dashboard and in the Excel export.
@@ -2498,6 +2498,482 @@ async function syncAddToMasterNow(key, newRow) {
   } catch(e) {
     showToast(`master.json was NOT changed — ${e.message} The row is still added to this month (save to keep it).`, 'error');
     console.error(e);
+  }
+}
+
+// ══ V2 ANALYTICS: trends · budget vs actual · savings goals · insights ═══════════════════
+// Everything here is computed from the user's own month files with fixed, documented rules
+// (docs/engineering/V2_ANALYTICS_SPEC.md). No predictions, no external services.
+// Budgets and goals live in their own Drive file (PLAN_FILE) so month files and master.json keep
+// their format: an older version of the app open elsewhere can't drop them.
+const PLAN_FILE = 'Salary_Tracker_Plan.json';
+const SECTION_LABELS = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+function emptyPlan() { return { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [] }; }
+let plan = emptyPlan();
+let planFile = null;            // { id, rev, modified } of PLAN_FILE, null while it doesn't exist
+let planState = 'idle';         // idle | loading | ready | error
+let planError = '';
+let planFolder = null;          // folder the plan was loaded from (a Settings change reloads it)
+
+// '' when obj is a usable plan, otherwise what's wrong. Unknown keys are kept as they are.
+function planShapeError(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 'top level must be a JSON object';
+  const b = obj.budgets ?? {};
+  if (typeof b !== 'object' || Array.isArray(b)) return '"budgets" must be an object';
+  if (b.sections != null && (typeof b.sections !== 'object' || Array.isArray(b.sections))) return '"budgets.sections" must be an object';
+  if (b.categories != null && (!Array.isArray(b.categories) || b.categories.some(c => !c || typeof c !== 'object' || typeof c.name !== 'string'))) return '"budgets.categories" must be a list of { name, limit }';
+  if (obj.goals != null && (!Array.isArray(obj.goals) || obj.goals.some(g => !g || typeof g !== 'object' || typeof g.name !== 'string'))) return '"goals" must be a list of { name, target, … }';
+  return '';
+}
+function normalisePlan(obj) {
+  const b = obj.budgets || {};
+  return { ...obj, _schema: obj._schema || 1,
+    budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
+    goals: [...(obj.goals || [])] };
+}
+function planQuery() {
+  let q = `name='${PLAN_FILE}' and trashed=false and mimeType='application/json'`;
+  if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+  return q;
+}
+// Read-only. A missing plan file is normal (nothing planned yet) — it is NOT created here.
+async function loadPlan() {
+  if (planState === 'loading') return;
+  planState = 'loading'; planError = '';
+  const folder = DEST_FOLDER_ID;
+  try {
+    const files = await driveList(planQuery());
+    if (files.length === 0) { plan = emptyPlan(); planFile = null; }
+    else {
+      const id = files[0].id;
+      const meta = await driveGetFileMeta(id, PLAN_FILE);          // version before content
+      let obj;
+      try { obj = JSON.parse(await driveDownloadText(id, PLAN_FILE)); } catch (e) { if (e instanceof SyntaxError) throw new Error(`${PLAN_FILE} is not valid JSON — fix or remove it in Drive`); throw e; }
+      const problem = planShapeError(obj);
+      if (problem) throw new Error(`${PLAN_FILE} is not usable: ${problem}`);
+      plan = normalisePlan(obj); planFile = { id, rev: revOf(meta), modified: meta.modifiedTime || null };
+    }
+    planFolder = folder; planState = 'ready';
+  } catch (e) {
+    planState = 'error'; planError = e.message;
+  }
+  if (currentTab === 'insights') switchTab('insights');
+}
+// Writes go one at a time, are never retried, and never replace a plan saved elsewhere since we read it
+let planQueue = Promise.resolve();
+function savePlan(next) {
+  const run = planQueue.then(() => savePlanNow(next));
+  planQueue = run.catch(() => {});
+  return run;
+}
+async function savePlanNow(next) {
+  const body = { ...next, _schema: 1, _saved: new Date().toISOString() };
+  if (planFile) {
+    const remote = await driveGetFileMeta(planFile.id, PLAN_FILE);
+    if (fileChangedSince(remote, planFile.rev, planFile.modified)) {
+      planState = 'idle'; loadPlan();
+      throw new Error('Your plan was changed on another device. The latest version is being loaded — please make your change again.');
+    }
+    const res = await driveUploadJson(planFile.id, body, PLAN_FILE);
+    planFile = { id: planFile.id, rev: revOf(res), modified: res.modifiedTime || null };
+  } else {
+    // Another device may have created it since we looked — never make a second one
+    const existing = await driveList(planQuery());
+    if (existing.length) {
+      planState = 'idle'; loadPlan();
+      throw new Error('A plan was created on another device. It is being loaded — please make your change again.');
+    }
+    const res = await driveCreateJson(PLAN_FILE, body, DEST_FOLDER_ID);
+    planFile = { id: res.id, rev: revOf(res), modified: res.modifiedTime || null };
+  }
+  plan = normalisePlan(body);
+}
+
+// ── Budget vs actual (V2-01…V2-04) ──
+// spent = Paid amounts; committed = Paid + Pending + Delayed (what the month will cost if all is paid)
+// state: over (spent > limit) · near (committed > limit, or spent ≥ 80% of limit) · within
+function budgetState(limitP, spentP, committedP) {
+  if (spentP > limitP) return 'over';
+  if (committedP > limitP || spentP * 100 >= limitP * 80) return 'near';
+  return 'within';
+}
+function budgetRows(d = data, p = plan) {
+  const rows = [];
+  const add = (kind, key, label, limitP, spentP, committedP) => {
+    if (!(limitP > 0)) return;
+    rows.push({ kind, key, label, limit: limitP / 100, spent: spentP / 100, committed: committedP / 100,
+      remaining: (limitP - spentP) / 100, pct: spentP / limitP * 100, state: budgetState(limitP, spentP, committedP) });
+  };
+  const isOpen = r => ['Paid', 'Pending', 'Delayed'].some(s => sameText(r.status, s));
+  EXPENSE_SECTIONS.forEach(k => {
+    const rowsK = d[k] || [];
+    const spent = rowsK.filter(r => sameText(r.status, 'Paid')).reduce((s, r) => s + toPaise(r.amount), 0);
+    const committed = rowsK.filter(isOpen).reduce((s, r) => s + toPaise(r.amount), 0);
+    add('section', k, SECTION_LABELS[k], toPaise(p.budgets.sections[k]), spent, committed);
+  });
+  (p.budgets.categories || []).forEach(c => {
+    const name = String(c.name || '').trim();
+    if (!name) return;
+    const all = EXPENSE_SECTIONS.flatMap(k => (d[k] || []).filter(r => sameText(r.category, name)));
+    const spent = all.filter(r => sameText(r.status, 'Paid')).reduce((s, r) => s + toPaise(r.amount), 0);
+    const committed = all.filter(isOpen).reduce((s, r) => s + toPaise(r.amount), 0);
+    add('category', name.toLowerCase(), name, toPaise(c.limit), spent, committed);
+  });
+  return rows;
+}
+
+// ── Savings goals (V2-05…V2-08) ──
+// monthsLeft counts the current month and the target month (target this month → 1).
+// perMonth = remaining ÷ monthsLeft, rounded UP to the paisa so that perMonth × monthsLeft ≥ remaining.
+// status: complete · overdue (target month passed) · on-track / behind (planned monthly ≥ / < perMonth) · no-plan
+function goalStatus(g, cur = currentMonth) {
+  const target = toPaise(g.target), saved = Math.max(0, toPaise(g.saved));
+  const remaining = Math.max(0, target - saved);
+  const pct = target > 0 ? saved / target * 100 : null;
+  const m = /^(\d{4})-(\d{2})/.exec(String(g.targetDate || ''));
+  const monthsLeft = m ? (Number(m[1]) - cur.year) * 12 + (Number(m[2]) - 1 - cur.month) + 1 : null;
+  let perMonth = null, state;
+  if (target > 0 && remaining === 0) state = 'complete';
+  else if (monthsLeft !== null && monthsLeft < 1) state = 'overdue';
+  else {
+    if (monthsLeft !== null) perMonth = Math.ceil(remaining / monthsLeft) / 100;
+    const planned = String(g.monthly ?? '').trim() === '' ? null : toPaise(g.monthly);
+    state = perMonth === null || planned === null ? 'no-plan' : (planned >= Math.round(perMonth * 100) ? 'on-track' : 'behind');
+  }
+  return { target: target / 100, saved: saved / 100, remaining: remaining / 100, pct, monthsLeft, perMonth, state };
+}
+
+// ── Trends (V2-09): totals per month from the month files, read-only ──
+let history = { key: '', state: 'idle', months: [], error: '' };   // months: [{ label, short, year, month, totals, live }]
+function historyKey() { return `${DEST_FOLDER_ID}|${currentMonth.year}-${currentMonth.month}`; }
+function monthFileInfo(name) {
+  const m = /^([A-Za-z]+)-(\d{4})_Salary_Tracker\.json$/.exec(name);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[1]);
+  return month < 0 ? null : { month, year: Number(m[2]) };
+}
+async function driveListAll(q) {
+  await ensureFreshToken();
+  const out = []; let pageToken = '';
+  for (let page = 0; page < 5; page++) {           // ≤ 500 files: far more than 12 months need
+    const p = new URLSearchParams({ q, fields: 'nextPageToken,files(id,name,modifiedTime)', pageSize: '100' });
+    if (pageToken) p.set('pageToken', pageToken);
+    const r = await driveFetch('https://www.googleapis.com/drive/v3/files?' + p);
+    if (!r.ok) throw new Error('List failed: ' + r.status);
+    const j = await r.json();
+    out.push(...(j.files || []));
+    if (!j.nextPageToken) break;
+    pageToken = j.nextPageToken;
+  }
+  return out;
+}
+const historyCache = new Map();   // file id + modifiedTime → totals (re-read only when the file changed)
+async function loadHistory(force = false) {
+  const key = historyKey();
+  if (!force && history.key === key && (history.state === 'ready' || history.state === 'loading')) return;
+  history = { key, state: 'loading', months: [], error: '' };
+  try {
+    let q = `name contains '_Salary_Tracker.json' and trashed=false and mimeType='application/json'`;
+    if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+    const files = await driveListAll(q);
+    const want = [];
+    for (let i = 11; i >= 1; i--) {
+      const idx = currentMonth.year * 12 + currentMonth.month - i;
+      want.push({ year: Math.floor(idx / 12), month: idx % 12 });
+    }
+    const byMonth = new Map();
+    files.forEach(f => { const info = monthFileInfo(f.name); if (info && !byMonth.has(`${info.year}-${info.month}`)) byMonth.set(`${info.year}-${info.month}`, f); });
+    const months = [];
+    for (const w of want) {
+      const f = byMonth.get(`${w.year}-${w.month}`);
+      if (!f) continue;
+      const ck = f.id + '|' + (f.modifiedTime || '');
+      let totals = historyCache.get(ck);
+      if (!totals) {
+        const obj = JSON.parse(await driveDownloadText(f.id, f.name));
+        if (masterShapeError(obj)) continue;                     // an unreadable month is left out, not guessed
+        totals = computeTotals(monthDataFrom(obj));
+        historyCache.set(ck, totals);
+      }
+      if (history.key !== key) return;                           // month switched meanwhile
+      months.push({ ...w, label: `${MONTHS[w.month]} ${w.year}`, short: MONTHS[w.month].slice(0, 3), totals, live: false });
+    }
+    if (history.key !== key) return;
+    history = { key, state: 'ready', months, error: '' };
+  } catch (e) {
+    if (history.key === key) history = { key, state: 'error', months: [], error: e.message };
+  }
+  if (currentTab === 'insights') switchTab('insights');
+}
+
+// ── Insights (V2-10): fixed rules over this month, the previous month, budgets and history ──
+// Thresholds keep noise out: a change is mentioned only when it is large in % AND in rupees.
+function buildInsights(t, prev, budgets, past = []) {
+  const out = [];
+  const pctOf = (a, b) => (b !== 0 ? (a - b) / Math.abs(b) * 100 : null);
+  const say = (tone, ic, html) => out.push({ tone, icon: ic, html });
+  budgets.filter(b => b.state === 'over').forEach(b => say('bad', 'alertCircle',
+    `<strong>${escHtml(b.label)}</strong> is over budget by <strong>${fmt(-b.remaining)}</strong> (${pctText(b.pct)} of ${fmt(b.limit)} used).`));
+  budgets.filter(b => b.state === 'near').forEach(b => say('warn', 'gauge',
+    b.spent > b.limit ? '' : b.committed > b.limit
+      ? `<strong>${escHtml(b.label)}</strong> will go over budget if everything pending is paid (${fmt(b.committed)} of ${fmt(b.limit)}).`
+      : `<strong>${escHtml(b.label)}</strong> has <strong>${fmt(b.remaining)}</strong> left (${pctText(b.pct)} used).`));
+  if (prev) {
+    const p = prev.totals, lbl = escHtml(prev.label);
+    const dExp = addMoney(t.expPaid, -p.expPaid), pExp = pctOf(t.expPaid, p.expPaid);
+    if (p.expPaid > 0 && Math.abs(dExp) >= 500 && Math.abs(pExp) >= 10)
+      say(dExp > 0 ? 'warn' : 'good', dExp > 0 ? 'trendingUp' : 'trendingDown',
+        `Paid expenses so far are <strong>${dExp > 0 ? 'up' : 'down'} ${pctText(Math.abs(pExp))}</strong> (${fmt(Math.abs(dExp))}) compared with ${lbl}.`);
+    if (t.savingsRate !== null && p.savingsRate !== null && Math.abs(t.savingsRate - p.savingsRate) >= 2)
+      say(t.savingsRate > p.savingsRate ? 'good' : 'warn', t.savingsRate > p.savingsRate ? 'trendingUp' : 'trendingDown',
+        `Savings rate ${t.savingsRate > p.savingsRate ? 'improved' : 'fell'} from <strong>${pctText(p.savingsRate)}</strong> in ${lbl} to <strong>${pctText(t.savingsRate)}</strong>.`);
+    const dInc = addMoney(t.incomePaid, -p.incomePaid);
+    if (p.incomePaid > 0 && dInc <= -500)
+      say('info', 'arrowDown', `Income received so far is <strong>${fmt(-dInc)}</strong> lower than in ${lbl}.`);
+    const prevCat = new Map((p.categories || []).map(c => [c.name.toLowerCase(), c.amount]));
+    (t.categories || []).map(c => ({ c, before: prevCat.get(c.name.toLowerCase()) || 0 }))
+      .filter(x => x.before > 0 && addMoney(x.c.amount, -x.before) >= 1000 && pctOf(x.c.amount, x.before) >= 25)
+      .sort((a, b) => addMoney(b.c.amount, -b.before) - addMoney(a.c.amount, -a.before)).slice(0, 3)
+      .forEach(x => say('warn', 'chartBar', `<strong>${escHtml(x.c.name)}</strong> spending is up ${pctText(pctOf(x.c.amount, x.before))} (${fmt(addMoney(x.c.amount, -x.before))}) compared with ${lbl}.`));
+    const key = r => String(r.source ?? '').trim().toLowerCase();
+    LOAN_SECTIONS.forEach(k => {
+      const before = new Map((prev.rows?.[k] || []).filter(r => key(r)).map(r => [key(r), r]));
+      (data[k] || []).forEach(r => {
+        const b = before.get(key(r));
+        if (!b || !key(r)) return;
+        const a0 = toPaise(b.amount), a1 = toPaise(r.amount);
+        if (a0 > 0 && a1 > 0 && a0 !== a1)
+          say('info', 'history', `Recurring <strong>${escHtml(r.source)}</strong> (${SECTION_LABELS[k]}) changed from ${fmt(a0 / 100)} to <strong>${fmt(a1 / 100)}</strong>.`);
+      });
+    });
+  }
+  const last3 = past.slice(-3);
+  if (last3.length === 3) {
+    const avgP = Math.round(last3.reduce((s, m) => s + toPaise(m.totals.expPaid), 0) / 3);
+    const curP = toPaise(t.expPaid);
+    if (avgP > 0 && curP - avgP >= 100000 && (curP - avgP) * 100 >= avgP * 15)
+      say('warn', 'trendingUp', `Paid expenses are <strong>${pctText((curP - avgP) / avgP * 100)}</strong> above your 3-month average of ${fmt(avgP / 100)}.`);
+  }
+  return out.filter(x => x.html);
+}
+
+// ── Rendering ──
+const STATE_TEXT = { within: 'Within budget', near: 'Close to limit', over: 'Over budget',
+                     complete: 'Complete', overdue: 'Target date passed', 'on-track': 'On track', behind: 'Behind', 'no-plan': 'No monthly plan' };
+function stateChip(state) {
+  const ic = { within: 'checkCircle', near: 'gauge', over: 'alertCircle', complete: 'checkCircle', overdue: 'alertCircle', 'on-track': 'checkCircle', behind: 'alertCircle', 'no-plan': 'info' }[state];
+  return `<span class="state-chip state-${state}">${icon(ic)} ${STATE_TEXT[state]}</span>`;
+}
+function trendChartHtml(months) {
+  const series = [['incomePaid', 'Income received', 'income'], ['expPaid', 'Expenses paid', 'expense'], ['netSaved', 'Net saved', 'saved']];
+  const vals = months.flatMap(m => series.map(([k]) => m.totals[k]));
+  const max = Math.max(0, ...vals), min = Math.min(0, ...vals);
+  const span = (max - min) || 1;
+  const W = 640, H = 220, padL = 8, padB = 22, top = 10;
+  const plotH = H - padB - top, zeroY = top + plotH * (max / span);
+  const gw = (W - padL) / months.length, bw = Math.min(16, gw / 4.2);
+  const bars = months.map((m, i) => series.map(([k, , cls], j) => {
+    const v = m.totals[k], h = Math.abs(v) / span * plotH;
+    const x = padL + i * gw + gw / 2 - bw * 1.5 + j * bw;
+    const y = v >= 0 ? zeroY - h : zeroY;
+    return `<rect class="bar bar-${cls}${m.live ? ' is-live' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.max(h, v ? 1 : 0).toFixed(1)}" rx="2"><title>${m.label}: ${series[j][1]} ${fmt(v)}</title></rect>`;
+  }).join('') + `<text class="axis-label" x="${(padL + i * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${m.short}${m.live ? '*' : ''}</text>`).join('');
+  const summary = months.map(m => `${m.label}: income ${fmt(m.totals.incomePaid)}, expenses ${fmt(m.totals.expPaid)}, saved ${fmt(m.totals.netSaved)}`).join('; ');
+  return `<div class="trend-chart">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escAttr('Monthly trend. ' + summary)}">
+        <line class="axis-zero" x1="0" x2="${W}" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}"/>${bars}</svg>
+      <div class="chart-legend">${series.map(([, label, cls]) => `<span><i class="swatch swatch-${cls}"></i>${label}</span>`).join('')}</div>
+    </div>`;
+}
+function trendTableHtml(months) {
+  return `<div class="breakdown-table-wrap"><table class="bd-table trend-table">
+    <thead><tr><th>Month</th><th class="num">Income received</th><th class="num">Expenses paid</th><th class="num">Net saved</th><th class="num">Savings rate</th></tr></thead>
+    <tbody>${months.map(m => `<tr${m.live ? ' class="is-live"' : ''}><td>${m.label}${m.live ? ' <span class="td-note">(open month' + (hasChanges ? ', unsaved' : '') + ')</span>' : ''}</td>
+      <td class="num is-paid">${fmt(m.totals.incomePaid)}</td><td class="num is-alert">${fmt(m.totals.expPaid)}</td>
+      <td class="num ${m.totals.netSaved < 0 ? 'is-neg' : ''}">${fmt(m.totals.netSaved)}</td><td class="num">${pctText(m.totals.savingsRate)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
+let trendRange = 6;
+function setTrendRange(n) { trendRange = n; switchTab('insights'); }
+function renderInsights(c) {
+  if (!currentFileId) { c.innerHTML = noFileCardHtml() + `<div class="empty-state">${icon('chartBar')}<p>Open a month to see insights.</p></div>`; return; }
+  if (planState === 'idle' || (planState === 'ready' && planFolder !== DEST_FOLDER_ID)) loadPlan();
+  if (history.key !== historyKey() || history.state === 'idle') loadHistory();
+  const t = computeTotals();
+  const live = { year: currentMonth.year, month: currentMonth.month, label: `${MONTHS[currentMonth.month]} ${currentMonth.year}`, short: MONTHS[currentMonth.month].slice(0, 3), totals: t, live: true };
+  const past = history.state === 'ready' ? history.months : [];
+  const months = [...past, live].slice(-trendRange);
+  const loadingNote = (state, err, what) => state === 'loading' ? `<p class="panel-note">${icon('clock')} Reading ${what} from Drive…</p>`
+    : state === 'error' ? `<p class="panel-note is-alert">${icon('alertCircle')} Couldn't read ${what}: ${escHtml(err)} <button type="button" class="btn btn-secondary btn-sm" onclick="${what === 'earlier months' ? 'loadHistory(true)' : 'planState=\'idle\';loadPlan()'}">Retry</button></p>` : '';
+
+  const budgets = planState === 'ready' ? budgetRows() : [];
+  const prevForInsights = prevMonth ? prevMonth : (past.length && past[past.length - 1].year * 12 + past[past.length - 1].month === currentMonth.year * 12 + currentMonth.month - 1 ? { label: past[past.length - 1].label, totals: past[past.length - 1].totals } : null);
+  const insights = buildInsights(t, prevForInsights, budgets, past);
+
+  const insightsHtml = `${sectionHead('lightbulb', 'Insights', 'rules over your own entries — no predictions')}
+    <div class="insight-list">${insights.length ? insights.map(i => `<div class="insight insight-${i.tone}">${icon(i.icon)}<p>${i.html}</p></div>`).join('')
+      : `<div class="insight insight-info">${icon('info')}<p>Nothing stands out yet${prevForInsights ? '' : ' — insights compare with the previous month once it exists'}.</p></div>`}</div>`;
+
+  const trendHtml = `${sectionHead('chartBar', 'Monthly trend', months.length > 1 ? `${months.length} months` : '')}
+    <div class="dash-panel">
+      <div class="seg" role="group" aria-label="Trend range">${[6, 12].map(n => `<button type="button" class="seg-btn${trendRange === n ? ' active' : ''}" aria-pressed="${trendRange === n}" onclick="setTrendRange(${n})">${n} months</button>`).join('')}
+        <button type="button" class="btn btn-secondary btn-sm trend-refresh" onclick="loadHistory(true)" aria-label="Re-read earlier months from Drive">${icon('history')} Refresh</button></div>
+      ${loadingNote(history.state, history.error, 'earlier months')}
+      ${months.length > 1 ? trendChartHtml(months) : `<p class="panel-note">Trends appear once there is more than one month file in your Drive folder.</p>`}
+      <details class="trend-details"${months.length > 1 ? '' : ' open'}><summary>Monthly figures</summary>${trendTableHtml(months)}</details>
+      <p class="panel-note">* ${MONTHS[currentMonth.month]} is the open month${hasChanges ? ', including unsaved changes' : ''}. Earlier months are read from Drive and never changed here.</p>
+    </div>`;
+
+  const budgetHtml = `${sectionHead('gauge', 'Budget vs actual', 'Paid this month against your limits')}
+    <div class="dash-panel">
+      ${loadingNote(planState, planError, 'your plan')}
+      ${budgets.length ? `<div class="budget-list">${budgets.map(b => `
+        <div class="budget-row state-${b.state}">
+          <div class="budget-top"><span class="budget-name">${escHtml(b.label)}${b.kind === 'category' ? ' <span class="td-note">category</span>' : ''}</span>${stateChip(b.state)}</div>
+          <div class="progress-bar" role="progressbar" aria-label="${escAttr(b.label + ' budget used')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(b.pct))}"><div class="progress-fill" style="width:${Math.min(100, b.pct)}%"></div></div>
+          <div class="budget-figs"><span>Spent <strong>${fmt(b.spent)}</strong> of ${fmt(b.limit)}</span><span>${b.remaining >= 0 ? 'Left' : 'Over by'} <strong class="${b.remaining < 0 ? 'is-alert' : ''}">${fmt(Math.abs(b.remaining))}</strong> · ${pctText(b.pct)}</span></div>
+          ${b.committed > b.spent ? `<div class="budget-note">With pending &amp; delayed: ${fmt(b.committed)}</div>` : ''}
+        </div>`).join('')}</div>`
+        : planState === 'ready' ? `<p class="panel-note">No budgets yet. Set limits for expense sections or categories to compare them with what you actually paid.</p>` : ''}
+      ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openBudgetModal()">${icon('edit')} ${budgets.length ? 'Edit budgets' : 'Set budgets'}</button>` : ''}
+    </div>`;
+
+  const goals = planState === 'ready' ? plan.goals : [];
+  const goalsHtml = `${sectionHead('target', 'Savings goals')}
+    <div class="dash-panel">
+      ${goals.length ? `<div class="goal-grid">${goals.map((g, i) => { const s = goalStatus(g); return `
+        <div class="goal-card state-${s.state}">
+          <div class="budget-top"><span class="budget-name">${escHtml(g.name)}</span>${stateChip(s.state)}</div>
+          <div class="goal-amount"><strong>${fmt(s.saved)}</strong> <span>of ${fmt(s.target)}</span></div>
+          <div class="progress-bar" role="progressbar" aria-label="${escAttr(g.name + ' progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(s.pct || 0))}"><div class="progress-fill" style="width:${Math.min(100, s.pct || 0)}%"></div></div>
+          <dl class="goal-facts">
+            <div><dt>Progress</dt><dd>${pctText(s.pct)}</dd></div>
+            <div><dt>Remaining</dt><dd>${fmt(s.remaining)}</dd></div>
+            ${g.targetDate ? `<div><dt>Target</dt><dd>${escHtml(fmtGoalDate(g.targetDate))}${s.monthsLeft > 0 ? ` · ${plural(s.monthsLeft, 'month')}` : ''}</dd></div>` : ''}
+            ${s.perMonth !== null ? `<div><dt>Needed / month</dt><dd>${fmt(s.perMonth)}</dd></div>` : ''}
+            ${String(g.monthly ?? '').trim() !== '' ? `<div><dt>You plan / month</dt><dd>${fmt(toPaise(g.monthly) / 100)}</dd></div>` : ''}
+          </dl>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openGoalModal(${i})">${icon('edit')} Update</button>
+        </div>`; }).join('')}</div>`
+        : planState === 'ready' ? `<p class="panel-note">No goals yet — add one to track a target amount and date.</p>` : ''}
+      ${planState === 'ready' ? `<button type="button" class="btn btn-primary btn-sm" onclick="openGoalModal(-1)">${icon('plus')} Add goal</button>` : ''}
+    </div>`;
+
+  c.innerHTML = noFileCardHtml() + insightsHtml + `<div class="dash-cols"><div class="dash-col">${trendHtml}</div><div class="dash-col">${budgetHtml}${goalsHtml}</div></div>`
+    + `<p class="panel-note plan-note">${icon('info')} Budgets and goals are saved in <code>${PLAN_FILE}</code> in your Drive folder — separate from your month files.</p>`;
+}
+function fmtGoalDate(s) { const m = /^(\d{4})-(\d{2})/.exec(s); return m ? `${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : s; }
+
+// ── Budget & goal editors (saved straight to the plan file) ──
+function moneyFieldError(v, { required = false, allowZero = true } = {}) {
+  const s = String(v ?? '').trim();
+  if (!s) return required ? 'Required' : '';
+  if (!isMoneyText(s)) return 'Enter an amount like 25000 or 25,000.50';
+  const p = toPaise(s);
+  if (p < 0) return 'Must not be negative';
+  if (!allowZero && p === 0) return 'Must be more than zero';
+  if (p > MAX_AMOUNT * 100) return 'Too large';
+  return '';
+}
+function openBudgetModal() {
+  const cats = [...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))].sort();
+  const catRows = (plan.budgets.categories.length ? plan.budgets.categories : [{ name: '', limit: '' }]);
+  document.getElementById('budgetForm').innerHTML = `
+    <p class="form-hint">Leave a limit empty for no budget. Amounts are compared with what you <strong>paid</strong> this month.</p>
+    <fieldset class="form-fieldset"><legend>By section</legend>${EXPENSE_SECTIONS.map(k => `
+      <div class="form-group form-inline"><label class="form-label" for="bud-${k}">${SECTION_LABELS[k]}</label>
+        <input class="form-input" id="bud-${k}" inputmode="decimal" autocomplete="off" value="${escAttr(plan.budgets.sections[k] ?? '')}" placeholder="No limit"></div>`).join('')}
+    </fieldset>
+    <fieldset class="form-fieldset"><legend>By category</legend>
+      <datalist id="budgetCats">${cats.map(c => `<option value="${escAttr(c)}">`).join('')}</datalist>
+      <div id="budgetCatRows">${catRows.map(budgetCatRowHtml).join('')}</div>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="addBudgetCatRow()">${icon('plus')} Add category</button>
+    </fieldset>
+    <p class="form-error" id="budgetError" role="alert"></p>`;
+  openModal('budgetModal');
+}
+function budgetCatRowHtml(c) {
+  return `<div class="budget-cat-row"><input class="form-input" list="budgetCats" aria-label="Category" placeholder="Category" value="${escAttr(c.name || '')}">
+    <input class="form-input" inputmode="decimal" aria-label="Monthly limit" placeholder="Limit" value="${escAttr(c.limit ?? '')}">
+    <button type="button" class="icon-btn" aria-label="Remove category" onclick="this.parentElement.remove()">${icon('x')}</button></div>`;
+}
+function addBudgetCatRow() { document.getElementById('budgetCatRows').insertAdjacentHTML('beforeend', budgetCatRowHtml({})); }
+async function saveBudgets() {
+  const err = document.getElementById('budgetError');
+  const sections = {}, categories = [], problems = [];
+  EXPENSE_SECTIONS.forEach(k => {
+    const v = document.getElementById('bud-' + k).value.trim();
+    const e = moneyFieldError(v);
+    if (e) problems.push(`${SECTION_LABELS[k]}: ${e}`); else if (v) sections[k] = v;
+  });
+  const seen = new Set();
+  document.querySelectorAll('#budgetCatRows .budget-cat-row').forEach(row => {
+    const [nameEl, limitEl] = row.querySelectorAll('input');
+    const name = nameEl.value.trim(), limit = limitEl.value.trim();
+    if (!name && !limit) return;
+    if (!name) { problems.push('A category limit needs a category name'); return; }
+    if (name.length > 60) { problems.push(`${name.slice(0, 20)}…: name is too long`); return; }
+    if (seen.has(name.toLowerCase())) { problems.push(`${name}: listed twice`); return; }
+    const e = moneyFieldError(limit, { required: true });
+    if (e) { problems.push(`${name}: ${e}`); return; }
+    seen.add(name.toLowerCase()); categories.push({ name, limit });
+  });
+  if (problems.length) { err.textContent = problems.join(' · '); return; }
+  err.textContent = '';
+  await commitPlan({ ...plan, budgets: { ...plan.budgets, sections, categories } }, 'budgetModal', 'Budgets saved');
+}
+let goalEditing = -1;
+function openGoalModal(i) {
+  goalEditing = i;
+  const g = i >= 0 ? plan.goals[i] : { name: '', target: '', saved: '', targetDate: '', monthly: '' };
+  document.getElementById('goalModalTitle').textContent = i >= 0 ? 'Update goal' : 'New savings goal';
+  document.getElementById('goalForm').innerHTML = `
+    <div class="form-group"><label class="form-label" for="goalName">Goal name</label><input class="form-input" id="goalName" maxlength="60" value="${escAttr(g.name)}" placeholder="e.g. Emergency fund"></div>
+    <div class="form-group"><label class="form-label" for="goalTarget">Target amount (₹)</label><input class="form-input" id="goalTarget" inputmode="decimal" value="${escAttr(g.target ?? '')}"></div>
+    <div class="form-group"><label class="form-label" for="goalSaved">Saved so far (₹)</label><input class="form-input" id="goalSaved" inputmode="decimal" value="${escAttr(g.saved ?? '')}" placeholder="0"></div>
+    <div class="form-group"><label class="form-label" for="goalDate">Target month <span class="muted">(optional)</span></label><input class="form-input" id="goalDate" type="month" value="${escAttr(String(g.targetDate || '').slice(0, 7))}"></div>
+    <div class="form-group"><label class="form-label" for="goalMonthly">You plan to add each month (₹) <span class="muted">(optional)</span></label><input class="form-input" id="goalMonthly" inputmode="decimal" value="${escAttr(g.monthly ?? '')}"></div>
+    <p class="form-hint">"On track" means your planned monthly amount covers what's still needed before the target month. Update "Saved so far" as you save.</p>
+    <p class="form-error" id="goalError" role="alert"></p>`;
+  document.getElementById('goalDelete').hidden = i < 0;
+  openModal('goalModal');
+}
+async function saveGoal() {
+  const v = id => document.getElementById(id).value.trim();
+  const name = v('goalName'), target = v('goalTarget'), saved = v('goalSaved'), targetDate = v('goalDate'), monthly = v('goalMonthly');
+  const problems = [];
+  if (!name) problems.push('Name: Required');
+  const et = moneyFieldError(target, { required: true, allowZero: false }); if (et) problems.push('Target: ' + et);
+  const es = moneyFieldError(saved); if (es) problems.push('Saved so far: ' + es);
+  const em = moneyFieldError(monthly); if (em) problems.push('Monthly: ' + em);
+  if (targetDate && !/^\d{4}-\d{2}$/.test(targetDate)) problems.push('Target month: use YYYY-MM');
+  if (problems.length) { document.getElementById('goalError').textContent = problems.join(' · '); return; }
+  const goals = [...plan.goals];
+  const old = goalEditing >= 0 ? goals[goalEditing] : null;
+  const g = { ...(old || {}), id: old?.id || ('g_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name, target, saved: saved || '0', targetDate, monthly };
+  if (old) goals[goalEditing] = g; else goals.push(g);
+  await commitPlan({ ...plan, goals }, 'goalModal', old ? 'Goal updated' : 'Goal added');
+}
+async function deleteGoal() {
+  const g = plan.goals[goalEditing];
+  if (!g) return;
+  closeModal('goalModal');
+  if (!await showConfirmModal('Delete goal?', `Delete the goal <strong>${escHtml(g.name)}</strong>? Your month entries are not affected.`, 'danger')) return;
+  await commitPlan({ ...plan, goals: plan.goals.filter(x => x !== g) }, null, 'Goal deleted');
+}
+async function commitPlan(next, modalId, okMsg) {
+  const btns = modalId ? document.querySelectorAll(`#${modalId} .btn-primary`) : [];
+  btns.forEach(b => b.disabled = true);
+  try {
+    showToast('Saving your plan to Drive…', 'info');
+    await savePlan(next);
+    if (modalId) closeModal(modalId);
+    showToast(okMsg, 'success');
+  } catch (e) {
+    showToast('Plan not saved — ' + e.message, 'error');   // the editor stays open with the user's input
+  } finally {
+    btns.forEach(b => b.disabled = false);
+    if (currentTab === 'insights') switchTab('insights');
   }
 }
 
