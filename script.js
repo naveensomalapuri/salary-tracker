@@ -17,7 +17,11 @@ let currentMonth  = { month: new Date().getMonth(), year: new Date().getFullYear
 let pickerMonth   = { ...currentMonth };
 let currentTab    = 'dashboard';
 let currentFileId = null;
-let currentFileModified = null;  // Drive modifiedTime when we last loaded/saved — used for conflict detection
+let currentFileModified = null;  // Drive modifiedTime when we last loaded/saved — fallback conflict signal
+// Drive's content version of the open month when we last loaded/saved it ({ headRevisionId, md5Checksum }).
+// Drive v3 has no conditional (compare-and-swap) write, so Save re-reads this just before
+// writing and asks before overwriting a newer version (docs/research/V2_RESEARCH.md §1).
+let currentFileRev = null;
 let prevMonth     = null;   // { label, totals } of the previous month's file, for the dashboard comparison
 let hasChanges    = false;
 let changeSeq     = 0;      // bumps on every edit — a save only clears "unsaved" if nothing changed meanwhile
@@ -279,6 +283,12 @@ const ICONS = {
   bell:        '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   chartBar:    '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 16h8"/><path d="M7 11h12"/><path d="M7 6h3"/>',
   trendingUp:  '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
+  trendingDown:'<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
+  history:     '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  target:      '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  gauge:       '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  download:    '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+  home:        '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 };
 function icon(name, cls = '') {
   return `<svg class="ico${cls ? ' '+cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -517,7 +527,7 @@ async function signOut() {
   if (accessToken && typeof google!=='undefined') google.accounts.oauth2.revoke(accessToken,()=>{});
   loadSeq++;
   accessToken=null; tokenExpiresAt=0; signedIn=false; signedInEmail=''; tokenCheckSeq++;
-  currentFileId=null; currentFileModified=null;
+  currentFileId=null; currentFileModified=null; currentFileRev=null;
   clearTimeout(sessionTimer); document.getElementById('sessionBar').hidden = true;
   finishRefresh(new Error('Not signed in'));
   hasChanges=false;
@@ -608,6 +618,28 @@ async function driveDownloadText(fileId, label = 'Drive file') {
   if (r2.status === 404 || r2.status === 403) throw driveAccessError(r2.status, label, 'read');
   throw new Error('Download failed: ' + msg);
 }
+const FILE_VERSION_FIELDS = 'id,name,modifiedTime,version,headRevisionId,md5Checksum';
+// Content-version fields of a file (headRevisionId and md5Checksum exist for binary/JSON files)
+async function driveGetFileMeta(fileId, label = 'Drive file') {
+  await ensureFreshToken();
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime,version,headRevisionId,md5Checksum&supportsAllDrives=true`);
+  if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, label);
+  if (r.status === 404 || r.status === 403) throw driveAccessError(r.status, label, 'read');
+  if (!r.ok) throw new Error('Metadata fetch failed: '+r.status);
+  return r.json();
+}
+function revOf(meta) {
+  if (!meta || !(meta.headRevisionId || meta.md5Checksum)) return null;
+  return { headRevisionId: meta.headRevisionId || null, md5Checksum: meta.md5Checksum || null };
+}
+// Did the file's CONTENT change since `knownRev`/`knownModified`? headRevisionId changes on every
+// content upload (not on renames/sharing, unlike `version`); md5Checksum and then modifiedTime
+// are fallbacks when a field is missing.
+function fileChangedSince(remote, knownRev, knownModified) {
+  if (knownRev && knownRev.headRevisionId && remote.headRevisionId) return remote.headRevisionId !== knownRev.headRevisionId;
+  if (knownRev && knownRev.md5Checksum && remote.md5Checksum) return remote.md5Checksum !== knownRev.md5Checksum;
+  return !!(knownModified && remote.modifiedTime && remote.modifiedTime !== knownModified);
+}
 async function driveGetModifiedTime(fileId) {
   await ensureFreshToken();
   const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime&supportsAllDrives=true`);
@@ -620,7 +652,7 @@ async function driveUploadJson(fileId, obj, name) {
   form.append('metadata', new Blob([JSON.stringify({name})], {type:'application/json'}));
   form.append('file',     new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
   // Not retried (see driveFetch): one attempt, and a failure is reported to the caller
-  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id,name,modifiedTime`, {
+  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=${FILE_VERSION_FIELDS}`, {
     method:'PATCH', headers:H(), body:form
   });
   if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, name);
@@ -635,7 +667,7 @@ async function driveCreateJson(name, obj, folderId) {
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(meta)], {type:'application/json'}));
   form.append('file',     new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
-  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,modifiedTime', {
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=' + FILE_VERSION_FIELDS, {
     method:'POST', headers:H(), body:form
   });
   if (!r.ok) throw new Error('Create failed: '+r.status+' '+(await r.text()));
@@ -734,6 +766,9 @@ async function migrateFromPreviousMonth(prev) {
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
+    // The previous month is rewritten below (rows marked Migrated): note its version now, so
+    // that write is skipped if it is saved from another device in the meantime
+    try { const m = await driveGetFileMeta(prevId, prevName); prev.rev = revOf(m); prev.modified = m.modifiedTime || null; } catch (_) {}
 
     let migrated = 0;
     staged.forEach(src => {
@@ -778,7 +813,7 @@ async function migrateFromPreviousMonth(prev) {
     // The source is marked Migrated right after the user's next successful save of this
     // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
     if (hasChanges) {
-      pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData };
+      pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
         showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep`, 'info');
@@ -786,15 +821,17 @@ async function migrateFromPreviousMonth(prev) {
       return;
     }
     // Persist the carried rows in this month before marking the sources Migrated
+    let sourceMarked = true;
     carrySourceSaving++;
     try {
       if (migrated > 0) await uploadCurrentMonth();
-      await driveUploadJson(prevId, prevData, prevName);
+      sourceMarked = await uploadCarrySource({ id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified });
     } finally { carrySourceSaving--; }
 
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
-      showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved`, 'success');
+      showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved` +
+        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`), sourceMarked ? 'success' : 'info');
     }
   } catch (e) {
     console.error('Migration error:', e);
@@ -830,6 +867,7 @@ async function createFromMaster(name, seq = loadSeq) {
     buildSchemasFromData(masterData);
     currentFileId       = result.id;
     currentFileModified = result.modifiedTime || null;
+    currentFileRev = revOf(result);
 
     loadDataFromObject(newData);
     setFileStatus(true);
@@ -847,14 +885,18 @@ async function createFromMaster(name, seq = loadSeq) {
 // can't overwrite the Drive copy with empty data.
 async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
   try {
-    const text = await driveDownloadText(fileId, `This month's file (${getFileName()})`);
+    const label = `This month's file (${getFileName()})`;
+    // Version first, content second: a save from another device landing in between leaves us
+    // with an OLDER version than the content, so our next Save asks — never the reverse.
+    const meta = await driveGetFileMeta(fileId, label);
+    const text = await driveDownloadText(fileId, label);
     const obj  = JSON.parse(text);
     const problem = masterShapeError(obj);
     if (problem) throw new Error('month file is not usable: ' + problem);
-    const modified = await driveGetModifiedTime(fileId);
     if (isStale(seq)) return false;   // month switched while loading — this result belongs elsewhere
     currentFileId       = fileId;
-    currentFileModified = modified;
+    currentFileModified = meta.modifiedTime || null;
+    currentFileRev      = revOf(meta);
     pendingCarrySource  = null;
     hasChanges = false; document.getElementById('syncBar').classList.remove('visible');
     // Rebuild schemas from the loaded file's actual keys
@@ -866,7 +908,7 @@ async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
     return true;
   } catch(e) {
     if (isStale(seq)) return false;
-    currentFileId = null; currentFileModified = null;
+    currentFileId = null; currentFileModified = null; currentFileRev = null;
     resetData(); setFileStatus(false); switchTab(currentTab);
     showToast('Load error: '+e.message,'error');
     console.error(e);
@@ -874,23 +916,36 @@ async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
   }
 }
 
+// Top-level keys of the month file this version doesn't use (e.g. written by a newer version).
+// They are written back unchanged on Save, so an older open tab can't silently drop them.
+let monthExtras = {};
+const MONTH_META_KEYS = ['_version', '_month', '_year', '_saved'];
+function extrasOf(obj) {
+  return Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !MONTH_META_KEYS.includes(k) && !DATA_SECTIONS.includes(k)));
+}
 function loadDataFromObject(obj) {
+  data = monthDataFrom(obj);
+  monthExtras = extrasOf(obj);
+}
+// The rows of a month object, normalised the way the app holds them (no side effects)
+function monthDataFrom(obj) {
   const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
-  data = {};
+  const out = {};
   sections.forEach(k => {
-    data[k] = (obj[k] || []).map((row, i) => ({
+    out[k] = (obj[k] || []).map((row, i) => ({
       ...row,
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
       _id: (typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now()),
       ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {})
     }));
   });
+  return out;
 }
 
 // ── SAVE MONTH FILE ───────────────────────────────────────────────────────
 function buildPayload() {
   const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
-  const payload = { _version:1, _month:MONTHS[currentMonth.month], _year:currentMonth.year, _saved:new Date().toISOString() };
+  const payload = { ...monthExtras, _version:1, _month:MONTHS[currentMonth.month], _year:currentMonth.year, _saved:new Date().toISOString() };
   sections.forEach(k => {
     // Keep stored sno in step with display order (deletes leave gaps otherwise)
     payload[k] = (data[k] || []).map((r, i) => (r.sno !== undefined ? { ...r, sno: i + 1 } : r));
@@ -910,6 +965,8 @@ async function uploadCurrentMonth() {
   const result = await driveUploadJson(fileId, buildPayload(), name);
   if (isStale(seq)) return;
   currentFileModified = result.modifiedTime || null;
+  currentFileRev = revOf(result);
+  hideRemoteBar();
   if (changeSeq === editsAtStart) {   // edits made during the upload stay "unsaved"
     hasChanges = false;
     document.getElementById('syncBar').classList.remove('visible');
@@ -920,11 +977,62 @@ async function uploadCurrentMonth() {
   if (carry && pendingCarrySource === carry && carry.seq === seq) {
     pendingCarrySource = null;
     carrySourceSaving++;
-    try { await driveUploadJson(carry.id, carry.data, carry.name); }
+    try { await uploadCarrySource(carry); }
     catch (e) { console.error('Carry-over source update failed:', e); }
     finally { carrySourceSaving--; }
   }
 }
+
+// Mark the previous month's carried rows Migrated — unless that file was saved from somewhere
+// else since we read it (we'd overwrite that newer version). Skipping is safe: the next load
+// recognises rows already carried (_carriedFromId) and doesn't add them twice.
+async function uploadCarrySource(c) {
+  if (c.rev || c.modified) {
+    const remote = await driveGetFileMeta(c.id, c.name);
+    if (fileChangedSince(remote, c.rev, c.modified)) {
+      showToast(`${c.name.split('_')[0].replace('-', ' ')} was changed elsewhere, so its carried entries were not marked Migrated — nothing was overwritten`, 'info');
+      return false;
+    }
+  }
+  await driveUploadJson(c.id, c.data, c.name);
+  return true;
+}
+
+// ── CROSS-DEVICE CHANGES ─────────────────────────────────────────────────
+// When the user comes back to this tab, check (one read, no popup) whether the open month was
+// saved from another device. Nothing is reloaded or overwritten automatically.
+let remoteCheckBusy = false;
+async function checkRemoteChange() {
+  if (remoteCheckBusy || !signedIn || !currentFileId || !(currentFileRev || currentFileModified)) return;
+  if (Date.now() >= tokenExpiresAt || loadInFlight) return;   // never open a sign-in window for this
+  const seq = loadSeq, fileId = currentFileId, rev = currentFileRev, mod = currentFileModified;
+  remoteCheckBusy = true;
+  try {
+    const remote = await driveGetFileMeta(fileId, getFileName());
+    // a load or our own save happened meanwhile — this answer is about an older state
+    if (isStale(seq) || fileId !== currentFileId || rev !== currentFileRev || mod !== currentFileModified) return;
+    if (fileChangedSince(remote, rev, mod)) showRemoteChanged();
+  } catch (_) { /* a background check never interrupts the user */ }
+  finally { remoteCheckBusy = false; }
+}
+function showRemoteChanged() {
+  const bar = document.getElementById('remoteBar');
+  document.getElementById('remoteText').innerHTML = hasChanges
+    ? '<strong>Saved from another device.</strong> Your unsaved changes are still here — Save will ask before replacing that version.'
+    : '<strong>Updated on another device.</strong> Load the latest version to see it.';
+  document.getElementById('remoteLoad').hidden = hasChanges;
+  bar.hidden = false;
+}
+function hideRemoteBar() { const b = document.getElementById('remoteBar'); if (b) b.hidden = true; }
+function loadLatest() {
+  if (hasChanges) return;            // never drop unsaved edits from here
+  hideRemoteBar();
+  loadSeq++;
+  currentFileId = null; currentFileModified = null; currentFileRev = null;
+  resetData(); setFileStatus(false); switchTab(currentTab);
+  loadOrCreateCurrentMonth();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRemoteChange(); });
 
 async function saveToGDrive() {
   // Nothing to save without a loaded file — load it instead of uploading blind
@@ -935,12 +1043,15 @@ async function saveToGDrive() {
   btn.disabled = true;
   try {
     // Saving replaces the whole file — warn if it changed elsewhere (e.g. another device) since we loaded it
-    if (currentFileModified) {
-      const remote = await driveGetModifiedTime(currentFileId);
-      if (remote && remote !== currentFileModified) {
+    if (currentFileRev || currentFileModified) {
+      const remote = await driveGetFileMeta(currentFileId, getFileName());
+      if (fileChangedSince(remote, currentFileRev, currentFileModified)) {
         const ok = await showConfirmModal(
           'File changed on Drive',
-          'This month\'s file was modified elsewhere (another device or tab) after you loaded it. Saving will <strong>overwrite those changes</strong>. Save anyway?',
+          'This month\'s file was saved from somewhere else (another device or tab) after you opened it. ' +
+          'Saving now will <strong>replace that version</strong> with what you see here.' +
+          `<span class="muted-note">Not sure? Choose No, keep a copy of the Drive version with the button below, then compare.</span>` +
+          `<button type="button" class="btn btn-secondary btn-sm conflict-download" onclick="downloadDriveCopy()">${icon('download')} Download the Drive version</button>`,
           'danger'
         );
         if (!ok) return;
@@ -972,8 +1083,10 @@ async function downloadMaster() {
 // from this app can land between the two reads
 function readMasterForEditor(id) {
   return queueMasterChange(async () => {
+    // version first, then content (a change landing in between makes Save refuse — the safe direction)
+    const meta = await driveGetFileMeta(id, 'master.json');
     const text = await driveDownloadText(id, 'master.json');
-    return { id, text, modified: await driveGetModifiedTime(id) };
+    return { id, text, rev: revOf(meta), modified: meta.modifiedTime || null };
   });
 }
 // The configured master.json can't be opened (404): offer a same-named file, if the user wants it
@@ -1018,7 +1131,7 @@ async function editMasterJson() {
       showToast('master.json File ID updated in Settings','success');
     }
     const { text } = got;
-    masterEditor = { id: got.id, modified: got.modified };
+    masterEditor = { id: got.id, rev: got.rev, modified: got.modified };
     document.getElementById('masterJsonEditor').value = JSON.stringify(JSON.parse(text), null, 2);
     showToast('master.json loaded','success');
     openModal('masterJsonModal');
@@ -1071,10 +1184,12 @@ async function saveMasterJson() {
     const ed = masterEditor;
     if (!ed) throw new Error('Open Edit Master JSON again before saving.');
     await queueMasterChange(async () => {
-      if (await driveGetModifiedTime(ed.id) !== ed.modified) throw new Error(
+      const remote = await driveGetFileMeta(ed.id, 'master.json');
+      if (!(ed.rev || ed.modified) || fileChangedSince(remote, ed.rev, ed.modified)) throw new Error(
         'master.json changed after you opened the editor (for example a row deletion was synced to it). ' +
         'Nothing was saved, so that change is kept. Your edits are still in the editor — copy what you need, then close and reopen Edit Master JSON.');
-      ed.modified = (await driveUploadJson(ed.id, json, 'master.json')).modifiedTime || null;
+      const res = await driveUploadJson(ed.id, json, 'master.json');
+      ed.rev = revOf(res); ed.modified = res.modifiedTime || null;
     });
     // Rebuild schemas from updated master
     buildSchemasFromData(json);
@@ -1088,16 +1203,117 @@ async function saveMasterJson() {
 
 // ── EXPORT TO EXCEL ───────────────────────────────────────────────────────
 // Backup copy of the open month on this device: exactly what Save would write to Drive
-function downloadMonthJson() {
-  if (!currentFileId) { showToast('Open a month first — there is nothing to back up yet','error'); return; }
-  const name = getFileName();
-  const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' });
+// Keep a local copy of what is on Drive right now (used from the "File changed on Drive" question)
+async function downloadDriveCopy() {
+  if (!currentFileId) return;
+  try {
+    const text = await driveDownloadText(currentFileId, getFileName());
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    saveBlob(new Blob([text], { type: 'application/json' }), getFileName().replace('.json', `_Drive-copy_${stamp}.json`));
+  } catch (e) { showToast('Could not download the Drive version: ' + e.message, 'error'); }
+}
+function saveBlob(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);   // iOS may start the download late
   showToast(`Downloaded ${name}`, 'success');
 }
+function downloadMonthJson() {
+  if (!currentFileId) { showToast('Open a month first — there is nothing to back up yet','error'); return; }
+  saveBlob(new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' }), getFileName());
+}
+// ── RESTORE FROM A BACKUP FILE ───────────────────────────────────────────
+// Read → validate → preview what changes → explicit confirm → the backup becomes UNSAVED
+// changes of the open month. Nothing is written to Drive until the user presses Save, and
+// Discard brings back the Drive version — the existing data is untouched until then.
+const RESTORE_MAX_BYTES = 2 * 1024 * 1024;
+let restoreCandidate = null;
+function startRestore() {
+  if (!currentFileId) { showToast('Open a month first — the backup is restored into the open month','error'); return; }
+  const input = document.getElementById('restoreFile');
+  input.value = '';
+  input.click();
+}
+async function onRestoreFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    if (file.size > RESTORE_MAX_BYTES) throw new Error('That file is larger than 2 MB — it is not a Salary Tracker month backup.');
+    let obj;
+    try { obj = JSON.parse(await file.text()); } catch (_) { throw new Error('That file is not valid JSON.'); }
+    const problem = masterShapeError(obj);
+    if (problem) throw new Error('That file is not a usable month backup: ' + problem);
+    if (!DATA_SECTIONS.some(k => Array.isArray(obj[k]))) throw new Error('That file has no Salary Tracker sections (income, savings, expenses …).');
+    restoreCandidate = { obj, fileName: file.name, seq: loadSeq, fileId: currentFileId };
+    closeModal('settingsModal');
+    document.getElementById('restoreBody').innerHTML = restorePreviewHtml(obj, file.name);
+    openModal('restoreModal');
+  } catch (e) {
+    restoreCandidate = null;
+    showToast('Restore stopped: ' + e.message, 'error');
+  }
+}
+// What the backup would change, section by section, plus the effect on the key totals
+function restoreDiff(current, backup) {
+  const strip = r => { const { sno, balance, ...rest } = r; return JSON.stringify(rest); };
+  return DATA_SECTIONS.map(k => {
+    const cur = current[k] || [], bak = backup[k] || [];
+    const curById = new Map(cur.map(r => [r._id, r]));
+    const bakIds = new Set(bak.map(r => r._id));
+    let added = 0, changed = 0, same = 0;
+    bak.forEach(r => {
+      const c = curById.get(r._id);
+      if (!c) added++; else if (strip(c) !== strip(r)) changed++; else same++;
+    });
+    const removed = cur.filter(r => !bakIds.has(r._id)).length;
+    return { key: k, now: cur.length, after: bak.length, added, removed, changed, same };
+  });
+}
+function restorePreviewHtml(obj, fileName) {
+  const backup = monthDataFrom(obj);
+  const diff = restoreDiff(data, backup);
+  const a = computeTotals(data), b = computeTotals(backup);
+  const label = { income:'Income', savings:'Savings', fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected', lending:'Lending', nextmonth:'Next Month' };
+  const month = MONTHS[currentMonth.month] + ' ' + currentMonth.year;
+  const fileMonth = obj._month && obj._year ? `${obj._month} ${obj._year}` : '';
+  const warnings = [];
+  if (fileMonth && fileMonth !== month) warnings.push(`This backup is from <strong>${escHtml(fileMonth)}</strong>, but the open month is <strong>${escHtml(month)}</strong>.`);
+  if (!fileMonth) warnings.push('The backup does not say which month it is from.');
+  const badAmounts = DATA_SECTIONS.reduce((n, k) => n + (backup[k] || []).filter(r => String(r.amount ?? '').trim() !== '' && !isMoneyText(r.amount)).length, 0);
+  if (badAmounts) warnings.push(`${plural(badAmounts, 'row')} ${badAmounts === 1 ? 'has an amount' : 'have amounts'} that can't be read as money — check them after restoring.`);
+  if (hasChanges) warnings.push('Your current <strong>unsaved changes</strong> will be replaced by the backup.');
+  const rows = diff.filter(d => d.now || d.after).map(d => `<tr>
+      <td>${label[d.key]}</td><td class="num">${d.now}</td><td class="num">${d.after}</td>
+      <td class="restore-delta">${[d.added && `<span class="is-paid">+${d.added} new</span>`, d.removed && `<span class="is-alert">−${d.removed} removed</span>`, d.changed && `<span class="is-pending">${d.changed} changed</span>`].filter(Boolean).join(' · ') || '<span class="muted">no change</span>'}</td></tr>`).join('');
+  const tot = (name, x, y) => `<tr><td>${name}</td><td class="num">${fmt(x)}</td><td class="num">${fmt(y)}</td><td class="restore-delta">${x === y ? '<span class="muted">same</span>' : fmt(addMoney(y, -x))}</td></tr>`;
+  return `
+    <p class="modal-lead">From <strong>${escHtml(fileName)}</strong> into <strong>${escHtml(month)}</strong>. Nothing is written to Google Drive until you press <strong>Save</strong>; <strong>Discard</strong> brings back the Drive version.</p>
+    ${warnings.map(w => `<div class="restore-warning">${icon('alertCircle')}<span>${w}</span></div>`).join('')}
+    <div class="breakdown-table-wrap"><table class="bd-table restore-table">
+      <thead><tr><th>Section</th><th class="num">Now</th><th class="num">Backup</th><th>Change</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="4">Both are empty</td></tr>'}</tbody>
+    </table></div>
+    <div class="breakdown-table-wrap"><table class="bd-table restore-table">
+      <thead><tr><th>Total</th><th class="num">Now</th><th class="num">Backup</th><th>Difference</th></tr></thead>
+      <tbody>${tot('Income received', a.incomePaid, b.incomePaid)}${tot('Expenses paid', a.expPaid, b.expPaid)}${tot('Net savings', a.netSaved, b.netSaved)}${tot('Net balance', a.net, b.net)}</tbody>
+    </table></div>`;
+}
+function applyRestore() {
+  const c = restoreCandidate;
+  restoreCandidate = null;
+  closeModal('restoreModal');
+  // The month (or file) changed while the preview was open — this backup was checked against other data
+  if (!c || c.seq !== loadSeq || c.fileId !== currentFileId) { showToast('The open month changed — nothing was restored','error'); return; }
+  buildSchemasFromData(c.obj);
+  loadDataFromObject(c.obj);
+  pendingCarrySource = null;   // carried rows not in the backup must not get their source marked Migrated
+  markDirty();
+  switchTab(currentTab);
+  showToast(`Restored ${c.fileName} — review it, then Save to keep it or Discard to undo`, 'success');
+}
+function cancelRestore() { restoreCandidate = null; closeModal('restoreModal'); }
+
 function exportExcel() {
   try {
     const wb = XLSX.utils.book_new();
@@ -2145,7 +2361,7 @@ async function discardChanges() {
   // Drop the edited rows and unlink the file BEFORE reloading: if the reload fails or is
   // slow, nothing discarded can still be on screen or reach Drive through a later Save
   const hadFile = !!currentFileId;
-  currentFileId = null; currentFileModified = null;
+  currentFileId = null; currentFileModified = null; currentFileRev = null;
   resetData(); setFileStatus(false); switchTab(currentTab);
   if (hadFile) loadOrCreateCurrentMonth();
 }
@@ -2315,7 +2531,7 @@ async function applyMonth() {
   }
   loadSeq++;   // abandon any load still running for the old month
   currentMonth={...pickerMonth}; updateMonthDisplay(); closeModal('monthModal');
-  currentFileId=null; currentFileModified=null;
+  currentFileId=null; currentFileModified=null; currentFileRev=null;
   hasChanges=false; document.getElementById('syncBar').classList.remove('visible');
   resetData(); setFileStatus(false); switchTab(currentTab);
 }
@@ -2370,11 +2586,11 @@ function setFileStatus(linked) {
   el.className='file-status'+(linked?' linked':'');
   el.innerHTML=`<div class="dot"></div><span>${linked?getFileName():'No file'}</span>`;
 }
-function resetData() { data={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
+function resetData() { hideRemoteBar(); data={}; monthExtras={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 // Closing without choosing — the confirm dialog counts that as "No"
-function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else closeModal(id); }
+function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }
 
 let toastTimer;
 function showToast(msg, type='info') {

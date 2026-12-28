@@ -1229,3 +1229,16 @@ html { scroll-padding-top:164px; scroll-padding-bottom:88px; }
 
 /* First heading on a page sits flush with the content padding */
 .content > .section-head:first-child { margin-top:0; }
+
+/* ═══ V2 COMPONENTS ═════════════════════════════════════════════════════ */
+/* The hidden attribute always wins over component display rules (.btn is inline-flex) */
+[hidden] { display:none !important; }
+
+/* Restore preview */
+.restore-warning { display:flex; gap:var(--sp-2); align-items:flex-start; padding:var(--sp-3); margin:0 0 var(--sp-3);
+  border-radius:var(--radius-sm); background:var(--warn-bg, #FFF7ED); color:var(--text); font-size:var(--fs-sm); border:1px solid #FED7AA; }
+.restore-warning .ico { color:#F97316; flex:none; margin-top:2px; }
+.restore-table { margin-bottom:var(--sp-3); }
+.restore-table .restore-delta { font-size:var(--fs-xs); }
+.conflict-download { margin-top:var(--sp-3); }
+.remote-bar .ico { color:var(--blue-600); }

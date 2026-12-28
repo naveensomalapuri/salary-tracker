@@ -80,6 +80,13 @@
     <button type="button" class="btn btn-primary btn-sm" onclick="reconnectGoogle()">Continue</button>
   </div>
 
+  <div class="session-bar remote-bar" id="remoteBar" role="status" hidden>
+    <i data-icon="history" aria-hidden="true"></i>
+    <span class="session-text" id="remoteText"></span>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="downloadDriveCopy()"><i data-icon="download"></i> Drive copy</button>
+    <button type="button" class="btn btn-primary btn-sm" id="remoteLoad" onclick="loadLatest()">Load latest</button>
+  </div>
+
   <div class="content" id="content"></div>
 
   <div class="sync-bar" id="syncBar" role="region" aria-label="Unsaved changes">
@@ -98,6 +105,9 @@
     <button class="btn btn-secondary btn-block" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
     <button class="btn btn-secondary btn-block" onclick="downloadMonthJson()"><i data-icon="save"></i> Download this month (JSON backup)</button>
     <p class="form-hint">Saves a copy of the open month to this device — the same JSON that Save writes to Drive, including any unsaved changes. Nothing is uploaded.</p>
+    <button class="btn btn-secondary btn-block" onclick="startRestore()"><i data-icon="history"></i> Restore from a backup file…</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden onchange="onRestoreFile(this)">
+    <p class="form-hint">Shows what would change first. The backup only replaces the open month as unsaved changes — Save to keep it, Discard to undo.</p>
     <div class="info-box">
       <strong><i data-icon="clipboard"></i> One-time setup:</strong>
       <ol>
@@ -171,6 +181,19 @@
     <div class="btn-row">
       <button class="btn btn-secondary" onclick="closeModal('masterJsonModal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveMasterJson()"><i data-icon="cloudUpload"></i> Save to Drive</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESTORE PREVIEW MODAL -->
+<div class="modal-overlay" id="restoreModal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="history"></i> Restore from backup?</h2>
+    <div id="restoreBody"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="cancelRestore()">Cancel</button>
+      <button class="btn btn-primary" id="restoreConfirm" onclick="applyRestore()"><i data-icon="check"></i> Restore as unsaved changes</button>
     </div>
   </div>
 </div>

@@ -307,7 +307,7 @@ describe('Save guards (audit: guards not covered by any test)', () => {
   test('save aborts if the month changed while the conflict check was running', async () => {
     const app = saveApp();
     let uploaded = false;
-    app.driveGetModifiedTime = async () => { app.__set('loadSeq', app.__get('loadSeq') + 1); return 't0'; };
+    app.driveGetFileMeta = async () => { app.__set('loadSeq', app.__get('loadSeq') + 1); return { modifiedTime: 't0' }; };
     app.driveUploadJson = async () => { uploaded = true; return {}; };
     await app.saveToGDrive();
     assert.equal(uploaded, false);
