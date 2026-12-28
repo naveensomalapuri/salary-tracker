@@ -775,6 +775,16 @@ async function migrateFromPreviousMonth(prev) {
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
+    // Auto-saving below writes this month without asking — only if nobody else saved it since
+    // it was loaded. Otherwise the carried rows are left unsaved and the normal Save (which
+    // asks before overwriting) takes over. Checked BEFORE any row is added, so a failed check
+    // leaves this month untouched.
+    let monthMoved = false;
+    if (!hasChanges) {
+      const remote = await driveGetFileMeta(currentFileId, getFileName());
+      if (isStale(seq)) return;
+      monthMoved = !(currentFileRev || currentFileModified) || fileChangedSince(remote, currentFileRev, currentFileModified);
+    }
 
     let migrated = 0;
     staged.forEach(src => {
@@ -819,15 +829,6 @@ async function migrateFromPreviousMonth(prev) {
     // _carriedFromId check above prevents duplicates on the next load.
     // The source is marked Migrated right after the user's next successful save of this
     // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
-    // Auto-saving below writes this month without asking — only if nobody else saved it since
-    // it was loaded. Otherwise the carried rows are left unsaved and the normal Save (which
-    // asks before overwriting) takes over.
-    let monthMoved = false;
-    if (!hasChanges && migrated > 0) {
-      const remote = await driveGetFileMeta(currentFileId, getFileName());
-      if (isStale(seq)) return;
-      monthMoved = !(currentFileRev || currentFileModified) || fileChangedSince(remote, currentFileRev, currentFileModified);
-    }
     if (hasChanges || monthMoved) {
       pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
@@ -1008,7 +1009,7 @@ async function uploadCarrySource(c) {
     // no known version → can't prove nothing newer is there → never write blind
     const remote = (c.rev || c.modified) ? await driveGetFileMeta(c.id, c.name) : null;
     if (!remote || fileChangedSince(remote, c.rev, c.modified)) {
-      showToast(`${c.name.split('_')[0].replace('-', ' ')} was changed elsewhere, so its carried entries were not marked Migrated — nothing was overwritten`, 'info');
+      showToast(`${c.name.split('_')[0].replace('-', ' ')} ${remote ? 'was changed elsewhere' : 'could not be checked'}, so its carried entries were not marked Migrated — nothing was overwritten`, 'info');
       return false;
     }
   }
@@ -2573,7 +2574,7 @@ let planGen = 0;                // bumped whenever a plan is read from Drive (ed
 let planEditGen = -1;           // planGen when the open budget/goal editor was filled
 // Sign-out: nothing of one account's plan or history may be shown to the next account
 function resetPlanState() {
-  planLoadSeq++; planEpoch++;
+  planLoadSeq++; planEpoch++; historySeq++;
   plan = emptyPlan(); planFile = null; planState = 'idle'; planError = ''; planFolder = null; planEditGen = -1;
   history = { key: '', state: 'idle', months: [], error: '' };
   historyCache.clear();
@@ -2594,9 +2595,27 @@ function normalisePlan(obj) {
   obj = Object.fromEntries(Object.entries(obj).filter(([k]) => !UNSAFE_KEYS.includes(k)));
   return { ...obj, _schema: obj._schema || 1,
     budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
-    // every goal needs a stable id (editors find goals by id); hand-added ones get one here
-    goals: (obj.goals || []).map((g, i) => (g && typeof g === 'object' && typeof g.id === 'string' && /^[\w-]{1,64}$/.test(g.id))
-      ? { ...g } : { ...g, id: 'g_hand_' + i + '_' + Math.random().toString(36).slice(2, 6) }) };
+    goals: goalsWithIds(obj.goals || []) };
+}
+// Every goal needs an id that is unique and the same on every read (editors find goals by id).
+// Goals added by hand get one from their name, so a re-read gives the same id; duplicates get a suffix.
+function goalsWithIds(goals) {
+  const valid = g => typeof g.id === 'string' && /^[\w-]{1,64}$/.test(g.id);
+  // saved ids are claimed first (first holder keeps it), so a goal added by hand above a saved
+  // one can never take that saved goal's id
+  const owner = new Map();
+  goals.forEach((g, i) => { if (valid(g) && !owner.has(g.id)) owner.set(g.id, i); });
+  const seen = new Set(owner.keys());
+  return goals.map((g, i) => {
+    if (valid(g) && owner.get(g.id) === i) return { ...g };
+    const base = valid(g) ? g.id
+      : 'g_n_' + (String(g.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'goal');
+    const stem = base.slice(0, 56);
+    let id = base;
+    for (let k = 2; seen.has(id); k++) id = stem + '_d' + k;   // stays a valid id, so the next read keeps it
+    seen.add(id);
+    return { ...g, id };
+  });
 }
 function planQuery() {
   let q = `name='${PLAN_FILE}' and trashed=false and mimeType='application/json'`;
@@ -2633,14 +2652,22 @@ async function loadPlan(force = false) {
 // Writes go one at a time, are never retried, and never replace a plan saved elsewhere since we read it
 let planQueue = Promise.resolve();
 function savePlan(next) {
-  const run = planQueue.then(() => savePlanNow(next));
+  // what this change was made against: if the plan is re-read, saved by an earlier queued write,
+  // or the user signs out before this write runs, it is refused (never written over newer data
+  // and never into another account's Drive)
+  const base = { gen: planGen, epoch: planEpoch, loading: planState === 'loading' };
+  const run = planQueue.then(() => savePlanNow(next, base));
   planQueue = run.catch(() => {});
   return run;
 }
-async function savePlanNow(next) {
+async function savePlanNow(next, base) {
   const body = { ...next, _schema: 1, _saved: new Date().toISOString() };
-  const epoch = planEpoch;
-  const gone = () => { if (epoch !== planEpoch) throw new Error('Signed out'); };
+  const gone = () => {
+    if (base.epoch !== planEpoch) throw new Error('Signed out');
+    if (base.loading || base.gen !== planGen || planState === 'loading')
+      throw new Error('Your plan changed while this change was waiting (another save or a reload). Check the latest version and make your change again.');
+  };
+  gone();
   if (planFile) {
     const remote = await driveGetFileMeta(planFile.id, PLAN_FILE);
     gone();
@@ -2649,7 +2676,7 @@ async function savePlanNow(next) {
       throw new Error('Your plan was changed on another device. The latest version is being loaded — please make your change again.');
     }
     const res = await driveUploadJson(planFile.id, body, PLAN_FILE);
-    gone();
+    if (base.epoch !== planEpoch) return;   // signed out meanwhile: the write is done, keep nothing
     planFile = { id: planFile.id, rev: revOf(res), modified: res.modifiedTime || null };
   } else {
     // Another device may have created it since we looked — never make a second one
@@ -2660,10 +2687,10 @@ async function savePlanNow(next) {
       throw new Error('A plan was created on another device. It is being loaded — please make your change again.');
     }
     const res = await driveCreateJson(PLAN_FILE, body, DEST_FOLDER_ID);
-    gone();
+    if (base.epoch !== planEpoch) return;
     planFile = { id: res.id, rev: revOf(res), modified: res.modifiedTime || null };
   }
-  plan = normalisePlan(body);
+  plan = normalisePlan(body); planGen++;   // a write queued behind this one was made against the old plan
 }
 
 // ── Budget vs actual (V2-01…V2-04) ──
@@ -2744,11 +2771,15 @@ async function driveListAll(q) {
   }
   return out;
 }
+let historySeq = 0;
 const historyCache = new Map();   // file id + modifiedTime → totals (re-read only when the file changed)
 async function loadHistory(force = false) {
   const key = historyKey();
   if (!force && history.key === key && (history.state === 'ready' || history.state === 'loading')) return;
   history = { key, state: 'loading', months: [], error: '' };
+  // only the newest load may write results; sign-out (resetPlanState) also makes this one stale
+  const my = ++historySeq;
+  const stale = () => my !== historySeq || history.key !== key;
   try {
     const want = [];
     for (let i = 11; i >= 1; i--) {
@@ -2760,6 +2791,7 @@ async function loadHistory(force = false) {
     let q = `(${want.map(w => `name='${MONTHS[w.month]}-${w.year}_Salary_Tracker.json'`).join(' or ')}) and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = await driveListAll(q);
+    if (stale()) return;
     const byMonth = new Map();
     files.forEach(f => { const info = monthFileInfo(f.name); if (info && !byMonth.has(`${info.year}-${info.month}`)) byMonth.set(`${info.year}-${info.month}`, f); });
     const months = [];
@@ -2770,17 +2802,19 @@ async function loadHistory(force = false) {
       let totals = historyCache.get(ck);
       if (!totals) {
         const obj = JSON.parse(await driveDownloadText(f.id, f.name));
+        if (stale()) return;                                     // signed out / month switched: stop reading
         if (masterShapeError(obj)) continue;                     // an unreadable month is left out, not guessed
         totals = computeTotals(monthDataFrom(obj));
         historyCache.set(ck, totals);
       }
-      if (history.key !== key) return;                           // month switched meanwhile
+      if (stale()) return;                                       // month switched meanwhile
       months.push({ ...w, label: `${MONTHS[w.month]} ${w.year}`, short: MONTHS[w.month].slice(0, 3), totals, live: false });
     }
-    if (history.key !== key) return;
+    if (stale()) return;
     history = { key, state: 'ready', months, error: '' };
   } catch (e) {
-    if (history.key === key) history = { key, state: 'error', months: [], error: e.message };
+    if (stale()) return;
+    history = { key, state: 'error', months: [], error: e.message };
   }
   if (currentTab === 'insights') switchTab('insights');
 }
@@ -3072,7 +3106,10 @@ async function deleteGoal() {
   const g = goalEditing != null ? plan.goals.find(x => x.id === goalEditing) : null;
   if (!g) return;
   closeModal('goalModal');
+  const gen = planGen;
   if (!await showConfirmModal('Delete goal?', `Delete the goal <strong>${escHtml(g.name)}</strong>? Your month entries are not affected.`, 'danger')) return;
+  // the plan was re-read while the dialog was open: the user confirmed against older data
+  if (gen !== planGen) { showToast('Your plan changed while you were confirming — nothing was deleted. Check it and try again.', 'error'); return; }
   await commitPlan({ ...plan, goals: plan.goals.filter(x => x.id !== g.id) }, null, 'Goal deleted');
 }
 async function commitPlan(next, modalId, okMsg) {

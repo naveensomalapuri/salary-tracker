@@ -56,6 +56,15 @@ The independent audit of `56705b9` returned **FAIL**. Everything it found is fix
 - **AUD-V2-04 (Medium, existed before V2):** the carry-over auto-save had no version check. It now checks first and falls back to the normal, asking Save.
 - **AUD-V2-05 (Low):** concurrent plan loads. Only the newest load applies.
 
+### Re-audits
+- **First re-audit of the fixes: FAIL.**
+  - REAUD-1 (High): pressing Save again during the conflict reload overwrote the other device's plan.
+  - REAUD-2 and REAUD-3 (Medium): data from the previous account appeared or was written after an account switch.
+  - REAUD-4 and REAUD-5 (Low).
+  - All are fixed, each with a test that fails on the old code.
+- **Second re-audit: PASS WITH ISSUES.** It found three Low items (goal id precedence, the wording of the refusal message, and deleting during a reload). All are fixed.
+- **Remaining by design:** Drive v3 has no conditional upload, so a save that lands in the sub-second gap between the version check and the upload cannot be detected.
+
 ## 6. Security
 `V2_SECURITY_REVIEW.md` found no Critical or High issues. **SEC-V2-01 (Medium) is open** and needs owner decisions:
 - the full `drive` scope versus `drive.file`
@@ -66,10 +75,9 @@ The independent audit of `56705b9` returned **FAIL**. Everything it found is fix
 | Suite | Result |
 |---|---|
 | Lint | ok |
-| Unit (`npm run test:unit`) | **218 pass, 0 fail, 4 todo.** The todos are labelled known defects DEFECT-01 and DEFECT-02. |
-| Browser, 5 projects (desktop Chromium, mobile Chromium, Firefox, desktop WebKit, mobile WebKit) | **562 passed, 0 failed, 0 flaky, 33 skipped by design** (the visual and perf specs run in one project; mobile-only tests are skipped on desktop) |
-| New audit spec, added afterwards, 5 projects | 45 passed (9 tests × 5) |
-| Mutation testing of safety guards (`tests/support/mutate.py`) | 41 mutants: 39 caught in the full run. The 2 misses got new tests, each confirmed to fail against its mutant, so **41/41 caught**. |
+| Unit (`npm run test:unit`) | **223 pass, 0 fail, 4 todo.** The todos are labelled known defects DEFECT-01 and DEFECT-02. |
+| Browser, 5 projects (desktop Chromium, mobile Chromium, Firefox, desktop WebKit, mobile WebKit) | **582 passed, 0 failed, 0 flaky, 33 skipped by design** (the visual and perf specs run in one project; mobile-only tests are skipped on desktop) |
+| Mutation testing of safety guards (`tests/support/mutate.py`) | **46/46 mutants caught, 0 missed** |
 | Performance vs v1 (`evidence/perf-v2.json`) | Within noise of v1. Insights for 12 months takes 132 ms the first time and 1.5 ms cached. |
 
 ## 8. Bugs found and fixed
@@ -78,6 +86,7 @@ See `BUG_REGISTER.md`, V2 section:
 - DEFECT-03…07
 - AUD-V2-01…05
 - MUT-01…04
+- REAUD-1…7
 - SEC-V2 items
 
 ## 9. NOT VERIFIED (needs a real Google account and device)

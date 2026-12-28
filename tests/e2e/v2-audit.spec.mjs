@@ -196,3 +196,65 @@ test('MUT-plan-load-order: an older plan load finishing last does not replace th
   await page.evaluate(() => switchTab('insights'));
   await expect(page.locator('.goal-card')).toContainText('New name');
 });
+
+// ── Re-audit of the fixes above ──
+test('REAUD-1 Save pressed again while the conflict reload is still running is refused; the other device\'s plan survives', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(MARCH, month('March', pay('100')));
+  const planId = drive.put(PLAN, { _schema: 1, budgets: { sections: { variable: '1000' }, categories: [] }, goals: [{ id: 'g1', name: 'Car', target: '1000', saved: '0' }] });
+  let downloads = 0, relDl;
+  const dlGate = new Promise(r => { relDl = r; });
+  await page.route(u => u.pathname === '/drive/v3/files/' + planId && u.searchParams.get('alt') === 'media', async route => {
+    if (++downloads === 2) await dlGate;                      // the conflict reload hangs in its download
+    await route.fallback();
+  });
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await app.tab('Insights');
+  await page.getByRole('button', { name: 'Edit budgets' }).click();
+  await page.locator('#bud-variable').fill('1500');
+  drive.touch(PLAN, p => { p.goals.push({ id: 'gP', name: 'PhoneGoal', target: '5', saved: '0' }); });
+  await page.locator('#budgetModal .btn-primary').click();
+  await expect(page.locator('#toast')).toContainText('changed on another device');
+  await expect.poll(() => downloads).toBe(2);
+  await page.locator('#budgetModal .btn-primary').click();   // again, before the reload finished
+  await expect(page.locator('#toast')).toContainText('changed while this change was waiting');
+  relDl();
+  await expect.poll(() => page.evaluate(() => planState)).toBe('ready');
+  await page.waitForTimeout(500);
+  expect(drive.content(PLAN).goals.map(g => g.name)).toEqual(['Car', 'PhoneGoal']);
+  expect(drive.content(PLAN).budgets.sections).toEqual({ variable: '1000' });
+  // the next Save refills the form from the latest plan; saving then keeps both changes
+  await page.locator('#budgetModal .btn-primary').click();
+  await expect(page.locator('#budgetError')).toContainText('changed on another device');
+  await page.locator('#bud-variable').fill('1500');
+  await page.locator('#budgetModal .btn-primary').click();
+  await expect(page.locator('#budgetModal')).not.toHaveClass(/open/);
+  expect(drive.content(PLAN).goals.map(g => g.name)).toEqual(['Car', 'PhoneGoal']);
+  expect(drive.content(PLAN).budgets.sections).toEqual({ variable: '1500' });
+});
+
+test('REAUD-2 an earlier-months load of the first account finishing after another account signed in shows nothing of it', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(MARCH, month('March', pay('100')));
+  const febId = drive.put(FEB, month('February', pay('77777')));
+  drive.put(MARCH, month('March', pay('5')), { owner: 'other' });
+  let rel, held = false;
+  const gate = new Promise(r => { rel = r; });
+  await page.route(u => u.pathname === '/drive/v3/files/' + febId && u.searchParams.get('alt') === 'media', async route => {
+    // hold the Insights history read (not the earlier previous-month read)
+    if (!held && await page.evaluate(() => history.state === 'loading').catch(() => false)) { held = true; await gate; }
+    await route.fallback();
+  });
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await app.tab('Insights');
+  await expect.poll(() => held).toBe(true);
+  await page.evaluate(() => { signOut(); }); await app.confirm(true);
+  await page.evaluate(() => { window.__fakeAccount = 'other'; });
+  await app.signIn(); await app.waitLoaded();
+  await app.tab('Insights');
+  await expect(page.locator('#content')).not.toContainText('Reading earlier months');
+  rel();
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => switchTab('insights'));
+  expect(await page.locator('#content').evaluate(el => el.textContent)).not.toContain('77,777');
+});

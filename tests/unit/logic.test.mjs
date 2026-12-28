@@ -184,6 +184,14 @@ describe('F-26 Next-month carry-over', () => {
     assert.equal(app.__get('hasChanges'), true);
     assert.equal(plain(app.__get('data')).unexpected.length, 1);
   });
+  test('REAUD-5 if this month\'s version cannot be checked, no row is added and nothing is uploaded', async () => {
+    const { app, uploads } = setup();
+    app.driveGetFileMeta = async () => { throw new Error('offline'); };
+    await app.migrateFromPreviousMonth(prev());
+    const d = plain(app.__get('data'));
+    assert.equal(d.unexpected.length + d.fixed.length + d.variable.length, 0);
+    assert.equal(uploads.length, 0);
+  });
   test('if saving the current month fails, the source rows are NOT marked Migrated', async () => {
     const { app, uploads } = setup();
     app.uploadCurrentMonth = async () => { throw new Error('offline'); };

@@ -187,3 +187,46 @@ describe('Security review fixes (SEC-V2-03/05/06/08)', () => {
     assert.deepEqual(Object.keys(extras), ['_keep']);
   });
 });
+
+describe('Re-audit fixes (plan writes and goal ids)', () => {
+  test('REAUD-3 a plan write queued before sign-out never runs against the next account', async () => {
+    const app = loadApp();
+    const calls = [];
+    app.driveList = async () => { calls.push('list'); return []; };
+    app.driveCreateJson = async () => { calls.push('create'); return { id: 'x' }; };
+    app.__set('planFile', null); app.__set('planState', 'ready');
+    const base = { gen: app.__get('planGen'), epoch: app.__get('planEpoch'), loading: false };
+    app.resetPlanState();                       // sign-out happened while the write waited
+    await assert.rejects(app.savePlanNow({ budgets: { sections: {}, categories: [] }, goals: [{ name: 'A' }] }, base), /Signed out/);
+    assert.equal(calls.length, 0);
+  });
+  test('REAUD-3b a write made against an older plan (re-read or saved meanwhile) is refused before any request', async () => {
+    const app = loadApp();
+    const calls = [];
+    app.driveGetFileMeta = async () => { calls.push('meta'); return {}; };
+    app.__set('planFile', { id: 'p', rev: { headRevisionId: 'r1' }, modified: null }); app.__set('planState', 'ready');
+    const base = { gen: app.__get('planGen') - 1, epoch: app.__get('planEpoch'), loading: false };
+    await assert.rejects(app.savePlanNow({ budgets: { sections: {}, categories: [] }, goals: [] }, base), /make your change again/);
+    assert.equal(calls.length, 0);
+  });
+  test('REAUD-4 goals without an id get the same id on every read; duplicate ids are made unique and stay valid', () => {
+    const app = loadApp();
+    const raw = { goals: [{ name: 'Emergency Fund' }, { name: 'Car' }, { id: 'g1', name: 'A' }, { id: 'g1', name: 'B' }] };
+    const a = app.normalisePlan(JSON.parse(JSON.stringify(raw))).goals.map(g => g.id);
+    const b = app.normalisePlan(JSON.parse(JSON.stringify(raw))).goals.map(g => g.id);
+    assert.equal(a.join(), b.join());
+    assert.equal(new Set(a).size, 4);
+    assert.equal(a[0], 'g_n_emergency-fund');
+    // a saved plan re-read keeps every id unchanged
+    const again = app.normalisePlan({ goals: a.map((id, i) => ({ id, name: String(i) })) }).goals.map(g => g.id);
+    assert.equal(again.join(), a.join());
+  });
+});
+
+test('REAUD-6 a goal added by hand above a saved one never takes the saved goal\'s id', () => {
+  const app = loadApp();
+  const ids = app.normalisePlan({ goals: [{ name: 'Car' }, { id: 'g_n_car', name: 'Car', saved: '700' }] }).goals.map(g => g.id);
+  assert.equal(ids[1], 'g_n_car');            // the saved goal keeps its id
+  assert.notEqual(ids[0], 'g_n_car');
+  assert.equal(new Set(ids).size, 2);
+});

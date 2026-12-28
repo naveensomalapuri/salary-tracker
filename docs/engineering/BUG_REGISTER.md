@@ -202,3 +202,16 @@ Each test below was confirmed to fail on commit 56705b9 and to pass after the fi
 | MUT-01/02 | Test gap | The mutation run showed two guards with no test: the stale-search guard and the `loadSeq++` on sign-out. They became partly redundant when V2 started reading the version first. | MUT-after-search and MUT-signOut, each confirmed to fail against its mutant. |
 | V2-BUG-06 | P3 (WebKit only) | After the goal form was refilled with the latest values, Safari still showed the value the user had typed, while the attribute and Drive held the latest one. | `syncInputValues()` sets each input's value after rebuilding the form. Caught by AUD-V2-02 on desktop and mobile WebKit. |
 | MUT-03/04 | Test gap | Mutation round 2 found two untested guards: "plan never duplicated" (a plan created on another device after we looked) and "newest plan load wins". | MUT-plan-create and MUT-plan-load-order, each confirmed to fail against its mutant. |
+
+### Found by independent re-audits of the audit fixes (all fixed)
+
+Each test was confirmed to fail on the code before its fix.
+
+| ID | Sev | Bug | Fix · test |
+|---|---|---|---|
+| REAUD-1 | High | Pressing Save again while the conflict reload was still running overwrote the other device's plan. The check ran against the version the reload had just fetched. | A plan write records the plan version it was made against when it is queued. It is refused if the plan was re-read, saved, or still loading. Tests: REAUD-1 (e2e) and REAUD-3b (unit). |
+| REAUD-2 | Medium | An earlier-months load of the previous account that finished after another account signed in showed its totals. | `historySeq`, bumped on sign-out, means only the newest load writes results. Test: REAUD-2. |
+| REAUD-3 | Medium | A plan write still queued at sign-out could run against the next account's Drive. | The account epoch is captured when the write is queued. Test: REAUD-3 (unit). |
+| REAUD-4/6 | Low–Medium | Ids for goals without one were random on each read, giving a wrong "deleted elsewhere" message. Duplicate ids weren't separated. A goal added by hand could take a saved goal's id. | Ids are now derived from the goal's name. Saved ids are claimed first, and duplicates get a valid `_dN` suffix. Tests: REAUD-4 and REAUD-6. |
+| REAUD-5 | Low | If this month's version check failed during carry-over, carried rows stayed in memory without being marked unsaved. | The check now runs before any row is added. Test: REAUD-5 (unit). |
+| REAUD-7 | Low | If the plan reloaded while the "Delete goal?" confirmation was open, the delete went ahead against data the user hadn't seen. | The delete is refused if the plan changed during the dialog. The refusal message no longer blames "Drive" when the change came from this device's own earlier save. |
