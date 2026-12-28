@@ -48,9 +48,14 @@ jobs:
           - browsers: chromium
             projects: --project=desktop-chromium --project=mobile-chromium
             install: chromium
-          - browsers: firefox-webkit
-            projects: --project=desktop-firefox --project=desktop-webkit --project=mobile-webkit
-            install: firefox webkit
+          # one engine per runner: three projects on one 2-vCPU runner took ~15 min and timed out
+          # under load (WebKit), so Firefox and WebKit get their own jobs
+          - browsers: firefox
+            projects: --project=desktop-firefox
+            install: firefox
+          - browsers: webkit
+            projects: --project=desktop-webkit --project=mobile-webkit
+            install: webkit
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
