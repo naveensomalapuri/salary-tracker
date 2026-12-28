@@ -165,3 +165,25 @@ BUG-002's test didn't isolate the backdrop fix → added BUG-002b. BUG-005's tes
 | OPEN-08 | P3 | Toast overlaps the header on narrow screens | Cosmetic, transient. |
 | OPEN-09 | P3 | Drive folder id / file ids from Settings are put into query strings / URL paths unescaped | Only the user's own input reaches them; low value. |
 | OPEN-10 | P3 | `toNum` stays lenient when reading existing files (`"12abc"` in a hand-edited file reads as 12) | Deliberate, to keep old files loadable; new input is strict. |
+
+## V2 (branch `product/salary-tracker-v2`)
+
+Each bug was reproduced, then a test was written that **fails before the fix** and passes after it. Each fix was then reviewed independently.
+
+| ID | Sev | Bug | Root cause | Fix · test | Status |
+|---|---|---|---|---|---|
+| V2-BUG-01 | P2 | A save from another device that landed *while this month was loading* was not detected, so the next Save replaced it silently. | Content was read before the version, so we held old content with the new version. | The version is read before the content (`driveGetFileMeta` first); the master editor does the same. CNF-03. | Fixed |
+| V2-BUG-02 | P2 | Carry-over rewrote the previous month without checking whether it was saved elsewhere in the meantime. | There was no version check on the carry-source write. | `uploadCarrySource` checks `headRevisionId` and skips the write, saying so; `_carriedFromId` prevents duplicates. CNF-05. | Fixed |
+| V2-BUG-03 | P3 | Buttons with a `hidden` attribute stayed visible ("Load latest" shown while there were unsaved edits). | `.btn{display:inline-flex}` overrode `[hidden]`. | Global `[hidden]{display:none!important}`. CNF-04. | Fixed |
+| V2-BUG-04 | P2 (found in review) | The trend history query matched nothing on real Drive. | Drive's `contains` is prefix-only; the fake Drive did substring matching and hid it. | Exact-name query; the fake Drive now matches prefixes. INS-01 fails on the old query. | Fixed |
+| V2-BUG-05 | P3 | A tapped tab could stay half-hidden under the phone strip's fade. | `scroll-snap` pulled the scroll position back to the nearest snap point. | The strip scrolls to the tab's own snap position; the page itself never scrolls. UI-V2-01. | Fixed |
+| DEFECT-03 | P3 | The usage % showed "-0.0%" or "-500.0%" with a hyphen, and the bar width could be negative. | The standard formatter wasn't used. | `pctText`; bar kept between 0 and 100. | Fixed |
+| DEFECT-04 | P3 | "−500" (U+2212, the app's own minus sign) in a hand-edited file was read as ₹0. | The parser didn't recognise U+2212. | U+2212 is normalised to "-". | Fixed |
+| DEFECT-05 | P3 | Validation used the unrounded value, so "100.004" was rejected against 100. | Unrounded comparison. | Values are compared in paise. | Fixed |
+| DEFECT-06 | P3 | A staged row with target "fixed" (lower case) was carried into Variable. | Case-sensitive lookup. | `sameText` lookup. | Fixed |
+| DEFECT-07 | P3 | A rate written as "@ 9%" was read as 0, so the loan dropped out of the average interest. | `parseFloat` on the whole text. | `rateNum` takes the first number. | Fixed |
+| DEFECT-01 | P3 | Totals are exact only up to about ₹70.37 trillion, not the ₹90 trillion documented. | Documentation. | A single amount is capped at ₹1,00,000 crore. | Open (doc) |
+| DEFECT-02 | P3 | Exact .x5 ties in percentages round inconsistently. | Binary floating point in `toFixed`. | Same question as A-1. | **Open — owner decision** |
+| SEC-V2-03…08 | Low/Info | See V2_SECURITY_REVIEW.md | | | Fixed |
+| SEC-V2-01 | Medium | Full `drive` scope with no full CSP | | | **Open — owner decision** |
+| OPEN-07, OPEN-09 | — | Updated: a minimal CSP was added, and IDs are now validated and escaped (SEC-V2-03). | | | Partly fixed |
