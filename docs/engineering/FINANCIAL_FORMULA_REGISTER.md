@@ -44,3 +44,21 @@ Status: PASS = independently verified by hand vectors and/or the BigInt referenc
 ## Payroll & tax
 
 Not implemented anywhere in the code (no basic/gross/net salary derivation, PF, ESI, professional tax, TDS, regimes, FY logic). Salary is a user-entered income amount. Nothing statutory to verify; no rules were invented.
+
+## V2 additions (branch `product/salary-tracker-v2`)
+
+- **F-32 … F-39.** These are baseline calculations that were not registered before. The independent audit found and verified them;
+  the inventory, hand vectors and results are in [V2_FINANCIAL_VERIFICATION.md](V2_FINANCIAL_VERIFICATION.md).
+  The audit counted 39 calculations in total. Some line numbers in this table are out of date, but the function names are correct.
+- **Audit defects:**
+  - **DEFECT-03 … 07 fixed.** Each now has a mandatory test that failed before the fix:
+    - DEFECT-03: the usage % uses `pctText` and the bar stays between 0 and 100.
+    - DEFECT-04: "−" (U+2212) is parsed as a minus sign.
+    - DEFECT-05: validation runs after rounding to paise.
+    - DEFECT-06: the carry-over target is matched case-insensitively.
+    - DEFECT-07: the interest rate is the first number in the text, via `rateNum`. This affects F-22 for values like "@ 9%". Values like "8.5%" and "9% p.a." are unchanged.
+  - **DEFECT-01 open.** Totals are exact up to about ₹70.37 trillion, not the ₹90 trillion stated above. This is documentation only: a single amount is capped at ₹1,00,000 crore.
+  - **DEFECT-02 open.** It is the same question as open item A-1: how exact .x5 ties round at 1 decimal place. It waits for the owner's decision.
+- **V2-01 … V2-10:** budget vs actual, savings goals, trends and insights. The definitions are in [V2_ANALYTICS_SPEC.md](V2_ANALYTICS_SPEC.md),
+  and they are tested by tests/unit/v2-analytics.test.mjs and tests/e2e/v2-insights.spec.mjs. All V2 formulas reuse F-01 … F-31.
+  They change none of them.
