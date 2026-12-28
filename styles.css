@@ -483,12 +483,9 @@ body.day .t-sun  { opacity:1; transform:none; }
 
 /* ═══ 7. DASHBOARD ══════════════════════════════════════════════════════ */
 /* Visual hierarchy: the month's position (KPIs, hero first) leads, then what
-   needs attention (Due Soon), then the detail panels. The KPI block holds no
-   focusable controls, so moving it up does not change the keyboard order. */
-.content:has(> .dashboard-grid) { display:flex; flex-direction:column; }
-.content:has(> .dashboard-grid) > .load-card { order:-2; }
-.content:has(> .dashboard-grid) > .dashboard-grid { order:-1; }
-.content:has(> .dashboard-grid) > .section-head:first-child { margin-top:var(--sp-6); }
+   needs attention (Due Soon), then the detail panels — in DOM order too, so
+   screen readers hear the same sequence. */
+.dashboard-grid + .section-head { margin-top:var(--sp-6); }   /* Due Soon follows the KPI block (renderDashboard emits KPIs first) */
 .dashboard-grid {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));

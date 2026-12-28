@@ -1452,10 +1452,24 @@ function moneyInput(cls, raw, onchange, style = '') {
 function lendBalance(r)     { return (toPaise(r.amount) - toPaise(r.returned)) / 100; }
 
 // ── TABS ─────────────────────────────────────────────────────────────────
+// The tab strip scrolls sideways on phones: keep the chosen tab fully visible. Only the strip
+// scrolls — never the page (switchTab also runs on every re-render while the user edits).
+function revealActiveTab() {
+  const btn = document.querySelector('.tab-btn.active'), nav = btn && btn.parentElement;
+  if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+  const left = btn.offsetLeft - nav.offsetLeft, right = left + btn.offsetWidth;
+  const fade = 24;   // the strip's edges fade out — a tab under the fade counts as hidden
+  if (left - fade >= nav.scrollLeft && right + fade <= nav.scrollLeft + nav.clientWidth) return;
+  // Scroll to the tab's own snap position (its start, less the strip's scroll-padding): any
+  // other offset would be pulled back to the nearest snap point by scroll-snap
+  const padStart = parseFloat(getComputedStyle(nav).scrollPaddingInlineStart) || 0;
+  nav.scrollLeft = Math.max(0, left - padStart);
+}
 function switchTab(tab) {
   currentTab = tab;
   const tabs = ['dashboard','insights','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
   document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',tabs[i]===tab));
+  revealActiveTab();
   const c = document.getElementById('content');
   const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
@@ -1735,7 +1749,8 @@ function renderDashboard(c) {
       </div>`;
   })();
 
-  c.innerHTML = noFile + dueAlertsHtml() + kpis + `
+  // Same order on screen and for screen readers: key figures first, then what's due soon
+  c.innerHTML = noFile + kpis + dueAlertsHtml() + `
     <div class="dash-cols">
       <div class="dash-col">
         ${breakdown}
@@ -2800,7 +2815,7 @@ function trendChartHtml(months) {
   const span = (max - min) || 1;
   const W = 640, H = 220, padL = 8, padB = 22, top = 10;
   const plotH = H - padB - top, zeroY = top + plotH * (max / span);
-  const gw = (W - padL) / months.length, bw = Math.min(16, gw / 4.2);
+  const gw = (W - padL) / months.length, bw = Math.min(28, gw / 4.2);
   const bars = months.map((m, i) => series.map(([k, , cls], j) => {
     const v = m.totals[k], h = Math.abs(v) / span * plotH;
     const x = padL + i * gw + gw / 2 - bw * 1.5 + j * bw;
