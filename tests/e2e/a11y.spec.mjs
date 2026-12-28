@@ -23,7 +23,10 @@ function month() {
 }
 
 async function scan(page, where, findings) {
+  // Scan the settled screen, not a frame of a transition: a fixed 150 ms wait let a slow CI runner
+  // scan the Settings dialog mid-fade (controls still hidden) → a false "scrollable region" finding
   await page.waitForTimeout(150);
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
   await page.addScriptTag({ content: AXE });
   const res = await page.evaluate(async () => {
     const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
