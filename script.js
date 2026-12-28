@@ -533,6 +533,7 @@ async function signOut() {
   hasChanges=false;
   document.getElementById('syncBar').classList.remove('visible');
   resetData();
+  resetPlanState();
   document.getElementById('splash').style.display='flex';
   document.getElementById('app').classList.remove('visible');
 }
@@ -744,7 +745,11 @@ async function loadPreviousMonth(seq = loadSeq) {
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = await driveList(q);
     if (files.length === 0) return null;   // no previous month file — silent no-op
+    // Version BEFORE content (like loadJsonData): a save from another device that lands in
+    // between makes the carry-over write skip, instead of overwriting it with older content
+    const meta = await driveGetFileMeta(files[0].id, name);
     const prev = { id: files[0].id, name, label: `${MONTHS[prevM]} ${prevY}`,
+                   rev: revOf(meta), modified: meta.modifiedTime || null,
                    data: JSON.parse(await driveDownloadText(files[0].id, name)) };
     if (isStale(seq)) return null;
     prevMonth = { label: prev.label, totals: computeTotals(prev.data), rows: { fixed: prev.data.fixed || [], semifixed: prev.data.semifixed || [] } };
@@ -770,9 +775,6 @@ async function migrateFromPreviousMonth(prev) {
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
-    // The previous month is rewritten below (rows marked Migrated): note its version now, so
-    // that write is skipped if it is saved from another device in the meantime
-    try { const m = await driveGetFileMeta(prevId, prevName); prev.rev = revOf(m); prev.modified = m.modifiedTime || null; } catch (_) {}
 
     let migrated = 0;
     staged.forEach(src => {
@@ -817,7 +819,16 @@ async function migrateFromPreviousMonth(prev) {
     // _carriedFromId check above prevents duplicates on the next load.
     // The source is marked Migrated right after the user's next successful save of this
     // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
-    if (hasChanges) {
+    // Auto-saving below writes this month without asking — only if nobody else saved it since
+    // it was loaded. Otherwise the carried rows are left unsaved and the normal Save (which
+    // asks before overwriting) takes over.
+    let monthMoved = false;
+    if (!hasChanges && migrated > 0) {
+      const remote = await driveGetFileMeta(currentFileId, getFileName());
+      if (isStale(seq)) return;
+      monthMoved = !(currentFileRev || currentFileModified) || fileChangedSince(remote, currentFileRev, currentFileModified);
+    }
+    if (hasChanges || monthMoved) {
       pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
@@ -993,9 +1004,10 @@ async function uploadCurrentMonth() {
 // else since we read it (we'd overwrite that newer version). Skipping is safe: the next load
 // recognises rows already carried (_carriedFromId) and doesn't add them twice.
 async function uploadCarrySource(c) {
-  if (c.rev || c.modified) {
-    const remote = await driveGetFileMeta(c.id, c.name);
-    if (fileChangedSince(remote, c.rev, c.modified)) {
+  {
+    // no known version → can't prove nothing newer is there → never write blind
+    const remote = (c.rev || c.modified) ? await driveGetFileMeta(c.id, c.name) : null;
+    if (!remote || fileChangedSince(remote, c.rev, c.modified)) {
       showToast(`${c.name.split('_')[0].replace('-', ' ')} was changed elsewhere, so its carried entries were not marked Migrated — nothing was overwritten`, 'info');
       return false;
     }
@@ -2555,6 +2567,17 @@ let planFile = null;            // { id, rev, modified } of PLAN_FILE, null whil
 let planState = 'idle';         // idle | loading | ready | error
 let planError = '';
 let planFolder = null;          // folder the plan was loaded from (a Settings change reloads it)
+let planLoadSeq = 0;            // only the newest load may set the plan; bumped by sign-out too
+let planEpoch = 0;              // bumped on sign-out: a write finishing later must not restore old state
+let planGen = 0;                // bumped whenever a plan is read from Drive (editors compare it)
+let planEditGen = -1;           // planGen when the open budget/goal editor was filled
+// Sign-out: nothing of one account's plan or history may be shown to the next account
+function resetPlanState() {
+  planLoadSeq++; planEpoch++;
+  plan = emptyPlan(); planFile = null; planState = 'idle'; planError = ''; planFolder = null; planEditGen = -1;
+  history = { key: '', state: 'idle', months: [], error: '' };
+  historyCache.clear();
+}
 
 // '' when obj is a usable plan, otherwise what's wrong. Unknown keys are kept as they are.
 function planShapeError(obj) {
@@ -2571,7 +2594,9 @@ function normalisePlan(obj) {
   obj = Object.fromEntries(Object.entries(obj).filter(([k]) => !UNSAFE_KEYS.includes(k)));
   return { ...obj, _schema: obj._schema || 1,
     budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
-    goals: [...(obj.goals || [])] };
+    // every goal needs a stable id (editors find goals by id); hand-added ones get one here
+    goals: (obj.goals || []).map((g, i) => (g && typeof g === 'object' && typeof g.id === 'string' && /^[\w-]{1,64}$/.test(g.id))
+      ? { ...g } : { ...g, id: 'g_hand_' + i + '_' + Math.random().toString(36).slice(2, 6) }) };
 }
 function planQuery() {
   let q = `name='${PLAN_FILE}' and trashed=false and mimeType='application/json'`;
@@ -2579,24 +2604,28 @@ function planQuery() {
   return q;
 }
 // Read-only. A missing plan file is normal (nothing planned yet) — it is NOT created here.
-async function loadPlan() {
-  if (planState === 'loading') return;
+async function loadPlan(force = false) {
+  if (planState === 'loading' && !force) return;
+  const my = ++planLoadSeq;
   planState = 'loading'; planError = '';
   const folder = DEST_FOLDER_ID;
   try {
     const files = await driveList(planQuery());
-    if (files.length === 0) { plan = emptyPlan(); planFile = null; }
+    if (my !== planLoadSeq) return;
+    if (files.length === 0) { plan = emptyPlan(); planFile = null; planGen++; }
     else {
       const id = files[0].id;
       const meta = await driveGetFileMeta(id, PLAN_FILE);          // version before content
       let obj;
       try { obj = JSON.parse(await driveDownloadText(id, PLAN_FILE)); } catch (e) { if (e instanceof SyntaxError) throw new Error(`${PLAN_FILE} is not valid JSON — fix or remove it in Drive`); throw e; }
+      if (my !== planLoadSeq) return;
       const problem = planShapeError(obj);
       if (problem) throw new Error(`${PLAN_FILE} is not usable: ${problem}`);
-      plan = normalisePlan(obj); planFile = { id, rev: revOf(meta), modified: meta.modifiedTime || null };
+      plan = normalisePlan(obj); planFile = { id, rev: revOf(meta), modified: meta.modifiedTime || null }; planGen++;
     }
     planFolder = folder; planState = 'ready';
   } catch (e) {
+    if (my !== planLoadSeq) return;
     planState = 'error'; planError = e.message;
   }
   if (currentTab === 'insights') switchTab('insights');
@@ -2610,22 +2639,28 @@ function savePlan(next) {
 }
 async function savePlanNow(next) {
   const body = { ...next, _schema: 1, _saved: new Date().toISOString() };
+  const epoch = planEpoch;
+  const gone = () => { if (epoch !== planEpoch) throw new Error('Signed out'); };
   if (planFile) {
     const remote = await driveGetFileMeta(planFile.id, PLAN_FILE);
+    gone();
     if (fileChangedSince(remote, planFile.rev, planFile.modified)) {
-      planState = 'idle'; loadPlan();
+      loadPlan(true);
       throw new Error('Your plan was changed on another device. The latest version is being loaded — please make your change again.');
     }
     const res = await driveUploadJson(planFile.id, body, PLAN_FILE);
+    gone();
     planFile = { id: planFile.id, rev: revOf(res), modified: res.modifiedTime || null };
   } else {
     // Another device may have created it since we looked — never make a second one
     const existing = await driveList(planQuery());
+    gone();
     if (existing.length) {
-      planState = 'idle'; loadPlan();
+      loadPlan(true);
       throw new Error('A plan was created on another device. It is being loaded — please make your change again.');
     }
     const res = await driveCreateJson(PLAN_FILE, body, DEST_FOLDER_ID);
+    gone();
     planFile = { id: res.id, rev: revOf(res), modified: res.modifiedTime || null };
   }
   plan = normalisePlan(body);
@@ -2919,7 +2954,22 @@ function moneyFieldError(v, { required = false, allowZero = true } = {}) {
   if (p > MAX_AMOUNT * 100) return 'Too large';
   return '';
 }
+// The plan was re-read from Drive (changed on another device) since this editor was filled:
+// saving the form would replace those changes. Refill it with the latest values instead.
+function planEditorOutdated(errId, refill) {
+  if (planEditGen === planGen) return false;
+  refill();
+  const err = document.getElementById(errId);
+  if (err) err.textContent = 'Your plan was changed on another device — this form now shows the latest version. Make your change again.';
+  return true;
+}
+// A refilled form must show the values it was built with — WebKit can carry typed text over to
+// the rebuilt inputs, so set each value explicitly
+function syncInputValues(formId) {
+  document.querySelectorAll(`#${formId} input`).forEach(el => { el.value = el.getAttribute('value') ?? ''; });
+}
 function openBudgetModal() {
+  planEditGen = planGen;
   const cats = [...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))].sort();
   const catRows = (plan.budgets.categories.length ? plan.budgets.categories : [{ name: '', limit: '' }]);
   document.getElementById('budgetForm').innerHTML = `
@@ -2934,6 +2984,7 @@ function openBudgetModal() {
       <button type="button" class="btn btn-secondary btn-sm" onclick="addBudgetCatRow()">${icon('plus')} Add category</button>
     </fieldset>
     <p class="form-error" id="budgetError" role="alert"></p>`;
+  syncInputValues('budgetForm');
   openModal('budgetModal');
 }
 function budgetCatRowHtml(c) {
@@ -2964,11 +3015,14 @@ async function saveBudgets() {
   });
   if (problems.length) { err.textContent = problems.join(' · '); return; }
   err.textContent = '';
+  if (planEditorOutdated('budgetError', openBudgetModal)) return;
   await commitPlan({ ...plan, budgets: { ...plan.budgets, sections, categories } }, 'budgetModal', 'Budgets saved');
 }
-let goalEditing = -1;
+let goalEditing = null;   // id of the goal being edited (never its position: a reload can reorder goals)
 function openGoalModal(i) {
-  goalEditing = i;
+  planEditGen = planGen;
+  goalEditing = i >= 0 ? (plan.goals[i]?.id ?? null) : null;
+  if (i >= 0 && !plan.goals[i]) i = -1;
   const g = i >= 0 ? plan.goals[i] : { name: '', target: '', saved: '', targetDate: '', monthly: '' };
   document.getElementById('goalModalTitle').textContent = i >= 0 ? 'Update goal' : 'New savings goal';
   document.getElementById('goalForm').innerHTML = `
@@ -2979,6 +3033,7 @@ function openGoalModal(i) {
     <div class="form-group"><label class="form-label" for="goalMonthly">You plan to add each month (₹) <span class="muted">(optional)</span></label><input class="form-input" id="goalMonthly" inputmode="decimal" value="${escAttr(g.monthly ?? '')}"></div>
     <p class="form-hint">"On track" means your planned monthly amount covers what's still needed before the target month. Update "Saved so far" as you save.</p>
     <p class="form-error" id="goalError" role="alert"></p>`;
+  syncInputValues('goalForm');
   document.getElementById('goalDelete').hidden = i < 0;
   openModal('goalModal');
 }
@@ -2992,18 +3047,33 @@ async function saveGoal() {
   const em = moneyFieldError(monthly); if (em) problems.push('Monthly: ' + em);
   if (targetDate && !/^\d{4}-\d{2}$/.test(targetDate)) problems.push('Target month: use YYYY-MM');
   if (problems.length) { document.getElementById('goalError').textContent = problems.join(' · '); return; }
+  if (goalEditorOutdated()) return;
   const goals = [...plan.goals];
-  const old = goalEditing >= 0 ? goals[goalEditing] : null;
+  const at = goalEditing != null ? goals.findIndex(x => x.id === goalEditing) : -1;
+  const old = at >= 0 ? goals[at] : null;
   const g = { ...(old || {}), id: old?.id || ('g_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name, target, saved: saved || '0', targetDate, monthly };
-  if (old) goals[goalEditing] = g; else goals.push(g);
+  if (old) goals[at] = g; else goals.push(g);
   await commitPlan({ ...plan, goals }, 'goalModal', old ? 'Goal updated' : 'Goal added');
 }
+// Goal editor version of planEditorOutdated: reopen on the same goal (found by id), or close it
+// if that goal no longer exists
+function goalEditorOutdated() {
+  if (planEditGen === planGen || goalEditing == null) return false;   // a new goal is just added to the latest plan
+  const i = goalEditing != null ? plan.goals.findIndex(x => x.id === goalEditing) : -1;
+  if (goalEditing != null && i < 0) {
+    closeModal('goalModal');
+    showToast('This goal was deleted on another device — nothing was saved', 'error');
+    return true;
+  }
+  return planEditorOutdated('goalError', () => openGoalModal(i));
+}
 async function deleteGoal() {
-  const g = plan.goals[goalEditing];
+  if (goalEditorOutdated()) return;
+  const g = goalEditing != null ? plan.goals.find(x => x.id === goalEditing) : null;
   if (!g) return;
   closeModal('goalModal');
   if (!await showConfirmModal('Delete goal?', `Delete the goal <strong>${escHtml(g.name)}</strong>? Your month entries are not affected.`, 'danger')) return;
-  await commitPlan({ ...plan, goals: plan.goals.filter(x => x !== g) }, null, 'Goal deleted');
+  await commitPlan({ ...plan, goals: plan.goals.filter(x => x.id !== g.id) }, null, 'Goal deleted');
 }
 async function commitPlan(next, modalId, okMsg) {
   const btns = modalId ? document.querySelectorAll(`#${modalId} .btn-primary`) : [];

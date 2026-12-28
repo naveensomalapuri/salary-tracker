@@ -187,3 +187,18 @@ Each bug was reproduced, then a test was written that **fails before the fix** a
 | SEC-V2-03…08 | Low/Info | See V2_SECURITY_REVIEW.md | | | Fixed |
 | SEC-V2-01 | Medium | Full `drive` scope with no full CSP | | | **Open — owner decision** |
 | OPEN-07, OPEN-09 | — | Updated: a minimal CSP was added, and IDs are now validated and escaped (SEC-V2-03). | | | Partly fixed |
+
+### Found by the independent V2 release audit (all fixed; tests in `tests/e2e/v2-audit.spec.mjs`)
+
+Each test below was confirmed to fail on commit 56705b9 and to pass after the fix.
+
+| ID | Sev | Bug | Fix · test |
+|---|---|---|---|
+| AUD-V2-01 | **Blocker** | Carry-over downloaded the previous month's content before reading its version. A save from another device landing in between was then treated as already seen and overwritten. If reading the version failed, the write went ahead with no check at all. | `loadPreviousMonth` reads the version first. `uploadCarrySource` never writes without a known version. Tests: AUD-V2-01 and 01b, plus unit "V2 audit #1". |
+| AUD-V2-02 | High | Re-saving a goal after a conflict used its list position. If the other device had added a goal, the wrong goal was overwritten. The budget form likewise re-submitted values from before the reload. | Goals are found by id, and goals without one get an id when the plan is read. Editors record the plan version they opened on. If the plan was reloaded since, Save and Delete refuse and refill the form with the latest values. Tests: AUD-V2-02 and 02b. |
+| AUD-V2-03 | High | After signing out and in with another account, Insights showed the first account's budgets, goals and earlier-month totals. | `resetPlanState()` runs on sign-out. Plan loads are sequenced so only the newest one applies, and a write that finishes after sign-out changes nothing. Test: AUD-V2-03. |
+| AUD-V2-04 | Medium (existed before V2) | The carry-over auto-save wrote this month without checking whether it had been saved elsewhere since loading. | The version is checked first. If it changed, the carried rows stay unsaved and the normal Save, which asks before overwriting, takes over. Test: unit "V2 audit #4". |
+| AUD-V2-05 | Low | Two plan loads could run at once and finish out of order. | Only the newest load (`planLoadSeq`) applies. |
+| MUT-01/02 | Test gap | The mutation run showed two guards with no test: the stale-search guard and the `loadSeq++` on sign-out. They became partly redundant when V2 started reading the version first. | MUT-after-search and MUT-signOut, each confirmed to fail against its mutant. |
+| V2-BUG-06 | P3 (WebKit only) | After the goal form was refilled with the latest values, Safari still showed the value the user had typed, while the attribute and Drive held the latest one. | `syncInputValues()` sets each input's value after rebuilding the form. Caught by AUD-V2-02 on desktop and mobile WebKit. |
+| MUT-03/04 | Test gap | Mutation round 2 found two untested guards: "plan never duplicated" (a plan created on another device after we looked) and "newest plan load wins". | MUT-plan-create and MUT-plan-load-order, each confirmed to fail against its mutant. |
