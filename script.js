@@ -391,7 +391,9 @@ function onGisReady() {
   requestToken();
 }
 function requestToken() {
-  try { tokenClient.requestAccessToken({ prompt:'' }); return true; }
+  // login_hint asks Google to renew the same account instead of offering another one
+  const opts = signedInEmail ? { prompt:'', login_hint: signedInEmail } : { prompt:'' };
+  try { tokenClient.requestAccessToken(opts); return true; }
   catch(e) { showToast('Error: '+e.message,'error'); return false; }
 }
 // The sign-in window itself failed (no token response is sent in these cases)
@@ -407,6 +409,27 @@ function onTokenError(err) {
 }
 function onTokenResponse(resp) {
   if (resp.error) { finishRefresh(new Error(SESSION_EXPIRED_MSG)); showToast('Sign-in failed: '+resp.error,'error'); return; }
+  // A renewal (expired session, or "Continue") can come back for a DIFFERENT Google account,
+  // e.g. on a phone with several accounts. That account can't see this tracker's files, so
+  // every read would answer 404 ("not found"). Check the account before using the token.
+  if (signedIn && signedInEmail) {
+    const seq = ++tokenCheckSeq;
+    fetchAccountEmail(resp.access_token).then(email => {
+      if (seq !== tokenCheckSeq || !signedIn) return;
+      if (email && email !== signedInEmail) {
+        const err = new Error(`Google signed in as ${email}, but this tracker's files belong to ${signedInEmail}. ` +
+          `Tap "Continue" and choose ${signedInEmail} — unsaved changes are kept.`);
+        if (refreshWaiter) finishRefresh(err); else showSessionExpired();
+        showToast(err.message, 'error');
+        return;
+      }
+      adoptToken(resp);   // same account (or it couldn't be checked — Drive still only opens files this account can read)
+    });
+    return;
+  }
+  adoptToken(resp);
+}
+function adoptToken(resp) {
   accessToken = resp.access_token;
   // Google tokens expire in 3600s; treat them as expired 5 min early to be safe
   tokenExpiresAt = Date.now() + ((resp.expires_in || 3600) - 300) * 1000;
@@ -418,7 +441,19 @@ function onTokenResponse(resp) {
   // otherwise it would reload the month file and wipe unsaved edits.
   if (signedIn) { showToast('Reconnected to Google Drive','success'); return; }
   signedIn = true;
+  const token = accessToken;
+  fetchAccountEmail(token).then(email => { if (signedIn && accessToken === token) signedInEmail = email; });
   onSignedIn();
+}
+// The Google account a token belongs to ('' if it can't be told — never blocks anything)
+let signedInEmail = '';
+let tokenCheckSeq = 0;
+async function fetchAccountEmail(token) {
+  try {
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { 'Authorization': 'Bearer ' + token } });
+    if (!r.ok) return '';
+    return String((await r.json()).user?.emailAddress || '').toLowerCase();
+  } catch (_) { return ''; }
 }
 
 // Called before every Drive request. An expired token is renewed only while the current
@@ -481,7 +516,7 @@ async function signOut() {
   if (!ok) return;
   if (accessToken && typeof google!=='undefined') google.accounts.oauth2.revoke(accessToken,()=>{});
   loadSeq++;
-  accessToken=null; tokenExpiresAt=0; signedIn=false;
+  accessToken=null; tokenExpiresAt=0; signedIn=false; signedInEmail=''; tokenCheckSeq++;
   currentFileId=null; currentFileModified=null;
   clearTimeout(sessionTimer); document.getElementById('sessionBar').hidden = true;
   finishRefresh(new Error('Not signed in'));
@@ -532,7 +567,23 @@ async function driveList(q) {
   if (!r.ok) throw new Error('List failed: '+r.status);
   return (await r.json()).files || [];
 }
-async function driveDownloadText(fileId) {
+// A Drive 404 means the file is deleted OR the signed-in account can't read it (Google's
+// Drive docs) — so errors name the file that failed and never claim it's simply missing.
+function driveAccessError(status, label, action) {
+  const who = signedInEmail ? ` (${signedInEmail})` : '';
+  const hint = label === 'master.json'
+    ? ` Check the master.json File ID in Settings and that you're signed in with the Google account that owns it.`
+    : ` Check that you're signed in with the Google account that owns it.`;
+  const msg = status === 404
+    ? `${label} can't be opened (404): Google Drive says it's deleted or not shared with the signed-in account${who}.${hint}`
+    : `Access denied (403) to ${label}: the signed-in Google account${who} doesn't have ${action} access.${hint}`;
+  const err = new Error(msg); err.status = status; return err;
+}
+function driveBusyError(status, label) {
+  const err = new Error(`Google Drive is busy right now (${status}) and ${label} couldn't be reached. Wait a minute and try again.`);
+  err.status = status; return err;
+}
+async function driveDownloadText(fileId, label = 'Drive file') {
   await ensureFreshToken();
   if (!accessToken) throw new Error('Not authenticated');
 
@@ -550,15 +601,11 @@ async function driveDownloadText(fileId) {
   }
 
   // Both failed — surface a clear error
+  if (r2.status === 403 && await isTransientDriveError(r2)) throw driveBusyError(r2.status, label);   // a rate limit, not a permission problem
   let msg = 'HTTP ' + r2.status;
   try { const e = await r2.json(); msg = e.error?.message || msg; } catch(_){}
 
-  if (r2.status === 404) throw new Error(
-    'master.json not found (404). Open Settings and paste the correct File ID from your Drive share link.'
-  );
-  if (r2.status === 403) throw new Error(
-    'Access denied (403). Make sure the Google account you signed in with owns master.json or has been shared on it directly. Then retry.'
-  );
+  if (r2.status === 404 || r2.status === 403) throw driveAccessError(r2.status, label, 'read');
   throw new Error('Download failed: ' + msg);
 }
 async function driveGetModifiedTime(fileId) {
@@ -576,6 +623,8 @@ async function driveUploadJson(fileId, obj, name) {
   const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id,name,modifiedTime`, {
     method:'PATCH', headers:H(), body:form
   });
+  if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, name);
+  if (r.status === 404 || r.status === 403) throw driveAccessError(r.status, name, 'write');
   if (!r.ok) throw new Error('Upload failed: '+r.status+' '+(await r.text()));
   return r.json();
 }
@@ -660,7 +709,7 @@ async function loadPreviousMonth(seq = loadSeq) {
     const files = await driveList(q);
     if (files.length === 0) return null;   // no previous month file — silent no-op
     const prev = { id: files[0].id, name, label: `${MONTHS[prevM]} ${prevY}`,
-                   data: JSON.parse(await driveDownloadText(files[0].id)) };
+                   data: JSON.parse(await driveDownloadText(files[0].id, name)) };
     if (isStale(seq)) return null;
     prevMonth = { label: prev.label, totals: computeTotals(prev.data) };
     if (currentTab === 'dashboard') switchTab('dashboard');
@@ -761,7 +810,7 @@ async function createFromMaster(name, seq = loadSeq) {
     // Use MASTER_FILE_ID directly — driveDownloadText handles all fallbacks
     if (!MASTER_FILE_ID) throw new Error('No Master File ID set. Open Settings and paste your master.json file ID.');
     showToast('Downloading master.json (ID: ' + MASTER_FILE_ID.slice(0,8) + '...)','info');
-    const masterText = await driveDownloadText(MASTER_FILE_ID);
+    const masterText = await driveDownloadText(MASTER_FILE_ID, 'master.json');
     const masterData = JSON.parse(masterText);
     const problem = masterShapeError(masterData);
     if (problem) throw new Error('master.json is not usable: ' + problem);
@@ -798,7 +847,7 @@ async function createFromMaster(name, seq = loadSeq) {
 // can't overwrite the Drive copy with empty data.
 async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
   try {
-    const text = await driveDownloadText(fileId);
+    const text = await driveDownloadText(fileId, `This month's file (${getFileName()})`);
     const obj  = JSON.parse(text);
     const problem = masterShapeError(obj);
     if (problem) throw new Error('month file is not usable: ' + problem);
@@ -910,38 +959,66 @@ async function saveToGDrive() {
 }
 
 // ── MASTER JSON EDITOR ────────────────────────────────────────────────────
-// Downloads master.json and returns { id, text }. Uses the configured ID; if that
-// file doesn't exist (404), falls back to searching Drive by filename.
+// Downloads master.json from the ID in Settings and returns { id, text }.
+// It never switches to another file on its own: a 404 can mean "not readable by this account"
+// rather than missing, and another file called master.json may be an unrelated copy — writing
+// a deletion into it would change the wrong file. Only the editor may OFFER a same-named
+// file, and the Settings ID changes only if the user says yes.
 async function downloadMaster() {
-  if (MASTER_FILE_ID) {
-    try {
-      return { id: MASTER_FILE_ID, text: await driveDownloadText(MASTER_FILE_ID) };
-    } catch (e) {
-      // Only a wrong ID is worth searching for — surface access/network errors as-is
-      if (!/\(404\)/.test(e.message)) throw e;
-    }
-  }
-  // ID missing or 404 — search Drive by filename (only finds files you own)
-  showToast('Searching Drive for master.json...','info');
-  const q = `name='master.json' and trashed=false and mimeType='application/json'`;
-  const files = await driveList(q);
-  if (files.length === 0) throw new Error(
-    'master.json not found. Check the File ID in Settings — paste the ID from your Drive share link.'
-  );
-  const foundId = files[0].id;
-  MASTER_FILE_ID = foundId;
-  localStorage.setItem('st_master_id', foundId);
-  showToast('Found master.json — ID updated in Settings','success');
-  return { id: foundId, text: await driveDownloadText(foundId) };
+  if (!MASTER_FILE_ID) throw new Error('No master.json File ID is set. Open Settings and paste it from your Drive share link.');
+  return { id: MASTER_FILE_ID, text: await driveDownloadText(MASTER_FILE_ID, 'master.json') };
+}
+// For the editor: content plus its Drive version, read inside the master queue so no sync
+// from this app can land between the two reads
+function readMasterForEditor(id) {
+  return queueMasterChange(async () => {
+    const text = await driveDownloadText(id, 'master.json');
+    return { id, text, modified: await driveGetModifiedTime(id) };
+  });
+}
+// The configured master.json can't be opened (404): offer a same-named file, if the user wants it
+async function offerOtherMaster(original) {
+  const files = await driveList(`name='master.json' and trashed=false and mimeType='application/json'`);
+  if (files.length === 0) throw original;
+  const other = files[0].id;
+  const who = signedInEmail ? ` (<strong>${escHtml(signedInEmail)}</strong>)` : '';
+  const ok = await showConfirmModal('Use a different master.json?',
+    `The master.json File ID in Settings (<code>${escHtml(MASTER_FILE_ID.slice(0, 10))}…</code>) can't be opened by the signed-in Google account${who}. ` +
+    `${files.length > 1 ? `${files.length} files named master.json were found in this account; the first is` : 'This account has a file named master.json:'} <code>${escHtml(other)}</code>.` +
+    `<span class="muted-note">Use it from now on? Settings will be updated. Choose No if you're signed in with the wrong account.</span>`);
+  if (!ok) throw original;
+  return other;
 }
 
+// master.json changes (delete/add sync) run one at a time, each on a fresh download, so a
+// second change can't upload a copy that predates the first one and undo it (lost update).
+let masterQueue = Promise.resolve();
+function queueMasterChange(fn) {
+  const run = masterQueue.then(fn, fn);
+  masterQueue = run.catch(() => {});
+  return run;
+}
 
+// The file the editor was loaded from and its Drive version. Save writes to exactly that file,
+// and only if nobody changed it meanwhile (e.g. a row-delete sync) — otherwise it would undo that change.
+let masterEditor = null;
 async function editMasterJson() {
   if (!accessToken) { showToast('Please sign in first','error'); return; }
   closeModal('settingsModal');
   showToast('Loading master.json...','info');
   try {
-    const { text } = await downloadMaster();
+    if (!MASTER_FILE_ID) throw new Error('No master.json File ID is set. Open Settings and paste it from your Drive share link.');
+    let got;
+    try { got = await readMasterForEditor(MASTER_FILE_ID); }
+    catch (e) {
+      if (e.status !== 404) throw e;
+      got = await readMasterForEditor(await offerOtherMaster(e));
+      MASTER_FILE_ID = got.id;
+      localStorage.setItem('st_master_id', got.id);
+      showToast('master.json File ID updated in Settings','success');
+    }
+    const { text } = got;
+    masterEditor = { id: got.id, modified: got.modified };
     document.getElementById('masterJsonEditor').value = JSON.stringify(JSON.parse(text), null, 2);
     showToast('master.json loaded','success');
     openModal('masterJsonModal');
@@ -991,7 +1068,14 @@ async function saveMasterJson() {
   if (!json) return;
   try {
     showToast('Saving...','info');
-    await driveUploadJson(MASTER_FILE_ID, json, 'master.json');
+    const ed = masterEditor;
+    if (!ed) throw new Error('Open Edit Master JSON again before saving.');
+    await queueMasterChange(async () => {
+      if (await driveGetModifiedTime(ed.id) !== ed.modified) throw new Error(
+        'master.json changed after you opened the editor (for example a row deletion was synced to it). ' +
+        'Nothing was saved, so that change is kept. Your edits are still in the editor — copy what you need, then close and reopen Edit Master JSON.');
+      ed.modified = (await driveUploadJson(ed.id, json, 'master.json')).modifiedTime || null;
+    });
     // Rebuild schemas from updated master
     buildSchemasFromData(json);
     showToast('master.json saved!','success');
@@ -1968,7 +2052,8 @@ async function deleteRow(key, rowId) {
 // Fields that are blanked when a row is copied into master.json
 const MASTER_MONTH_ONLY_FIELDS = ['dateReceived','datePaid','dateGiven','dateStart','dateEnd','dueDate','date','amount','returned','balance','_id'];
 
-async function syncDeleteToMaster(key, label, deletedRow) {
+function syncDeleteToMaster(key, label, deletedRow) { return queueMasterChange(() => syncDeleteToMasterNow(key, label, deletedRow)); }
+async function syncDeleteToMasterNow(key, label, deletedRow) {
   try {
     showToast('Syncing deletion to master.json...', 'info');
     const { id: masterFileId, text: masterText } = await downloadMaster();
@@ -2011,7 +2096,7 @@ async function syncDeleteToMaster(key, label, deletedRow) {
     buildSchemasFromData(masterData);
     showToast(`"${label}" deleted from master.json too`, 'success');
   } catch(e) {
-    showToast('Master sync error: ' + e.message, 'error');
+    showToast(`master.json was NOT changed — ${e.message} "${label}" is still removed from this month (save to keep that).`, 'error');
     console.error(e);
   }
 }
@@ -2171,7 +2256,8 @@ async function submitAddRow() {
   switchTab(key);
 }
 
-async function syncAddToMaster(key, newRow) {
+function syncAddToMaster(key, newRow) { return queueMasterChange(() => syncAddToMasterNow(key, newRow)); }
+async function syncAddToMasterNow(key, newRow) {
   try {
     showToast('Syncing new row to master.json...', 'info');
     const { id: masterFileId, text: masterText } = await downloadMaster();
@@ -2194,7 +2280,7 @@ async function syncAddToMaster(key, newRow) {
     const label = newRow.source || newRow.personName || newRow.name || 'row';
     showToast(`"${label}" added to master.json too`, 'success');
   } catch(e) {
-    showToast('Master sync error: ' + e.message, 'error');
+    showToast(`master.json was NOT changed — ${e.message} The row is still added to this month (save to keep it).`, 'error');
     console.error(e);
   }
 }

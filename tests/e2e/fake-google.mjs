@@ -14,7 +14,8 @@ export const FOLDER_ID = 'folder-id';
 const FAKE_GIS = `
   window.google = { accounts: { oauth2: {
     initTokenClient(cfg) {
-      return { requestAccessToken() { setTimeout(() => cfg.callback({ access_token: 'fake-token', expires_in: 3600 }), 10); } };
+      // window.__fakeAccount = 'other' simulates choosing a different Google account in the popup
+      return { requestAccessToken() { setTimeout(() => cfg.callback({ access_token: window.__fakeAccount === 'other' ? 'fake-token-other' : 'fake-token', expires_in: 3600 }), 10); } };
     },
     revoke(token, cb) { cb && cb(); }
   } } };
@@ -44,9 +45,11 @@ export class FakeDrive {
   hold(kind) { let release; this.held = { kind, promise: new Promise(r => { release = r; }) }; return () => { this.held = null; release(); }; }
   async waitHeld(kind) { if (this.held && this.held.kind === kind) await this.held.promise; }
   tick() { this.clock += 1000; return new Date(this.clock).toISOString(); }
-  put(name, content, { id, parents = [FOLDER_ID] } = {}) {
+  // owner: 'me' (the signed-in account) or 'other' (another Google account). Like real Drive,
+  // a file the requesting account can't read answers 404 and is left out of searches.
+  put(name, content, { id, parents = [FOLDER_ID], owner = 'me' } = {}) {
     id = id || `file-${++this.seq}`;
-    this.files.set(id, { id, name, parents, content: structuredClone(content), modifiedTime: this.tick() });
+    this.files.set(id, { id, name, parents, owner, content: structuredClone(content), modifiedTime: this.tick() });
     return id;
   }
   byName(name) { return [...this.files.values()].filter(f => f.name === name); }
@@ -100,7 +103,14 @@ export class FakeDrive {
       const url = new URL(req.url());
       const method = req.method();
       const auth = req.headers()['authorization'];
-      if (auth !== 'Bearer fake-token') return r.fulfill({ status: 401, body: '{"error":{"message":"unauthenticated"}}' });
+      const account = { 'Bearer fake-token': 'me', 'Bearer fake-token-other': 'other' }[auth];
+      if (!account) return r.fulfill({ status: 401, body: '{"error":{"message":"unauthenticated"}}' });
+      const visible = f => f && f.owner === account;
+      if (method === 'GET' && url.pathname === '/drive/v3/about') {
+        this.log.push({ method, kind: 'about', account });
+        return r.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ user: { emailAddress: account === 'me' ? 'owner@example.com' : 'someone.else@example.com', displayName: account } }) });
+      }
 
       const fail = kind => {
         if (this.failNext && this.failNext.kind === kind) {
@@ -126,14 +136,15 @@ export class FakeDrive {
         const name = /name='([^']+)'/.exec(q)?.[1];
         const parent = /'([^']+)' in parents/.exec(q)?.[1];
         const files = [...this.files.values()]
-          .filter(f => (!name || f.name === name) && (!parent || f.parents.includes(parent)))
+          .filter(f => visible(f) && (!name || f.name === name) && (!parent || f.parents.includes(parent)))
           .map(f => ({ id: f.id, name: f.name, mimeType: 'application/json' }));
         return json({ files });
       }
       // DOWNLOAD / METADATA
       let m = /^\/drive\/v3\/files\/([^/]+)$/.exec(url.pathname);
       if (method === 'GET' && m) {
-        const f = this.files.get(m[1]);
+        const f0 = this.files.get(m[1]);
+        const f = visible(f0) ? f0 : undefined;
         const isMedia = url.searchParams.get('alt') === 'media';
         this.log.push({ method, kind: isMedia ? 'download' : 'meta', id: m[1], name: f?.name });
         if (isMedia) { await wait(); await this.waitHeld('download'); if (fail('download')) return; }
@@ -145,7 +156,7 @@ export class FakeDrive {
       m = /^\/upload\/drive\/v3\/files\/([^/]+)$/.exec(url.pathname);
       if (method === 'PATCH' && m) {
         if (fail('upload')) return;
-        const f = this.files.get(m[1]);
+        const f = visible(this.files.get(m[1])) ? this.files.get(m[1]) : undefined;
         if (!f) return json({ error: { message: 'File not found' } }, 404);
         const [meta, content] = parseMultipart(req.postDataBuffer(), req.headers()['content-type']);
         this.log.push({ method, kind: 'update', id: f.id, name: meta.name, prevName: f.name });
@@ -158,7 +169,7 @@ export class FakeDrive {
         await this.waitHeld('create');
         if (fail('create')) return;
         const [meta, content] = parseMultipart(req.postDataBuffer(), req.headers()['content-type']);
-        const id = this.put(meta.name, content, { parents: meta.parents || [] });
+        const id = this.put(meta.name, content, { parents: meta.parents || [], owner: account });
         this.log.push({ method, kind: 'create', id, name: meta.name });
         const f = this.files.get(id);
         return json({ id, name: f.name, modifiedTime: f.modifiedTime });
