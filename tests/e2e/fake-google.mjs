@@ -139,11 +139,12 @@ export class FakeDrive {
         await wait(); await this.waitHeld('list');
         if (fail('list')) return;
         const q = url.searchParams.get('q') || '';
-        const name = /name='([^']+)'/.exec(q)?.[1];
+        // name='a' [or name='b' …]; "contains" is PREFIX matching like real Drive (not substring)
+        const names = [...q.matchAll(/(?:^|[\s(])name='([^']+)'/g)].map(m => m[1]);
         const contains = /name contains '([^']+)'/.exec(q)?.[1];
         const parent = /'([^']+)' in parents/.exec(q)?.[1];
         const files = [...this.files.values()]
-          .filter(f => visible(f) && (!name || f.name === name) && (!contains || f.name.includes(contains)) && (!parent || f.parents.includes(parent)))
+          .filter(f => visible(f) && (!names.length || names.includes(f.name)) && (!contains || f.name.startsWith(contains)) && (!parent || f.parents.includes(parent)))
           .map(f => ({ id: f.id, name: f.name, mimeType: 'application/json', modifiedTime: f.modifiedTime }));
         return json({ files });
       }

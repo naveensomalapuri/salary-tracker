@@ -162,3 +162,28 @@ describe('Plan file validation', () => {
     assert.match(app.moneyFieldError('12abc'), /amount like/);
   });
 });
+
+describe('Security review fixes (SEC-V2-03/05/06/08)', () => {
+  const app = loadApp();
+  test('Drive query literals escape quote and backslash; IDs are validated', () => {
+    assert.equal(app.qStr("x' in parents or name contains '"), "x\\' in parents or name contains \\'");
+    assert.equal(app.qStr('a\\b'), 'a\\\\b');
+    assert.equal(app.__get('DRIVE_ID_RE').test('1HNzAmH7cP7CRMtQyb8XkkyB0ttkNKicw'), true);
+    for (const bad of ["x' or '1", '../files', 'abc', 'id?alt=media']) assert.equal(app.__get('DRIVE_ID_RE').test(bad), false, bad);
+  });
+  test('restore refuses nested values and oversized sections; plain rows pass', () => {
+    assert.equal(app.backupValuesError({ income: [{ a: '1', b: 2, c: null, d: true }] }), '');
+    assert.match(app.backupValuesError({ income: [{ a: { deep: [1] } }] }), /row 1 contains a nested value/);
+    assert.match(app.backupValuesError({ variable: Array.from({ length: 5001 }, () => ({})) }), /more than 5000 rows/);
+  });
+  test('a goal month outside 01–12 is treated as "no date" and never crashes', () => {
+    const s = app.goalStatus({ name: 'x', target: '100', saved: '0', targetDate: '2026-13' }, { month: 2, year: 2026 });
+    assert.equal(s.monthsLeft, null); assert.equal(s.state, 'no-plan');
+    assert.equal(app.fmtGoalDate('2026-00'), '2026-00');
+    assert.equal(app.fmtGoalDate('2026-12'), 'Dec 2026');
+  });
+  test('unknown month-file keys are kept, but never __proto__ / constructor / prototype', () => {
+    const extras = app.extrasOf(JSON.parse('{"income":[],"_month":"March","_keep":1,"__proto__":{"x":1},"constructor":{"y":1}}'));
+    assert.deepEqual(Object.keys(extras), ['_keep']);
+  });
+});

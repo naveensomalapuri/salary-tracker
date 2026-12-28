@@ -570,6 +570,10 @@ async function driveFetch(url, opts = {}) {
     await ensureFreshToken();
   }
 }
+// A value inside a Drive query string literal: \ and ' escaped (Drive search syntax)
+function qStr(v) { return String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+// Drive file and folder IDs are letters, digits, - and _ (SEC-V2-03)
+const DRIVE_ID_RE = /^[A-Za-z0-9_-]{6,}$/;
 async function driveList(q) {
   await ensureFreshToken();
   const p = new URLSearchParams({ q, fields:'files(id,name,mimeType)', pageSize:'10' });
@@ -597,7 +601,7 @@ async function driveDownloadText(fileId, label = 'Drive file') {
   await ensureFreshToken();
   if (!accessToken) throw new Error('Not authenticated');
 
-  const baseUrl = `https://www.googleapis.com/drive/v3/files/${fileId}`;
+  const baseUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`;
 
   // Try 1: standard download (owned files)
   const r1 = await driveFetch(`${baseUrl}?alt=media&supportsAllDrives=true`);
@@ -622,7 +626,7 @@ const FILE_VERSION_FIELDS = 'id,name,modifiedTime,version,headRevisionId,md5Chec
 // Content-version fields of a file (headRevisionId and md5Checksum exist for binary/JSON files)
 async function driveGetFileMeta(fileId, label = 'Drive file') {
   await ensureFreshToken();
-  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime,version,headRevisionId,md5Checksum&supportsAllDrives=true`);
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=modifiedTime,version,headRevisionId,md5Checksum&supportsAllDrives=true`);
   if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, label);
   if (r.status === 404 || r.status === 403) throw driveAccessError(r.status, label, 'read');
   if (!r.ok) throw new Error('Metadata fetch failed: '+r.status);
@@ -642,7 +646,7 @@ function fileChangedSince(remote, knownRev, knownModified) {
 }
 async function driveGetModifiedTime(fileId) {
   await ensureFreshToken();
-  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime&supportsAllDrives=true`);
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=modifiedTime&supportsAllDrives=true`);
   if (!r.ok) throw new Error('Metadata fetch failed: '+r.status);
   return (await r.json()).modifiedTime || null;
 }
@@ -652,7 +656,7 @@ async function driveUploadJson(fileId, obj, name) {
   form.append('metadata', new Blob([JSON.stringify({name})], {type:'application/json'}));
   form.append('file',     new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
   // Not retried (see driveFetch): one attempt, and a failure is reported to the caller
-  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=${FILE_VERSION_FIELDS}`, {
+  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=multipart&fields=${FILE_VERSION_FIELDS}`, {
     method:'PATCH', headers:H(), body:form
   });
   if (r.status === 403 && await isTransientDriveError(r)) throw driveBusyError(r.status, name);
@@ -701,7 +705,7 @@ async function loadOrCreateMonth(seq) {
       if (isStale(seq)) return false;
     }
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
-    if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+    if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = await driveList(q);
     if (isStale(seq)) return false;
 
@@ -737,7 +741,7 @@ async function loadPreviousMonth(seq = loadSeq) {
   const name = `${MONTHS[prevM]}-${prevY}_Salary_Tracker.json`;
   try {
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
-    if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+    if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = await driveList(q);
     if (files.length === 0) return null;   // no previous month file — silent no-op
     const prev = { id: files[0].id, name, label: `${MONTHS[prevM]} ${prevY}`,
@@ -921,8 +925,9 @@ async function loadJsonData(fileId = currentFileId, seq = loadSeq) {
 // They are written back unchanged on Save, so an older open tab can't silently drop them.
 let monthExtras = {};
 const MONTH_META_KEYS = ['_version', '_month', '_year', '_saved'];
+const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
 function extrasOf(obj) {
-  return Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !MONTH_META_KEYS.includes(k) && !DATA_SECTIONS.includes(k)));
+  return Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !MONTH_META_KEYS.includes(k) && !DATA_SECTIONS.includes(k) && !UNSAFE_KEYS.includes(k)));
 }
 function loadDataFromObject(obj) {
   data = monthDataFrom(obj);
@@ -1092,7 +1097,8 @@ function readMasterForEditor(id) {
 }
 // The configured master.json can't be opened (404): offer a same-named file, if the user wants it
 async function offerOtherMaster(original) {
-  const files = await driveList(`name='master.json' and trashed=false and mimeType='application/json'`);
+  // only files this account owns — never a master.json someone else shared (SEC-V2-04)
+  const files = await driveList(`name='master.json' and 'me' in owners and trashed=false and mimeType='application/json'`);
   if (files.length === 0) throw original;
   const other = files[0].id;
   const who = signedInEmail ? ` (<strong>${escHtml(signedInEmail)}</strong>)` : '';
@@ -1243,7 +1249,7 @@ async function onRestoreFile(input) {
     if (file.size > RESTORE_MAX_BYTES) throw new Error('That file is larger than 2 MB — it is not a Salary Tracker month backup.');
     let obj;
     try { obj = JSON.parse(await file.text()); } catch (_) { throw new Error('That file is not valid JSON.'); }
-    const problem = masterShapeError(obj);
+    const problem = masterShapeError(obj) || backupValuesError(obj);
     if (problem) throw new Error('That file is not a usable month backup: ' + problem);
     if (!DATA_SECTIONS.some(k => Array.isArray(obj[k]))) throw new Error('That file has no Salary Tracker sections (income, savings, expenses …).');
     restoreCandidate = { obj, fileName: file.name, seq: loadSeq, fileId: currentFileId };
@@ -1254,6 +1260,18 @@ async function onRestoreFile(input) {
     restoreCandidate = null;
     showToast('Restore stopped: ' + e.message, 'error');
   }
+}
+// A backup's rows may only hold plain values, and not absurdly many (SEC-V2-05: deeply nested
+// values crash rendering and Save). Files on Drive keep the older, looser check so no existing month stops loading.
+const RESTORE_MAX_ROWS = 5000;
+function backupValuesError(obj) {
+  for (const k of DATA_SECTIONS) {
+    const rows = obj[k] || [];
+    if (rows.length > RESTORE_MAX_ROWS) return `"${k}" has more than ${RESTORE_MAX_ROWS} rows`;
+    const i = rows.findIndex(r => Object.values(r).some(v => v !== null && typeof v === 'object'));
+    if (i >= 0) return `"${k}" row ${i + 1} contains a nested value`;
+  }
+  return '';
 }
 // What the backup would change, section by section, plus the effect on the key totals
 function restoreDiff(current, backup) {
@@ -2535,13 +2553,14 @@ function planShapeError(obj) {
 }
 function normalisePlan(obj) {
   const b = obj.budgets || {};
+  obj = Object.fromEntries(Object.entries(obj).filter(([k]) => !UNSAFE_KEYS.includes(k)));
   return { ...obj, _schema: obj._schema || 1,
     budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
     goals: [...(obj.goals || [])] };
 }
 function planQuery() {
   let q = `name='${PLAN_FILE}' and trashed=false and mimeType='application/json'`;
-  if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
+  if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
   return q;
 }
 // Read-only. A missing plan file is normal (nothing planned yet) — it is NOT created here.
@@ -2638,7 +2657,7 @@ function goalStatus(g, cur = currentMonth) {
   const target = toPaise(g.target), saved = Math.max(0, toPaise(g.saved));
   const remaining = Math.max(0, target - saved);
   const pct = target > 0 ? saved / target * 100 : null;
-  const m = /^(\d{4})-(\d{2})/.exec(String(g.targetDate || ''));
+  const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(g.targetDate || ''));   // a month outside 01–12 counts as no date
   const monthsLeft = m ? (Number(m[1]) - cur.year) * 12 + (Number(m[2]) - 1 - cur.month) + 1 : null;
   let perMonth = null, state;
   if (target > 0 && remaining === 0) state = 'complete';
@@ -2681,14 +2700,16 @@ async function loadHistory(force = false) {
   if (!force && history.key === key && (history.state === 'ready' || history.state === 'loading')) return;
   history = { key, state: 'loading', months: [], error: '' };
   try {
-    let q = `name contains '_Salary_Tracker.json' and trashed=false and mimeType='application/json'`;
-    if (DEST_FOLDER_ID) q += ` and '${DEST_FOLDER_ID}' in parents`;
-    const files = await driveListAll(q);
     const want = [];
     for (let i = 11; i >= 1; i--) {
       const idx = currentMonth.year * 12 + currentMonth.month - i;
       want.push({ year: Math.floor(idx / 12), month: idx % 12 });
     }
+    // Exact names, not "name contains": Drive's contains is prefix matching on name terms, so a
+    // suffix like "_Salary_Tracker.json" would not reliably match (security/correctness review SEC-V2-02)
+    let q = `(${want.map(w => `name='${MONTHS[w.month]}-${w.year}_Salary_Tracker.json'`).join(' or ')}) and trashed=false and mimeType='application/json'`;
+    if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
+    const files = await driveListAll(q);
     const byMonth = new Map();
     files.forEach(f => { const info = monthFileInfo(f.name); if (info && !byMonth.has(`${info.year}-${info.month}`)) byMonth.set(`${info.year}-${info.month}`, f); });
     const months = [];
@@ -2784,8 +2805,8 @@ function trendChartHtml(months) {
     const v = m.totals[k], h = Math.abs(v) / span * plotH;
     const x = padL + i * gw + gw / 2 - bw * 1.5 + j * bw;
     const y = v >= 0 ? zeroY - h : zeroY;
-    return `<rect class="bar bar-${cls}${m.live ? ' is-live' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.max(h, v ? 1 : 0).toFixed(1)}" rx="2"><title>${m.label}: ${series[j][1]} ${fmt(v)}</title></rect>`;
-  }).join('') + `<text class="axis-label" x="${(padL + i * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${m.short}${m.live ? '*' : ''}</text>`).join('');
+    return `<rect class="bar bar-${cls}${m.live ? ' is-live' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${Math.max(h, v ? 1 : 0).toFixed(1)}" rx="2"><title>${escHtml(m.label)}: ${series[j][1]} ${fmt(v)}</title></rect>`;
+  }).join('') + `<text class="axis-label" x="${(padL + i * gw + gw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${escHtml(m.short)}${m.live ? '*' : ''}</text>`).join('');
   const summary = months.map(m => `${m.label}: income ${fmt(m.totals.incomePaid)}, expenses ${fmt(m.totals.expPaid)}, saved ${fmt(m.totals.netSaved)}`).join('; ');
   return `<div class="trend-chart">
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escAttr('Monthly trend. ' + summary)}">
@@ -2870,7 +2891,7 @@ function renderInsights(c) {
   c.innerHTML = noFileCardHtml() + insightsHtml + `<div class="dash-cols"><div class="dash-col">${trendHtml}</div><div class="dash-col">${budgetHtml}${goalsHtml}</div></div>`
     + `<p class="panel-note plan-note">${icon('info')} Budgets and goals are saved in <code>${PLAN_FILE}</code> in your Drive folder — separate from your month files.</p>`;
 }
-function fmtGoalDate(s) { const m = /^(\d{4})-(\d{2})/.exec(s); return m ? `${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : s; }
+function fmtGoalDate(s) { const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : String(s); }
 
 // ── Budget & goal editors (saved straight to the plan file) ──
 function moneyFieldError(v, { required = false, allowZero = true } = {}) {
@@ -3035,6 +3056,9 @@ function saveSettings() {
   const cid=document.getElementById('cfgClientId').value.trim();
   const mid=document.getElementById('cfgMasterId').value.trim();
   const fid=document.getElementById('cfgFolderId').value.trim();
+  const bad = [[mid, 'Master JSON File ID'], [fid, 'Destination Folder ID']].filter(([v]) => v && !DRIVE_ID_RE.test(v)).map(([, n]) => n);
+  if (cid && !/^[\w.-]+\.apps\.googleusercontent\.com$/.test(cid)) bad.unshift('Google OAuth Client ID');
+  if (bad.length) { showToast(`Not saved — ${bad.join(' and ')} ${bad.length > 1 ? "don't" : "doesn't"} look right. Copy it again from Google Drive / Cloud Console.`, 'error'); return; }
   if (cid){ CLIENT_ID=cid;      localStorage.setItem('st_client_id',cid); }
   if (mid){ MASTER_FILE_ID=mid; localStorage.setItem('st_master_id',mid); }
   if (fid){ DEST_FOLDER_ID=fid; localStorage.setItem('st_folder_id',fid); }

@@ -51,7 +51,8 @@ test('RST-02 invalid files are refused with a reason and change nothing', async 
     ['{ not json', /not valid JSON/],
     [{ hello: 'world' }, /no Salary Tracker sections/],
     [{ income: 'oops' }, /"income" must be a list/],
-    [[1, 2, 3], /top level must be a JSON object/]]) {
+    [[1, 2, 3], /top level must be a JSON object/],
+    [{ income: [{ source: 'x', amount: { nested: { deeper: [1] } } }] }, /row 1 contains a nested value/]]) {
     await chooseBackup(page, content, 'x.json');
     await expect(page.locator('#toast')).toContainText(reason);
     await expect(page.locator('#restoreModal')).not.toHaveClass(/open/);
@@ -191,4 +192,18 @@ test('CNF-05 carry-over never overwrites a previous month that was saved elsewhe
   drive.beforeUpdate = null;
   await page.reload(); await app.signIn(); await app.waitLoaded();
   expect(await page.evaluate(() => data.variable.filter(r => r.source === 'Gym fee').length)).toBe(1);
+});
+
+test('SET-01 Settings refuse IDs that are not Drive IDs (no query/URL injection); valid ones save', async ({ page, drive, app }) => {
+  await setup(drive, app);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.locator('#cfgFolderId').fill("x' in parents or name contains '");
+  await page.locator('#settingsModal').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#toast')).toContainText("Not saved — Destination Folder ID doesn't look right");
+  const before = 'folder-id';                                                     // the fixture's configured folder
+  expect(await page.evaluate(() => [DEST_FOLDER_ID, localStorage.getItem('st_folder_id')])).toEqual([before, before]);
+  await page.locator('#cfgFolderId').fill('1AbCdEfGhIjKlMnOp_q-r');
+  await page.locator('#settingsModal').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#toast')).toContainText('Settings saved');
+  expect(await page.evaluate(() => localStorage.getItem('st_folder_id'))).toBe('1AbCdEfGhIjKlMnOp_q-r');
 });
