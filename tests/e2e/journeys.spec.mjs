@@ -143,9 +143,11 @@ test('J-05 save failure is reported and edits stay unsaved for retry', async ({ 
   drive.put(MARCH, masterTemplate());
   await app.open(); await app.signIn(); await app.waitLoaded();
   await page.evaluate(() => markDirty());
-  drive.failNext = { kind: 'upload', status: 503 };
+  drive.failNext = { kind: 'upload', status: 503, times: Infinity };   // Drive stays down through the retries
   await page.locator('#saveBtn').click();
-  await expect(page.locator('#toast')).toContainText(/Save error/);
+  await expect(page.locator('#toast')).toContainText(/Save error/, { timeout: 10_000 });
+  expect(drive.log.filter(l => l.kind === 'failed-upload').length).toBe(1);   // saves are never retried
+  drive.failNext = null;
   await expect(page.locator('#syncBar')).toHaveClass(/visible/);
   await expect(page.locator('#saveBtn')).toBeEnabled();
   await save(page, drive);

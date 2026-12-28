@@ -212,3 +212,55 @@ test('FEAT-G/H EMI note is not presented as an RBI rule; sign-in page states whe
   await expect(page.locator('.status-line')).toContainText('Above the 40% lender guideline');
   await expect(page.locator('.status-line')).toContainText('not an RBI rule');
 });
+
+test('FEAT-I transient Drive read errors are retried; saves, creating a file and "not found" are not', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(MARCH, monthFile({ income: [{ _id: 'i1', sno: 1, source: 'Pay', amount: '100', status: 'Paid' }] }));
+  // a brief outage while loading: 2 failed downloads, then success
+  drive.failNext = { kind: 'download', status: 503, times: 2 };
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  expect(await page.evaluate(() => data.income[0].amount)).toBe('100');
+  // a 503 on Save is NOT retried (a late retry could overwrite a newer save): one attempt,
+  // the error is shown, the edit stays unsaved, and tapping Save again works
+  await page.evaluate(() => updateCell('income', 'i1', 'amount', '200'));
+  drive.failNext = { kind: 'upload', status: 503 };
+  await page.locator('#saveBtn').click();
+  await expect(page.locator('#toast')).toContainText(/Save error/);
+  expect(drive.log.filter(l => l.kind === 'failed-upload').length).toBe(1);
+  expect(drive.content(MARCH).income[0].amount).toBe('100');
+  expect(await page.evaluate(() => hasChanges)).toBe(true);
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.content(MARCH).income[0].amount).toBe('200');
+  expect(drive.log.filter(l => l.kind === 'update').length).toBe(1);
+  // creating a month file is never retried (a retry could duplicate the file)
+  drive.failNext = { kind: 'create', status: 503 };
+  const creates = () => drive.log.filter(l => l.kind === 'create-start').length;
+  const before = creates();
+  await page.evaluate(() => { currentMonth = { month: 3, year: 2026 }; loadSeq++; currentFileId = null; resetData(); return loadOrCreateCurrentMonth(); });
+  await expect(page.locator('#toast')).toContainText(/error|failed/i);
+  expect(creates() - before).toBe(1);
+  expect(drive.byName('April-2026_Salary_Tracker.json')).toHaveLength(0);
+  // "not found" is final: one request, no acknowledgeAbuse second try
+  const downloads = () => drive.log.filter(l => l.kind === 'download' && l.id === 'missing-id').length;
+  await expect(page.evaluate(() => driveDownloadText('missing-id'))).rejects.toThrow(/not found \(404\)/);
+  expect(downloads()).toBe(1);
+});
+
+test('FEAT-I2 (review of PR #4) a failed automatic carry-over save is not retried later over the user\'s newer save', async ({ page, drive, app }) => {
+  const FEB = 'February-2026_Salary_Tracker.json';
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(FEB, { ...masterTemplate(), nextmonth: [{ _id: 'n1', source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }] });
+  drive.put(MARCH, monthFile({ income: [{ _id: 'i1', sno: 1, source: 'Pay', amount: '100', status: 'Paid' }] }));
+  drive.failNext = { kind: 'upload', status: 503 };                   // the automatic carry-over save fails
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await expect.poll(() => drive.log.filter(l => l.kind === 'failed-upload').length).toBe(1);
+  await expect.poll(() => page.evaluate(() => (data.variable || []).length)).toBe(1);
+  // the user adds a row and saves
+  await page.evaluate(() => { data.income.push({ _id: 'i2', sno: 2, source: 'Bonus', amount: '500', status: 'Paid' }); markDirty(); });
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.content(MARCH).income.length).toBe(2);
+  await page.waitForTimeout(3500);                                     // longer than any backoff would have been
+  expect(drive.content(MARCH).income.map(r => r._id)).toEqual(['i1', 'i2']);   // not overwritten by an older payload
+  expect(drive.content(MARCH).variable.length).toBe(1);                         // the carried row was saved with it
+  expect(drive.log.filter(l => l.kind === 'update' && l.name === MARCH).length).toBe(1);
+});

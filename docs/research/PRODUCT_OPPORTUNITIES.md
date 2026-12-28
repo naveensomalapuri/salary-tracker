@@ -64,7 +64,7 @@ A candidate is **implemented now** if its score is ≥ 9, R ≤ 2, and neither G
 | D | **Download this month as JSON** (backup copy; read-only) | 3 | 3 | 1 | 1 | 1 | **10** | — | **Implement** |
 | L | Optional monthly limit per expense section (budget vs actual) | 5 | 5 | 3 | 3 | 3 | 10 | **G1** | For approval |
 | G | **Relabel the 40% EMI flag** as "a common lender guideline, not an RBI rule" (text only) | 2 | 4 | 1 | 1 | 1 | **9** | — | **Implement** |
-| I | Retry Drive calls with backoff and jitter on 429/5xx | 3 | 5 | 2 | 2 | 2 | 9 | — | Next round. It changes failure-path behaviour that 6 race tests rely on, so it deserves its own change. |
+| I | Retry Drive calls with backoff and jitter on 429/5xx | 3 | 5 | 2 | 2 | 2 | 9 | — | **Implemented in round 2** (`product/drive-retry`) for **reads only**. Writes are never retried: review of PR #4 showed a delayed save retry could overwrite a newer save. |
 | H | Privacy note in the UI ("stored only in your Google Drive; no server, no SMS, no bank access") | 2 | 3 | 1 | 1 | 1 | 7 | — | **Implement** (text only; the statement was checked against the code) |
 | J | Conflict check on `headRevisionId` instead of `modifiedTime` | 3 | 4 | 2 | 2 | 2 | 7 | — | Next round (persistence change; needs its own race tests) |
 | S | Savings goals with a target date and an "on track" status | 4 | 4 | 3 | 3 | 2 | 6 | **G1** | For approval |

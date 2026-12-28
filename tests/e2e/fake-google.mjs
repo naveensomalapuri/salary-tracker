@@ -37,7 +37,7 @@ export class FakeDrive {
     this.clock = Date.parse('2026-03-01T00:00:00Z');
     this.log = [];            // { method, kind, id?, name? }
     this.delayMs = 0;         // artificial latency for list/download (race tests)
-    this.failNext = null;     // { kind, status } — fail the next matching request
+    this.failNext = null;     // { kind, status, times? } — fail the next `times` (default 1) matching requests
     this.held = null;         // { kind, promise } — matching requests wait for it (deterministic races)
   }
   // Hold requests of `kind` ('list' | 'download' | 'create') until the returned function is called
@@ -84,7 +84,12 @@ export class FakeDrive {
       const file = path.join(CACHE_DIR, Buffer.from(url).toString('base64url'));
       if (!fs.existsSync(file)) {
         const resp = await r.fetch();
-        fs.writeFileSync(file, await resp.body());
+        if (!resp.ok()) return r.fulfill({ response: resp });            // never cache a failed download
+        // parallel workers share the cache: write to a temp file and rename (atomic), so no
+        // worker can read a half-written file (seen once as an SRI mismatch in a clean checkout)
+        const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, await resp.body());
+        fs.renameSync(tmp, file);
       }
       const ct = url.endsWith('.css') ? 'text/css' : 'text/javascript';
       await r.fulfill({ body: fs.readFileSync(file), contentType: ct, headers: { 'access-control-allow-origin': '*' } });
@@ -99,7 +104,11 @@ export class FakeDrive {
 
       const fail = kind => {
         if (this.failNext && this.failNext.kind === kind) {
-          const status = this.failNext.status; this.failNext = null;
+          const status = this.failNext.status;
+          // `times` (default 1): how many matching requests fail; Infinity = Drive stays down
+          this.failNext.times = (this.failNext.times ?? 1) - 1;
+          if (this.failNext.times <= 0) this.failNext = null;
+          this.log.push({ kind: 'failed-' + kind, status });
           r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error: { message: 'injected failure' } }) });
           return true;
         }

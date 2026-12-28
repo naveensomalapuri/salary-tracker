@@ -72,3 +72,62 @@ Screenshots of every new element, light and dark, at desktop 1280 and phone 390:
   1. On the phone, open the site directly in Chrome and tap Continue with Google.
   2. Leave the app open for more than an hour, then tap Save. It should reconnect in place, or show Continue.
 - Whether `navigator.userActivation` behaves on the owner's phone browser as the specs describe. If it isn't supported there, the app falls back to the Continue bar.
+
+
+---
+
+# Round 2: Drive read retry with backoff (item I)
+
+- **Branch:** `product/drive-retry` (PR #4), based on `main` @ 92d248f (round 1 merged and live).
+
+## Change (final)
+- **Reads only:** list, download and metadata are retried after a dropped connection, HTTP 429/500/502/503/504, or a 403 whose reason is `rateLimitExceeded`/`userRateLimitExceeded`.
+- **Backoff:** up to 3 retries, 0.4 s → 0.8 s → 1.6 s plus up to 0.25 s of jitter, per Google's Drive "Handle errors" guide.
+- **Final errors:** 400, 401, 404 and other 403s fail as before. The `acknowledgeAbuse` second download try now runs only after a 403.
+- **Writes are never retried.** That covers saves (PATCH) and file creation (POST). A failed save keeps the edits unsaved and shows the error, exactly as before. The user taps Save again.
+- **Robustness:** if the DataTables library fails to load, the table now shows plain instead of throwing.
+
+## Why writes are not retried: review finding on PR #4 (P1, fixed before merge)
+- **First version:** retried PATCH saves too.
+- **The problem:** the independent review reproduced a silent overwrite.
+  1. The automatic carry-over save got a 503 and waited to retry.
+  2. Meanwhile the user saved a new row.
+  3. The delayed retry then wrote the *older* payload over it.
+  4. No warning appeared: the conflict check passed, `hasChanges` was false, and the sync bar was hidden.
+- **The same window applied** to master.json syncs and the carry-over source update.
+- **Fix:** retry reads only.
+- **Regression test:** FEAT-I2 replays that scenario. It **fails on the PR's first version (edc574e)** and passes now.
+
+## Test-infrastructure fix found while verifying the pushed commit
+- **What happened:** in a clean checkout, one full run failed FEAT-A2 because the browser blocked DataTables with an **SRI mismatch**.
+- **Live site:** I checked the CDN files against the pinned hashes, 3 downloads each, and all three match. The live site is unaffected.
+- **Cause:** the test fixture's shared CDN cache was written non-atomically by parallel workers, so one worker read a half-written file.
+- **Fix:** the cache now writes atomically (temp file + rename) and never caches failed downloads.
+
+## Tests
+- **Unit:** `tests/unit/drive-retry.test.mjs`, 7 tests:
+  - transient read errors are retried
+  - only rate-limit 403s are retried
+  - 400 and 404 are final
+  - the cap is 4 attempts
+  - **a save is never retried**
+  - creating a file is never retried
+  - the `acknowledgeAbuse` try happens only after a 403
+- **E2E:**
+  - **FEAT-I:** a brief outage while loading recovers. A failed save makes 1 attempt, keeps the edit and works on the next tap. A failed create makes 1 attempt and leaves no file. "Not found" makes 1 request.
+  - **FEAT-I2:** the review's overwrite scenario.
+- **Updated existing tests:** J-05 now asserts exactly 1 save attempt. RACE-08 and RACE-09 simulate "Drive stays down" with `times: Infinity`.
+
+## Results: clean checkout of the pushed commit 73f1fbf
+
+| Check | Result |
+|---|---|
+| Unit | **91 / 91** |
+| Lint | OK |
+| Browser, 5 projects, run 1 | **376 passed, 0 failed, 0 flaky** (14 skipped by design) |
+| Browser, 5 projects, run 2 | **376 passed, 0 failed, 0 flaky** (14 skipped by design) |
+| Independent re-review of the fix | No issues. P1 and P2 write-reorder windows closed; the reviewer re-ran its reproduction and it now keeps the user's row. |
+
+- **GitHub CI:** the repository has no CI workflows, so GitHub reports no checks. All results above come from local runs on a clean checkout of exactly the pushed commit.
+- **Not verified:** real Drive outages (simulated only).
+- **Not addressed in this PR:** the pre-existing D4. After a failed *automatic* carry-over save, there is no unsaved indicator; no data is lost.
