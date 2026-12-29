@@ -2022,8 +2022,13 @@ function selectOptions(col, current) {
   const opts = colOpts(col);
   const cur  = String(current ?? '');
   const extra = cur !== '' && !opts.includes(cur) ? [cur] : [];
+  const label = o => {
+    if (o !== cur || !ACCOUNT_FIELDS.includes(col.key)) return o;
+    const a = accountResolver()(o);
+    return !a ? o : a.archived ? `${o} (archived)` : accountKey(a.name) !== accountKey(o) ? `${o} (now ${a.name})` : o;
+  };
   return `<option value="">—</option>` + [...extra, ...opts]
-    .map(o => `<option value="${escAttr(o)}"${o === cur ? ' selected' : ''}>${escHtml(o)}</option>`).join('');
+    .map(o => `<option value="${escAttr(o)}"${o === cur ? ' selected' : ''}>${escHtml(label(o))}</option>`).join('');
 }
 function statusSlug(s) { return (s||'empty').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-'); }
 function isMobileView() { return window.matchMedia('(max-width: 767px)').matches; }
@@ -2657,7 +2662,9 @@ function planShapeError(obj) {
   if (b.sections != null && (typeof b.sections !== 'object' || Array.isArray(b.sections))) return '"budgets.sections" must be an object';
   if (b.categories != null && (!Array.isArray(b.categories) || b.categories.some(c => !c || typeof c !== 'object' || typeof c.name !== 'string'))) return '"budgets.categories" must be a list of { name, limit }';
   if (obj.goals != null && (!Array.isArray(obj.goals) || obj.goals.some(g => !g || typeof g !== 'object' || typeof g.name !== 'string'))) return '"goals" must be a list of { name, target, … }';
-  if (obj.accounts != null && (!Array.isArray(obj.accounts) || obj.accounts.some(a => !a || typeof a !== 'object' || typeof a.name !== 'string'))) return '"accounts" must be a list of { name, kind }';
+  if (obj.accounts != null && (!Array.isArray(obj.accounts) || obj.accounts.some(a => !a || typeof a !== 'object' || typeof a.name !== 'string'
+      || (a.archived != null && typeof a.archived !== 'boolean')
+      || (a.aliases != null && (!Array.isArray(a.aliases) || a.aliases.some(x => typeof x !== 'string')))))) return '"accounts" must be a list of { name, kind, archived?, aliases? }';
   return '';
 }
 function normalisePlan(obj) {
@@ -2666,7 +2673,7 @@ function normalisePlan(obj) {
   return { ...obj, _schema: obj._schema || 1,
     budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
     goals: goalsWithIds(obj.goals || []),
-    accounts: (obj.accounts || []).map(a => ({ ...a })) };
+    accounts: (obj.accounts || []).map(a => a.aliases ? { ...a, aliases: [...a.aliases] } : { ...a }) };
 }
 // Every goal needs an id that is unique and the same on every read (editors find goals by id).
 // Goals added by hand get one from their name, so a re-read gives the same id; duplicates get a suffix.
@@ -2776,31 +2783,43 @@ async function savePlanNow(next, base) {
 const ACCOUNT_KINDS = ['Credit card', 'Bank account', 'Cash / wallet', 'Other'];
 const ACCOUNT_FIELDS = ['paymentAccount', 'transferTo'];
 function accountKey(v) { return String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+// Your account list may rename and archive accounts without touching any month file: a renamed
+// account keeps its earlier names in `aliases`, so rows saved under an old name still count
+// towards it; an archived account is hidden from the dropdowns but its history stays intact.
+// Returns the listed account a name (or earlier name) belongs to, or null.
+function accountResolver(list = plan.accounts || []) {
+  const m = new Map();
+  list.forEach(a => [a.name, ...(a.aliases || [])].forEach(n => { const k = accountKey(n); if (k && !m.has(k)) m.set(k, a); }));
+  return name => m.get(accountKey(name)) || null;
+}
 // Account names for the dropdowns: your account list first, then names already used in this
 // month or in master.json (so an older or hand-typed name is never lost from the list)
 function accountOptionList(extra = []) {
   const seen = new Set(), out = [];
+  const list = plan.accounts || [], resolve = accountResolver(list);
   const add = n => { const v = String(n ?? '').trim(), k = accountKey(v); if (k && !seen.has(k)) { seen.add(k); out.push(v); } };
-  (plan.accounts || []).forEach(a => add(a.name));
-  [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => ACCOUNT_FIELDS.forEach(f => add(r[f]))));
-  extra.forEach(add);
+  list.filter(a => !a.archived).forEach(a => add(a.name));
+  // names not in your list (older or hand-typed); old names of renamed accounts and archived
+  // accounts are left out — a row that still uses one shows it as its own labelled option
+  const addUnlisted = n => { if (!resolve(n)) add(n); };
+  [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => ACCOUNT_FIELDS.forEach(f => addUnlisted(r[f]))));
+  extra.forEach(addUnlisted);
   return out;
 }
 function colOpts(col) {
   return ACCOUNT_FIELDS.includes(col.key) ? accountOptionList(col.opts || []) : (col.opts || []);
 }
 function accountTotals(d = data, list = plan.accounts || []) {
-  const groups = new Map();
+  const groups = new Map(), resolve = accountResolver(list);
   const group = name => {
-    const k = accountKey(name);
+    const a = resolve(name), k = a ? accountKey(a.name) : accountKey(name);   // old names → renamed account
     if (!groups.has(k)) {
-      const a = list.find(x => accountKey(x.name) === k);
       groups.set(k, { key: k, name: k ? (a ? a.name : String(name).trim()) : 'Unassigned', kind: a ? (a.kind || '') : '',
-        listed: !!a, unassigned: !k, paidP: 0, openP: 0, receivedP: 0, count: 0, rows: [] });
+        listed: !!a, archived: !!(a && a.archived), unassigned: !k, paidP: 0, openP: 0, receivedP: 0, count: 0, rows: [] });
     }
     return groups.get(k);
   };
-  list.forEach(a => group(a.name));                 // listed accounts show even at ₹0
+  list.filter(a => !a.archived).forEach(a => group(a.name));   // active accounts show even at ₹0
   const transfers = { paidP: 0, openP: 0, rows: [] };
   let paidP = 0, openP = 0;
   EXPENSE_SECTIONS.forEach(section => (d[section] || []).forEach(row => {
@@ -2819,7 +2838,7 @@ function accountTotals(d = data, list = plan.accounts || []) {
     g.count++; g.rows.push(entry);
   }));
   const accounts = [...groups.values()]
-    .filter(g => !g.unassigned || g.count > 0)
+    .filter(g => (!g.unassigned && !g.archived) || g.count > 0 || g.receivedP > 0)
     .sort((a, b) => (a.unassigned - b.unassigned) || (b.paidP - a.paidP) || (b.openP - a.openP) || a.name.localeCompare(b.name));
   return { accounts, transfers, paidP, openP };
 }
@@ -3164,8 +3183,8 @@ function renderAccounts(c) {
       <details class="acct-card${g.unassigned ? ' is-unassigned' : ''}">
         <summary>
           <span class="acct-head"><span class="acct-name">${escHtml(g.name)}</span>
-            ${g.unassigned ? '<span class="acct-kind kind-none">No account</span>' : g.kind ? `<span class="acct-kind ${kindClass(g.kind)}">${escHtml(g.kind)}</span>` : (g.listed ? '' : '<span class="acct-kind kind-none">Not in your list</span>')}</span>
-          <span class="acct-total"><strong class="num">${fmt(g.paidP / 100)}</strong><span class="acct-sub">${g.count} ${g.count === 1 ? 'entry' : 'entries'}${g.openP ? ` · + ${fmt(g.openP / 100)} to pay` : ''}</span></span>
+            ${g.unassigned ? '<span class="acct-kind kind-none">No account</span>' : g.kind ? `<span class="acct-kind ${kindClass(g.kind)}">${escHtml(g.kind)}</span>` : (g.listed ? '' : '<span class="acct-kind kind-none">Not in your list</span>')}${g.archived ? '<span class="acct-kind kind-none">Archived</span>' : ''}</span>
+          <span class="acct-total"><span class="acct-sub">Total paid</span><strong class="num">${fmt(g.paidP / 100)}</strong><span class="acct-sub">${g.count} ${g.count === 1 ? 'entry' : 'entries'}${g.openP ? ` · + ${fmt(g.openP / 100)} to pay` : ''}</span></span>
           ${icon('chevronRight', 'acct-chev')}
         </summary>
         <div class="acct-body">
@@ -3202,9 +3221,14 @@ function accountTrendHtml() {
   const months = [...past, live];
   const head = sectionHead('chartBar', 'Month by month', 'paid, per account');
   if (months.length < 2) return `${head}<div class="dash-panel"><p class="panel-note">${history.state === 'loading' ? `${icon('clock')} Reading earlier months from Drive…` : 'Earlier months appear here once there is more than one month file.'}</p></div>`;
-  const names = {};
+  const resolve = accountResolver(), names = {};
   (plan.accounts || []).forEach(a => { names[accountKey(a.name)] = a.name; });
-  months.forEach(m => Object.entries(m.s.names).forEach(([k, n]) => { if (!(k in names)) names[k] = n; }));
+  months.forEach(m => {                       // rows saved under an earlier name count for the renamed account
+    const byKey = {};
+    Object.entries(m.s.byKey).forEach(([k, v]) => { const a = k ? resolve(m.s.names[k] || k) : null, ck = a ? accountKey(a.name) : k; byKey[ck] = (byKey[ck] || 0) + v; });
+    Object.entries(m.s.names).forEach(([k, n]) => { const a = k ? resolve(n) : null, ck = a ? accountKey(a.name) : k; if (!(ck in names)) names[ck] = n; });
+    m.s = { ...m.s, byKey };
+  });
   const keys = Object.keys(names).filter(k => months.some(m => m.s.byKey[k]))
     .sort((a, b) => (a === '') - (b === '') || months.reduce((s, m) => s + (m.s.byKey[b] || 0) - (m.s.byKey[a] || 0), 0));
   const cell = v => `<td class="num">${v ? fmt(v / 100) : '—'}</td>`;
@@ -3218,20 +3242,35 @@ function accountTrendHtml() {
 function openAccountsModal() {
   planEditGen = planGen;
   const rows = plan.accounts.length ? plan.accounts : [{ name: '', kind: '' }];
-  const unlisted = accountOptionList().filter(n => !plan.accounts.some(a => accountKey(a.name) === accountKey(n)));
+  const resolve = accountResolver();
+  const unlisted = accountOptionList().filter(n => !resolve(n));
   document.getElementById('accountsForm').innerHTML = `
-    <p class="form-hint">Name each card or bank account once (e.g. <em>SBI CC</em>, <em>SBI Savings</em>). Removing one here doesn't change any expense — those show as "Not in your list" until you pick another account.</p>
+    <p class="form-hint">Name each card or bank account once (e.g. <em>SBI CC</em>, <em>SBI Savings</em>). To <strong>rename</strong>, edit the name — expenses saved under the old name keep counting for it; no month file is changed. <strong>Archive</strong> hides an account you no longer use from the dropdowns but keeps its history.</p>
     <div id="accountRows">${rows.map(accountRowHtml).join('')}</div>
     <button type="button" class="btn btn-secondary btn-sm" onclick="addAccountRow()">${icon('plus')} Add account</button>
     ${unlisted.length ? `<p class="form-hint">Already used in your entries: ${unlisted.map(n => `<button type="button" class="chip-btn" onclick="addAccountRow(this.dataset.name);this.remove()" data-name="${escAttr(n)}">${icon('plus')} ${escHtml(n)}</button>`).join(' ')}</p>` : ''}
     <p class="form-error" id="accountsError" role="alert"></p>`;
+  document.querySelectorAll('#accountRows .account-row').forEach((el, i) => { el._acct = plan.accounts[i] || null; });
   syncInputValues('accountsForm');
   openModal('accountsModal');
 }
+// one editable row; an existing account remembers what it was (el._acct) so editing its name is a rename
 function accountRowHtml(a) {
-  return `<div class="account-row"><input class="form-input" aria-label="Account name" maxlength="40" placeholder="e.g. SBI CC" value="${escAttr(a.name || '')}">
+  const old = (a.aliases || []).length ? `<span class="account-aliases">Earlier: ${a.aliases.map(escHtml).join(', ')}</span>` : '';
+  return `<div class="account-row${a.archived ? ' is-archived' : ''}" data-archived="${a.archived ? '1' : ''}">
+    <input class="form-input" aria-label="Account name" maxlength="40" placeholder="e.g. SBI CC" value="${escAttr(a.name || '')}">
     <select class="form-select" aria-label="Account type"><option value="">Type…</option>${ACCOUNT_KINDS.map(k => `<option${k === a.kind ? ' selected' : ''}>${escHtml(k)}</option>`).join('')}</select>
-    <button type="button" class="icon-btn" aria-label="Remove account" onclick="this.parentElement.remove()">${icon('x')}</button></div>`;
+    ${a.name ? `<button type="button" class="btn btn-secondary btn-sm acct-archive-btn" onclick="toggleAccountArchived(this)">${a.archived ? 'Restore' : 'Archive'}</button>` : ''}
+    <button type="button" class="icon-btn" aria-label="Remove account" onclick="this.parentElement.remove()">${icon('x')}</button>
+    ${a.archived ? '<span class="acct-kind kind-none account-archived-tag">Archived</span>' : ''}${old}</div>`;
+}
+function toggleAccountArchived(btn) {
+  const row = btn.closest('.account-row'), on = !row.dataset.archived;
+  row.dataset.archived = on ? '1' : '';
+  row.classList.toggle('is-archived', on);
+  btn.textContent = on ? 'Restore' : 'Archive';
+  row.querySelector('.account-archived-tag')?.remove();
+  if (on) btn.insertAdjacentHTML('afterend', '<span class="acct-kind kind-none account-archived-tag">Archived</span>');
 }
 function addAccountRow(name = '') {
   const box = document.getElementById('accountRows');
@@ -3242,15 +3281,28 @@ function addAccountRow(name = '') {
 }
 async function saveAccounts() {
   const err = document.getElementById('accountsError');
-  const accounts = [], problems = [], seen = new Set();
+  const accounts = [], problems = [], owner = new Map();   // every name and earlier name → account
   document.querySelectorAll('#accountRows .account-row').forEach(row => {
     const name = row.querySelector('input').value.trim().replace(/\s+/g, ' '), kind = row.querySelector('select').value;
     if (!name) return;
     if (name.length > 40) { problems.push(`${name.slice(0, 20)}…: name is too long`); return; }
     if (/[\u0000-\u001f<>]/.test(name)) { problems.push(`${name}: use letters, numbers and simple punctuation`); return; }
-    if (seen.has(accountKey(name))) { problems.push(`${name}: listed twice`); return; }
-    seen.add(accountKey(name));
-    accounts.push(ACCOUNT_KINDS.includes(kind) ? { name, kind } : { name });
+    const prev = row._acct, k = accountKey(name);
+    // a rename keeps the old name (and any earlier ones) so saved expenses still count here
+    const aliases = [];
+    [...(prev ? prev.aliases || [] : []), ...(prev ? [prev.name] : [])].forEach(n => {
+      const ak = accountKey(n);
+      if (ak && ak !== k && !aliases.some(x => accountKey(x) === ak)) aliases.push(String(n).trim());
+    });
+    for (const n of [name, ...aliases]) {
+      const nk = accountKey(n), other = owner.get(nk);
+      if (other) { problems.push(nk === k && accountKey(other) === k ? `${name}: listed twice` : `${name}: "${n}" is already used by ${other}`); return; }
+    }
+    [name, ...aliases].forEach(n => owner.set(accountKey(n), name));
+    const a = ACCOUNT_KINDS.includes(kind) ? { name, kind } : { name };
+    if (aliases.length) a.aliases = aliases;
+    if (row.dataset.archived) a.archived = true;
+    accounts.push(a);
   });
   if (problems.length) { err.textContent = problems.join(' · '); return; }
   err.textContent = '';

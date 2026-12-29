@@ -75,3 +75,7 @@ Not implemented anywhere in the code (no basic/gross/net salary derivation, PF, 
 | F-44 | Reconciliation | `renderAccounts` | Σ F-40 over all accounts incl. Unassigned + F-43 = F-07 Expenses Paid (exact, in paise); Σ F-41 + open transfers = Pending + Delayed expenses | — | exact | unit (hand vector + 300 random months), ACC-01/02/07 | PASS |
 
 No existing definition changed: F-07 (Expenses Paid) and every Dashboard figure are computed exactly as before. Income, savings, lending and Next Month rows are not expenses and are never counted. Whether the Dashboard should also exclude card bills/transfers from Expenses Paid is a separate owner decision (it would change F-07).
+
+| F-45 | Account identity (rename / archive) | `accountResolver` | a row belongs to the listed account whose name **or earlier name** (`aliases`) matches its Payment Account (normalised as F-40); archived accounts still collect their rows (hidden only at ₹0) | as F-40 | integer paise | unit V2-21 ×6; e2e ACC-10, ACC-11 | PASS |
+
+Rename/archive change only which card a row's amount is shown under. Every row is still counted exactly once, so F-44 reconciliation is unaffected.

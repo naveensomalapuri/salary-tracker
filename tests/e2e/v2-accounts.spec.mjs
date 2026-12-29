@@ -211,6 +211,72 @@ test('ACC-08 Next Month entries keep their account when carried into the month',
   await expect(card(page, 'ICICI CC').locator('.acct-total')).toContainText('+ ₹4,321.00 to pay');
 });
 
+test('ACC-10 rename an account: earlier expenses keep counting under the new name; no month file is rewritten', async ({ page, drive, app }) => {
+  seed(drive);
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await openAccounts(page, app);
+  await page.getByRole('button', { name: 'Manage accounts' }).click();
+  const rows = page.locator('#accountRows .account-row');
+  await rows.nth(0).locator('input').fill('SBI Card');                                            // was "SBI CC"
+  await page.getByRole('button', { name: 'Save accounts' }).click();
+  await expect(page.locator('#accountsModal')).not.toHaveClass(/open/);
+  expect(drive.content(PLAN).accounts[0]).toEqual({ name: 'SBI Card', kind: 'Credit card', aliases: ['SBI CC'] });
+  await expect(card(page, 'SBI Card').locator('.acct-total')).toContainText('₹18,500.00');     // 5,000 + 8,000 + 5,500, still
+  await expect(card(page, 'SBI CC')).toHaveCount(0);
+  await expect(page.locator('.acct-recon')).toContainText('Matches the Dashboard');
+  expect(drive.log.filter(l => (l.kind === 'update' || l.kind === 'create') && l.name === MARCH)).toEqual([]);
+  // the row still holds the old name and says so; the dropdown offers only the new one
+  await app.tab('Fixed Exp');
+  const sel = await rowCtl(page, app, 'f1', `select[onchange*="'paymentAccount'"]`);
+  await expect(sel.locator('option:checked')).toHaveText('SBI CC (now SBI Card)');
+  await expect(sel.locator('option')).toHaveText(['—', 'SBI CC (now SBI Card)', 'SBI Card', 'ICICI CC', 'SBI Savings']);
+  // another account may not take an earlier name
+  await openAccounts(page, app);
+  await page.getByRole('button', { name: 'Manage accounts' }).click();
+  await expect(rows.nth(0)).toContainText('Earlier: SBI CC');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await rows.last().locator('input').fill('sbi cc');
+  await page.getByRole('button', { name: 'Save accounts' }).click();
+  await expect(page.locator('#accountsError')).toContainText('"sbi cc" is already used by SBI Card');
+  await rows.last().locator('.icon-btn').click();
+  await page.keyboard.press('Escape');
+  // survives a reload (read back from the plan file)
+  await page.reload(); await app.signIn(); await app.waitLoaded();
+  await openAccounts(page, app);
+  await expect(card(page, 'SBI Card').locator('.acct-total')).toContainText('₹18,500.00');
+});
+
+test('ACC-11 archive an account: hidden from the dropdowns, its expenses and totals kept; restore brings it back', async ({ page, drive, app }) => {
+  seed(drive, { plan: planWith([...ACCOUNTS, { name: 'HDFC Savings', kind: 'Bank account' }]) });
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await openAccounts(page, app);
+  await expect(card(page, 'HDFC Savings')).toHaveCount(1);                                        // listed, ₹0
+  await page.getByRole('button', { name: 'Manage accounts' }).click();
+  const row = name => page.locator('#accountRows .account-row', { has: page.locator(`input[value="${name}"]`) });
+  await row('ICICI CC').getByRole('button', { name: 'Archive' }).click();
+  await row('HDFC Savings').getByRole('button', { name: 'Archive' }).click();
+  await page.getByRole('button', { name: 'Save accounts' }).click();
+  await expect(page.locator('#accountsModal')).not.toHaveClass(/open/);
+  expect(drive.content(PLAN).accounts.filter(a => a.archived).map(a => a.name)).toEqual(['ICICI CC', 'HDFC Savings']);
+  await expect(card(page, 'HDFC Savings')).toHaveCount(0);                                        // archived, nothing this month
+  await expect(card(page, 'ICICI CC')).toContainText('Archived');                                 // archived but has Fuel 1,200
+  await expect(card(page, 'ICICI CC').locator('.acct-total')).toContainText('₹1,200.00');
+  await expect(page.locator('.acct-recon')).toContainText('Matches the Dashboard');
+  await app.tab('Variable');
+  await page.getByRole('button', { name: /Add Entry/ }).click();
+  await expect(page.locator('#addRowForm [name="paymentAccount"] option')).toHaveText(['Select...', 'SBI CC', 'SBI Savings']);
+  await page.keyboard.press('Escape');
+  await expect((await rowCtl(page, app, 'v2', `select[onchange*="'paymentAccount'"]`)).locator('option:checked')).toHaveText('ICICI CC (archived)');
+  await openAccounts(page, app);
+  await page.getByRole('button', { name: 'Manage accounts' }).click();
+  await row('ICICI CC').getByRole('button', { name: 'Restore' }).click();
+  await page.getByRole('button', { name: 'Save accounts' }).click();
+  await expect(page.locator('#accountsModal')).not.toHaveClass(/open/);
+  expect(drive.content(PLAN).accounts.find(a => a.name === 'ICICI CC')).toEqual({ name: 'ICICI CC', kind: 'Credit card' });
+  await expect(card(page, 'ICICI CC')).not.toContainText('Archived');
+  expect(drive.log.filter(l => (l.kind === 'update' || l.kind === 'create') && l.name === MARCH)).toEqual([]);
+});
+
 for (const width of [320, 390]) {
   test(`ACC-09 Accounts tab fits a ${width}px phone: no sideways scrolling, long names wrap`, async ({ page, drive, app }, info) => {
     await page.setViewportSize({ width, height: 800 });
@@ -225,5 +291,16 @@ for (const width of [320, 390]) {
       .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
     expect(clipped).toEqual([]);
     await page.screenshot({ path: `test-results/ACC-09-${width}-${info.project.name}.png`, fullPage: true });
+    // the account editor (with an archived, renamed account) also fits
+    await page.evaluate(() => { plan.accounts[0] = { ...plan.accounts[0], archived: true, aliases: ['Old SBI Credit Card'] }; });
+    await page.getByRole('button', { name: 'Manage accounts' }).click();
+    const form = page.locator('#accountsForm');
+    expect(await form.evaluate(f => f.scrollWidth - f.clientWidth)).toBeLessThanOrEqual(1);
+    for (const r of await page.locator('#accountRows .account-row').all()) {
+      const box = await r.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    await expect(page.locator('#accountRows .account-row').first()).toContainText('Earlier: Old SBI Credit Card');
+    await page.screenshot({ path: `test-results/ACC-09-editor-${width}-${info.project.name}.png` });
   });
 }

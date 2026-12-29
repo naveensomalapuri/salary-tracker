@@ -27,5 +27,15 @@ Income, Savings, Lending and Next Month are not expenses. Next Month rows only b
 - **Derived, never stored:** totals are recomputed from the rows on every render, so edits, account changes, deletes and month switches are reflected immediately.
 - **Multi-month:** the open month plus up to 5 earlier months, read-only from the month files. This reuses the Insights history read, which needs no extra permission and never writes.
 
+## Rename and archive (V2-21, owner requirement 2026-12-29)
+- **Rename:** edit the name in *Manage accounts*. The plan file keeps each earlier name in `aliases`, so rows saved under an old name still count towards the renamed account in this month, in earlier months and in rows coming from master.json. **No month file or master.json is rewritten.**
+  - A row that still holds an old name shows it honestly in its dropdown as "SBI CC (now SBI Card)". Picking the new name updates that row on the next Save.
+  - No other account may use a current or earlier name.
+- **Archive:** the account gets `archived: true`. It is no longer offered in the dropdowns.
+  - If it has expenses in the month, its card still shows, marked *Archived*, with its total, so nothing is lost and the totals still reconcile. At ₹0 it is hidden.
+  - A row using it shows "(archived)" in its dropdown.
+  - **Restore** removes the flag.
+- **Remove (×):** drops the account from the list, including its earlier names. Its rows then show under their stored name as "Not in your list". Rows are never changed.
+
 ## Not in scope (by the owner's direction)
 Bank balances, statement reconciliation, interest or credit limits.
