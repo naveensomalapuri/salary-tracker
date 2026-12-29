@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Audited baseline | `e2a2bd5`, the `main` branch that is live on GitHub Pages |
-| Fix branch | `audit/certification-2026-12-29`, local only (not pushed, merged or deployed) |
+| Fix branch | `audit/certification-2026-12-29`, PR #11. The owner merged it as `e84a75a`, and GitHub Pages deployed it. The deployed app code is `03ac404`. |
 | Fix commits | `fa7b408`, `88b4101`, `1ab51bd`, `8c296db` (independent-audit follow-ups), and the re-review follow-ups commit that follows `83e1618` |
 
 ## Severity scale
@@ -28,8 +28,9 @@
 - 6 P2 found, all fixed.
 - 26 P3 found: 23 fixed, 3 open and documented as known limitations.
 - Total from the councils: 32 defects, 29 fixed, 3 open.
-- The independent audit of the fixes then found 10 more P3 app issues (A-1 to A-10) and 5 test or tooling issues (B-1 to B-5). All of them are fixed in `8c296db`; see the end of this file.
-- **Overall: 0 P0, 0 P1 and 0 P2 remain open.** 3 P3 items remain open as documented limitations: CERT-ARCH-4, CERT-FUNC-05 and DEFECT-01.
+- The independent audit and its re-review then found 14 more app issues: A-1 to A-10 and N-1 to N-4. They also found 6 test or tooling items, B-1 to B-6. All are fixed, except the rest of B-3, which is documented.
+- The final review of PR #11 found 2 more P3 app issues, FR-1 and FR-2, both fixed in `03ac404`, and stale docs (FR-3), corrected.
+- **Overall: 48 app defects found and 45 fixed (mutation check: 22/22 caught at `03ac404`). 0 P0, 0 P1 and 0 P2 remain open.** 3 P3 items remain open as documented limitations: CERT-ARCH-4, CERT-FUNC-05 and DEFECT-01.
 
 ## Register
 
@@ -62,7 +63,7 @@
 | CERT-UX-3 | P3 | Layout | In the desktop table, the Amount cell cut off ₹99,99,99,999.99. | The field was 124 px wide. | Money table fields are now 140 px. | `cert-ux.spec.mjs:313` | FIXED `88b4101` |
 | CERT-UX-8 | P3 | Accessibility | Assistive technology could not tell which tab was selected. | — | `aria-current="page"` on the active tab. | `cert-ux.spec.mjs:424` | FIXED `88b4101` |
 | CERT-UX-9 | P3 | Accessibility | Add Entry validation was announced only by a 3.5 s toast, and fields were not marked invalid or required. | — | `required`/`aria-required`, `aria-invalid`, and an `aria-describedby` link to a persistent `role=alert` message. | `cert-ux.spec.mjs:451` | FIXED `88b4101` |
-| CERT-FIN-3 | P3 | Money | Amounts above MAX_AMOUNT (₹1,00,000 crore) in a restored or hand-edited file were summed silently, possibly off by a paisa. | MAX_AMOUNT was enforced only when typing. | `oversizedAmountRows()` adds a warning to the restore preview and shows a 12 s error toast when such a month loads. | `cert-financial.test.mjs:298` plus the new boundary test at the end of that file | FIXED `1ab51bd` |
+| CERT-FIN-3 | P3 | Money | Amounts above MAX_AMOUNT (₹1,00,000 crore) in a restored or hand-edited file were summed silently, possibly off by a paisa. | MAX_AMOUNT was enforced only when typing. | `oversizedAmountRows()` adds a warning to the restore preview and shows a 12 s error toast when such a month loads. The toast only became visible with FR-2: before that, "Data loaded!" replaced it at once. | `cert-financial.test.mjs:298` plus the new boundary test at the end of that file | FIXED `1ab51bd` |
 | CERT-ARCH-5 | P3 | Test tooling | `mutate.py` counted `✘` glyphs, so an expected failure, or a failure caused by load, would count as a kill. | — | It now uses the JSON reporter, with `--retries=0`. Only real failures count as kills: a mutant whose only failures are timeouts is reported INCONCLUSIVE and counted as missed (audit B-3). It prints the names of the failing tests. | Self-check: the patterns of all 59 mutants match exactly once | FIXED `1ab51bd` |
 | CERT-ARCH-4 | P3 | Evidence | The performance evidence lacks load-time and heap values under the fake clock (`perf.spec.mjs` skips null metrics). | Test design. | Not fixed. The leak itself is now covered by heap and handler assertions in `cert-performance.spec.mjs:312`. | — | OPEN (documented) |
 | CERT-FUNC-05 | P3 | Performance | Sections with 1,000–5,000 rows are slow: 5,000 rows took about 29 s at `e2a2bd5`. | Each row renders about 5 selects; a delete re-renders the whole sheet. | Partly improved by ARCH-2 and ARCH-3. Paging or virtualising rows would be a design change, so it was not made. | `cert-functional.spec.mjs:705` (`test.fail`, a timing threshold) | OPEN, known limitation |
@@ -112,3 +113,13 @@ The decision was **APPROVE WITH CONDITIONS**. All four original conditions were 
 | N-4 | P3/info | The "focus the top dialog" fallback was attached to the wrong condition. | The original fallback is restored: it applies when the opener cannot take focus. | The existing dialog-focus tests (CERT-UX-4…7, 12, 15) |
 | B-3 rest | P3 | A load timeout inside `expect.poll` still counts as a failure, not a timeout. | Not fixed; documented. The kill lists are printed, so each one can be checked by hand. CERT-FUNC-05 (timing) is now left out of mutation runs (`--grep-invert`). | — |
 | FA-41 | gap | The FA-41 e2e test was added after the `8c296db` run. | It is included in the final regression at the certified commit. | `cert-functional.spec.mjs` CERT-FA-41 |
+
+## Final review of PR #11 (`evidence/final-pr-review.md`)
+
+A fresh reviewer, not involved in any earlier work, reviewed the pushed diff. Decision: **MERGE WITH NOTES**, with no P0, P1 or P2. Both app notes were fixed in `03ac404`.
+
+| ID | Sev | Finding | Fix | Test |
+|---|---|---|---|---|
+| FR-1 | P3 | The page (`monthDataFrom`) and carry-over gave an id-less or copied staged row different ids. So with a hand-edited file, plus a failed "mark Migrated", plus re-saving the previous month in the app, the row was carried twice. It shows as a visible duplicate, and nothing is lost. | One rule, `canonicalNextmonthIds()`, is used by both. Settled rows keep their ids, id-less rows get a content hash, and a repeated id gets the first free `_2`/`_3`. | Property test (page ids == carry-over ids, unique, stable; 400 runs). CERT-DRIVE-4c fails on `0c05b33` (2 rows) and passes now. Mutant `CERT-FR1`. CERT-DRIVE-5d was added because mutant `CERT-N2` survived CERT-DRIVE-5c. |
+| FR-2 | P3 | The oversized-amount warning on load (CERT-FIN-3) was replaced at once by "Data loaded!". A carry-over toast could replace the duplicate-file warning in the same way. | These warnings are "sticky": a routine message waits until the warning has gone. A new error still shows at once. | CERT-UX-16 fails on `0c05b33` ("Data loaded!") and passes now. Mutant `CERT-FR2`. |
+| FR-3 | docs | The report and register said "local only / not pushed", "six councils" (there are seven), and "B-1 to B-5"; the CERT-FIN-3 load-warning claim was wrong. | Corrected here and in the report. | — |
