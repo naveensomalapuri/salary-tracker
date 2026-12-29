@@ -48,6 +48,8 @@ Drive Folder/
 | Tab | What it tracks |
 |---|---|
 | **Dashboard** | Due alerts, Income, Paid Expenses, Savings, Net Balance, Projected Month-End, category spending, loans, month comparison |
+| **Insights** | Monthly trends, budget vs actual, savings goals, rule-based insights |
+| **Accounts** | One total per card / bank account, combining Fixed, Semi Fixed, Variable and Unexpected expenses |
 | **Income** | Salary and other income sources |
 | **Savings** | Money set aside, with optional target amounts |
 | **Fixed Expenses** | EMIs, loans, insurance (monthly fixed amounts) |
@@ -91,6 +93,18 @@ The breakdown table shows **Paid**, **Pending**, and **Delayed** per expense cat
 **Lending & Borrowing** is shown separately: Total Lent, Total Borrowed, **To Receive** (open Lent balances) and **To Pay** (open Borrowed balances). Balance = Amount − Returned; an entry is settled when it is marked Fully Paid or nothing is left to return. Next Month is also excluded from the totals.
 
 The Excel export uses exactly the same numbers, and amount columns are exported as real numbers so you can SUM them in Excel.
+
+### Accounts (expenses per card / bank account)
+
+Each expense in **Fixed, Semi Fixed, Variable and Unexpected** can name a **Payment Account** (e.g. *SBI CC*, *ICICI CC*, *SBI Savings*). The **Accounts** tab shows one total per account for the selected month, combining all four tables:
+
+> **SBI CC total = sum of the Paid expenses assigned to SBI CC in every expense table** (Pending + Delayed shown separately as "still to pay").
+
+- Tap an account to see its expenses grouped by their original table, with each entry.
+- Expenses without an account (e.g. older entries) are listed under **Unassigned**.
+- Create your accounts with **Manage accounts**. The list is saved in `Salary_Tracker_Plan.json` in your Drive folder, and each assignment is saved in the month file as an optional `paymentAccount` field (older files simply don't have it).
+- A row that **pays off another account** — e.g. the SBI CC bill paid from SBI Savings — can set **Card Bill / Transfer To**. It is then listed separately and not added to any account's spending, so card purchases aren't counted twice. (The Dashboard's Expenses Paid is unchanged and still includes it.)
+- The tab checks that the accounts (plus card bills/transfers) add up exactly to the Dashboard's Expenses Paid, and shows earlier months side by side.
 
 ### Next Month carry-over
 
