@@ -1,0 +1,22 @@
+2026-12-29T11:31:26Z
+1ab51bd76de46842978714452cf461f7b28229d2
+unit x3:
+ℹ pass 344 ℹ fail 0 
+ℹ pass 344 ℹ fail 0 
+ℹ pass 344 ℹ fail 0 
+e2e critical specs --repeat-each=3, desktop+mobile chromium:
+[779/792] [mobile-chromium] › tests/e2e/v2-accounts.spec.mjs:413:1 › ACC-15 Drive failure while saving accounts: nothing changes, nothing is retried, your input stays
+[780/792] [mobile-chromium] › tests/e2e/v2-accounts.spec.mjs:434:3 › ACC-09 Accounts tab fits a 320px phone: no sideways scrolling, long names wrap
+[781/792] [mobile-chromium] › tests/e2e/v2-accounts.spec.mjs:434:3 › ACC-09 Accounts tab fits a 390px phone: no sideways scrolling, long names wrap
+[782/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:26:1 › RST-01 restore previews exact changes, applies only as unsaved changes, and Discard brings Drive data back
+[783/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:48:1 › RST-02 invalid files are refused with a reason and change nothing
+[784/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:64:1 › RST-03 a backup from another month or with unreadable amounts is flagged; Cancel keeps everything
+[785/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:77:1 › RST-04 restore then Save writes the backup rows; unknown top-level keys survive load → edit → save
+[786/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:93:1 › RST-05 switching month while the preview is open restores nothing
+[787/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:106:1 › CNF-01 a version saved from another device is never silently replaced: Save asks, No keeps it, the Drive copy can be downloaded
+[788/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:126:1 › CNF-02 no false alarms: our own consecutive saves and a metadata-only change (rename/share) do not ask
+[789/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:140:1 › CNF-03 a save from another device landing while this month loads is detected (version read before content)
+[790/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:156:1 › CNF-04 coming back to the tab: an outside change is reported; Load latest only without unsaved edits
+[791/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:179:1 › CNF-05 carry-over never overwrites a previous month that was saved elsewhere meanwhile
+[792/792] [mobile-chromium] › tests/e2e/v2-data.spec.mjs:197:1 › SET-01 Settings refuse IDs that are not Drive IDs (no query/URL injection); valid ones save
+  792 passed (4.1m)

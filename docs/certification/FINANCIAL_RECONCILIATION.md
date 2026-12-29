@@ -1,5 +1,7 @@
 # Financial Reconciliation — certification report (CERT-REC)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-REC-1 and CERT-REC-2 are fixed in `88b4101`. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Council: Financial Reconciliation & Account-wise Council. Audited commit `e2a2bd5` (branch `audit/certification-2026-12-29`), 2026-12-29.
 Scope: do the same figures agree across every surface of the app for one realistic invented month, its history months, and edits before/after Save?
 All data is invented. Only the **fake** Google Drive (`tests/e2e/fake-google.mjs`) was used; real Google OAuth/Drive behaviour is NOT VERIFIED.

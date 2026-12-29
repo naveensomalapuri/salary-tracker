@@ -1,5 +1,7 @@
 # Account-wise Expense audit — certification report (CERT-REC)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-REC-1 and CERT-REC-2 are fixed in `88b4101`. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Audited commit `e2a2bd5`, 2026-12-29. The intended behaviour comes from `docs/engineering/V2_ACCOUNTS_SPEC.md`, and the code (`script.js` `accountTotals`, `rowAccount`, `accountMonthSummary`, `resolveMonthSummary`, `renderAccounts`, `accountTrendHtml`, `saveAccounts`) was checked against it. All data is invented. Only the fake Drive was used.
 
 Tests: `tests/unit/cert-reconciliation.test.mjs` (node:test + fast-check) and `tests/e2e/cert-reconciliation.spec.mjs` (Playwright).

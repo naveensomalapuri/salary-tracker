@@ -575,19 +575,67 @@ test('CERT-UX-10 the page behind an open dialog is inert, and usable again after
   await app.tab('Variable');
   await page.locator('.add-entry-btn').click();
   await expect(page.locator('#addRowModal')).toHaveClass(/open/);
+  await expect(page.locator('#addRowModal :focus')).toHaveCount(1);          // focus has moved in
+  // everything behind the dialog (header, tabs, content) is inert: it can't take focus or be activated
   const behind = await page.evaluate(() => {
     const tab = document.querySelector('.tab-btn');
     tab.focus();
-    return { appInert: document.getElementById('app').inert, focusedBehind: document.activeElement === tab,
-      inDialog: !!document.activeElement.closest('#addRowModal') };
+    return { tabsInert: !!tab.closest('[inert]'), contentInert: !!document.getElementById('content').closest('[inert]'),
+      focusedBehind: document.activeElement === tab, inDialog: !!document.activeElement.closest('#addRowModal') };
   });
-  expect(behind).toEqual({ appInert: true, focusedBehind: false, inDialog: true });
-  // a click on a tab behind the dialog changes nothing
-  await page.locator('.tab-btn', { hasText: 'Income' }).first().click({ force: true, trial: false }).catch(() => {});
-  expect(await page.evaluate(() => currentTab)).toBe('variable');
+  expect(behind).toEqual({ tabsInert: true, contentInert: true, focusedBehind: false, inDialog: true });
   await page.keyboard.press('Escape');
   await expect(page.locator('#addRowModal')).not.toHaveClass(/open/);
-  expect(await page.evaluate(() => document.getElementById('app').inert)).toBe(false);
+  expect(await page.evaluate(() => !!document.querySelector('.tab-btn').closest('[inert]'))).toBe(false);
   await app.tab('Income');
   expect(await page.evaluate(() => currentTab)).toBe('income');
+});
+
+// Audit A-1: a Google session that expires while a dialog is open must still be reconnectable
+// without closing the dialog (closing it would lose what was typed)
+test('CERT-UX-11 the "session expired" bar can be used while a dialog is open, and the dialog keeps its draft', async ({ page, drive, app }) => {
+  await ready(page, drive, app);
+  await app.tab('Variable');
+  await page.locator('.add-entry-btn').click();
+  await page.locator('#add-source').fill('Draft text');
+  await page.evaluate(() => showSessionExpired());
+  const bar = page.locator('#sessionBar');
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate(e => !!e.closest('[inert]'))).toBe(false);
+  // keyboard: Tab from the dialog reaches the bar's button
+  const reach = [];
+  for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); reach.push(await page.evaluate(() => !!document.activeElement.closest('#sessionBar'))); }
+  expect(reach).toContain(true);
+  await bar.getByRole('button', { name: 'Continue' }).click();               // a real, unforced click
+  await expect(bar).toBeHidden();
+  await expect(page.locator('#addRowModal')).toHaveClass(/open/);
+  await expect(page.locator('#add-source')).toHaveValue('Draft text');
+});
+
+// Audit A-7: after Add Entry → "Also add to Master?", focus returns to the Add Entry button
+test('CERT-UX-12 focus returns to "Add Entry" after the follow-up master question is answered', async ({ page, drive, app }) => {
+  test.skip(isMobileProject(), 'keyboard journeys run on desktop projects');
+  await ready(page, drive, app);
+  await page.waitForTimeout(3700);
+  await app.tab('Variable');
+  await page.locator('.add-entry-btn').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#add-source').fill('Focus check');
+  await page.locator('#add-amount').fill('12');
+  await page.locator('#addRowModal').getByRole('button', { name: 'Add', exact: true }).click();
+  await app.confirm(false, 'Also add to Master?');
+  await expect(page.locator('.add-entry-btn')).toBeFocused();
+});
+
+// Audit A-9: a session that expires during a background check shows the bar but does not pull
+// focus away from a field you're typing in
+test('CERT-UX-13 a background "session expired" does not steal focus from the field being edited', async ({ page, drive, app }) => {
+  test.skip(isMobileProject(), 'desktop table field');
+  await ready(page, drive, app);
+  await app.tab('Variable');
+  const field = page.locator('#dataTable input[type="text"]').first();
+  await field.focus();
+  await page.evaluate(() => showSessionExpired());
+  await expect(page.locator('#sessionBar')).toBeVisible();
+  await expect(field).toBeFocused();
 });

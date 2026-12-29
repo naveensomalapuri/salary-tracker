@@ -1,5 +1,7 @@
 # Test Coverage Matrix — Frontend Functional & Adversarial Council (CERT-FUNC)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. Every `test.fail` / `todo` for a fixed defect is now a normal test that must pass. Two `todo` IDs remain: DEFECT-01 / CERT-FIN-3 T-10 (totals above about ₹70 lakh crore), and the `test.fail` CERT-FUNC-05. New tests: CERT-UX-10 (`cert-ux.spec.mjs`, page behind a dialog is inert), the `oversizedAmountRows` boundary test (`cert-financial.test.mjs`), and 11 new mutants in `tests/support/mutate.py`. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Audit 2026-12-29, commit `e2a2bd5`. Feature IDs come from `FEATURE_INVENTORY.md`.
 New tests: `tests/e2e/cert-functional.spec.mjs` (26 tests × up to 5 browser projects). All runs used the fake
 Google/Drive (`tests/e2e/fake-google.mjs`); **real Google OAuth / Drive behaviour is NOT VERIFIED**.

@@ -1,5 +1,7 @@
 # Performance & Reliability Report: certification audit, 2026-12-29
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-ARCH-1 (the leak), CERT-ARCH-2 and CERT-ARCH-3 are fixed in `88b4101`. CERT-ARCH-4 and CERT-FUNC-05 (sections of 1,000+ rows) remain open as known limitations. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Council: Technical Integrity, Performance & Release (IDs `CERT-ARCH-*`). Audited commit `e2a2bd5` (= `origin/main`), on branch `audit/certification-2026-12-29`. Nothing in `script.js`, `index.html`, `styles.css`, CI, existing tests or existing docs was changed.
 
 Test file: `tests/e2e/cert-performance.spec.mjs` (new). All data is synthetic, and Drive is the in-test fake (`tests/e2e/fake-google.mjs`). **Real Google Drive latency and real OAuth were NOT measured.**

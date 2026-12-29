@@ -67,10 +67,17 @@ MUTANTS = {
  'CERT-SEC-1 null proto':      ("byName: Object.create(null), byMode: Object.create(null)", "byName: {}, byMode: {}"),
  'CERT-SEC-2 clear DOM':       ("  resetPlanState();\n  clearSessionDom();", "  resetPlanState();"),
  'CERT-DRIVE-1 401':           ("if (r && r.status === 401) { showSessionExpired(); return r; }", ""),
- 'CERT-DRIVE-3 received':      ("if (received.has(src._id) ||", "if ("),
+ 'CERT-DRIVE-3 received':      ("      if (received.has(src._id)) { alreadyReceived++; return; }", ""),
  'CERT-FUNC-01 unique ids':    ("      _id: uniqueId(", "      _id: ("),
  'CERT-FUNC-02 2nd click':     ("'confirmModalYes').addEventListener('click', e => { if (e.detail > 1) return;", "'confirmModalYes').addEventListener('click', e => {"),
  'CERT-FIN-3 big warning':     ("  if (bigAmounts) warnings.push(", "  if (false) warnings.push("),
+ 'CERT-A1 bar above dialog':    ("ch.inert = !!top && ch.id !== 'sessionBar';", "ch.inert = !!top;"),
+ 'CERT-A3 free suffix':         ("        while (takenIds.has(`${src._id}_${m}`)) m++;\n", ""),
+ 'CERT-A4 hash not position':   ("stableRowHash([src.source, src.amount,", "stableRowHash([Math.random(), src.source, src.amount,"),
+ 'CERT-A5 clear dialog bodies': ("    const el = document.getElementById(id); if (el) el.innerHTML = '';   // built from your figures", "    //"),
+ 'CERT-A7 follow-up focus':     ("(!active || active === document.body) ? lastFocusReturn : active", "active"),
+ 'CERT-A9 no focus steal':      ("if (btn && (!active || active === document.body)) btn.focus", "if (btn) btn.focus"),
+ 'CERT-A8 plan newest':         ("const files = newestFirst(await driveList(planQuery()));", "const files = (await driveList(planQuery()));"),
 }
 
 # MUT_ONLY=substring runs just the mutants whose name contains it (e.g. MUT_ONLY=CERT-)
@@ -101,17 +108,22 @@ for name, (a, b) in MUTANTS.items():
         rep = json.loads(e[e.index('{'):])
     except ValueError:
         print(f'ERROR    {name}: Playwright did not run\n{e[-600:]}'); missed += 1; continue
-    failed = []
+    # a test that only TIMED OUT is not counted as a kill: under machine load that can happen
+    # without the mutant (audit B-3); such a mutant is reported INCONCLUSIVE and counts as missed
+    failed, timed = [], []
     def walk(suite):
         for sp in suite.get('specs', []):
             for t in sp.get('tests', []):
-                if t.get('status') == 'unexpected': failed.append(sp.get('title', '?')[:60])
+                if t.get('status') != 'unexpected': continue
+                last = (t.get('results') or [{}])[-1].get('status')
+                (timed if last == 'timedOut' else failed).append(sp.get('title', '?')[:60])
         for sub in suite.get('suites', []): walk(sub)
     for su in rep.get('suites', []): walk(su)
     uf = next((l.split()[-1] for l in u.splitlines() if l.startswith('ℹ fail')), '?')
-    ef = rep.get('stats', {}).get('unexpected', len(failed))
+    ef = len(failed)
     caught = uf not in ('0', '?') or ef > 0
     missed += not caught
-    print(f"{'CAUGHT' if caught else 'MISSED'}   {name:28s} unit-fail={uf} e2e-fail={ef} {'; '.join(failed[:3])}", flush=True)
+    verdict = 'CAUGHT' if caught else ('INCONCLUSIVE' if timed else 'MISSED')
+    print(f"{verdict:8s} {name:28s} unit-fail={uf} e2e-fail={ef} timeouts={len(timed)} {'; '.join(failed[:3])}", flush=True)
 shutil.rmtree(tmp, ignore_errors=True)
 sys.exit(1 if missed else 0)

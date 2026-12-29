@@ -1,5 +1,7 @@
 # Financial Formula Audit — Financial Accuracy Council (CERT-FIN)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-FIN-1, CERT-FIN-2 and CERT-FIN-4 are fixed in `88b4101`. CERT-FIN-3 is fixed in `1ab51bd`: oversized amounts are now warned about. DEFECT-01 (totals above 2^46 paise) is open as a known limitation. No financial definition was changed. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Audited commit: `e2a2bd5` (origin/main, live site), branch `audit/certification-2026-12-29`, 2026-12-29.
 Roles: Principal Financial Domain Auditor, Financial Mathematics Specialist.
 

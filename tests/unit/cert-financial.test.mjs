@@ -676,5 +676,6 @@ describe('CERT-FIN-3 fix: amounts above the app limit are pointed out', () => {
       fixed: [{ amount: '5', totalLoanAmount: '2000000000000' }], variable: [{ amount: 'abc' }, { amount: '' }] };
     assert.equal(a.oversizedAmountRows(d), 2);
     assert.equal(a.oversizedAmountRows({ variable: [{ amount: '999999999999.99' }] }), 0);
+    assert.equal(a.oversizedAmountRows({ lending: [{ amount: '-1000000000000.01' }] }), 1);   // audit A-10: negative too
   });
 });

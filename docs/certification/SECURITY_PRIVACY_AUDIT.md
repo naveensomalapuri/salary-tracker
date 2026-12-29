@@ -1,5 +1,7 @@
 # Security & Privacy Audit (Certification 2026-12-29)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-SEC-1 and CERT-SEC-2 are fixed in `88b4101`. Before/after evidence: `evidence/sec-cert-sec-{1,2}-*.before-fix.txt` and `evidence/sec-cert-sec-{1,2}-*.txt`. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Council: Security & Privacy (Application Security Auditor, Financial Data Privacy Auditor). ID prefix: `CERT-SEC-`.
 Audited commit: `e2a2bd5` (branch `audit/certification-2026-12-29`, same as `origin/main`). No app code, existing test or existing doc was changed.
 

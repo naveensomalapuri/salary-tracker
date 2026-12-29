@@ -334,9 +334,13 @@ test('CERT-SEC-2 after sign-out no financial data from the previous session rema
   await page.getByRole('button', { name: /Edit Master JSON/ }).click();
   await expect(page.locator('#masterJsonEditor')).toHaveValue(/Employer Ltd/);
   await page.locator('#masterJsonModal').getByRole('button', { name: 'Cancel' }).click();
+  // dialog bodies built from your figures (restore preview, accounts, budgets, goals) — audit A-5
+  await page.evaluate(() => { for (const id of ['restoreBody', 'accountsForm', 'budgetForm', 'goalForm'])
+    document.getElementById(id).innerHTML = '<p>Zyxwv Payee Qq ₹9,87,654.32</p><input value="Zyxwv Payee Qq">'; restoreCandidate = { obj: {}, fileName: 'x' }; });
   await page.getByRole('button', { name: 'Sign Out' }).click();
   await app.confirm(true, 'Sign Out');
   await expect(page.locator('#splash')).toBeVisible();
+  expect(await page.evaluate(() => restoreCandidate)).toBe(null);
   const residue = await page.evaluate(() => {
     const html = document.body.innerHTML;
     const values = [...document.querySelectorAll('input, textarea')].map(e => e.value).join('\n');

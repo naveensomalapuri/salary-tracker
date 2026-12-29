@@ -1,5 +1,7 @@
 # Feature Inventory — Salary Tracker (certification audit 2026-12-29)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-FUNC-01..04 are fixed in `fa7b408` and `88b4101`. CERT-FUNC-05 (large sections) is open as a known limitation. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 Council: Frontend Functional & Adversarial (CERT-FUNC). Audited commit `e2a2bd5` (= origin/main).
 Built from the code (`index.html`, `script.js`), not from earlier docs. Line numbers refer to `script.js`
 unless marked `index.html`. Every control is an inline `onclick`/`onchange`/`oninput` handler calling a global

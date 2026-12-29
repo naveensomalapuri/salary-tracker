@@ -1,5 +1,7 @@
 # UI/UX and Accessibility Certification Audit (CERT-UX)
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-UX-4..7 and the background-inert gap (now tested as CERT-UX-10) are fixed in `fa7b408`. CERT-UX-1/2/3/8/9 are fixed in `88b4101`. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 - **Audited commit:** e2a2bd5 (branch `audit/certification-2026-12-29`, same as origin/main)
 - **Date:** 2026-12-29
 - **Council:** UI/UX and Accessibility (Principal UI/UX Auditor, Accessibility and Responsive Design Auditor)

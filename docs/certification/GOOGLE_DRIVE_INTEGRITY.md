@@ -1,5 +1,7 @@
 # Google Drive Integration & Data Integrity: certification audit
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-DRIVE-1..5 are fixed in `fa7b408`. Real Google OAuth and Drive behaviour are still **NOT VERIFIED**: every result here comes from the fake Drive. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 **Council:** Google Drive Integration & Data Integrity (CERT-DRIVE). **Date:** 2026-12-29. **Audited commit:** `e2a2bd5` (branch `audit/certification-2026-12-29`, same as `origin/main`).
 **Method:** I read `script.js` (sign-in, Drive REST, load/create, save, carry-over, master sync, plan file, restore). Then I wrote `tests/e2e/cert-drive.spec.mjs` (47 tests per browser project) and re-ran the existing specs that cover the data-loss defects fixed earlier.
 

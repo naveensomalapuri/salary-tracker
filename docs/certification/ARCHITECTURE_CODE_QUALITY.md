@@ -1,5 +1,7 @@
 # Architecture, Code Quality, Mutation and Release Review: certification audit, 2026-12-29
 
+> **Status after fixes:** this report describes the audited baseline `e2a2bd5`. CERT-ARCH-1/2/3 are fixed in `88b4101`. CERT-ARCH-5 (mutation counting) is fixed in `1ab51bd`. CERT-ARCH-4 (missing load/heap metrics under the fake clock) is open and documented. The current status of every finding is in [DEFECT_REGISTER.md](DEFECT_REGISTER.md).
+
 **Council:** Technical Integrity, Performance & Release. Roles: Principal Software Architect, JavaScript Code Quality Auditor, Performance & Reliability Engineer, CI/CD & Release Engineer. Finding IDs use the `CERT-ARCH-*` prefix.
 
 **What was audited:** commit `e2a2bd5` (= `origin/main` = live site), on branch `audit/certification-2026-12-29`. The code is the source of truth; the existing engineering docs were checked against it, not trusted. Nothing in the app, CI, existing tests or existing docs was changed.

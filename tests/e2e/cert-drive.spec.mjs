@@ -49,7 +49,8 @@ test('D-01 renewal at a Save tap returning a DIFFERENT Google account: token not
   await page.evaluate(() => { window.__fakeAccount = 'me'; });
   // the fake sign-in may still answer the earlier "Continue" — now with the right account — and
   // reconnect by itself; otherwise tap Continue (either way only the owner's token is adopted)
-  if (await page.locator('#sessionBar').isVisible()) await page.evaluate(() => reconnectGoogle());
+  // the real button is tapped (audit B-5); if the bar vanishes mid-tap the click has nothing to do
+  if (await page.locator('#sessionBar').isVisible()) await page.locator('#sessionBar').getByRole('button', { name: 'Continue' }).click({ timeout: 3000 }).catch(() => {});
   await expect(page.locator('#sessionBar')).toBeHidden();
   expect(await page.evaluate(() => signedInEmail)).toBe('owner@example.com');
   await page.locator('#saveBtn').click();
@@ -510,4 +511,89 @@ test('D-20 (REAUD-7 re-test) the plan re-read while "Delete goal?" is open: Yes 
   await expect(page.locator('#toast')).toContainText('nothing was deleted');
   expect(drive.content(PLAN).goals).toEqual([{ id: 'g1', name: 'Car', target: '120000' }]);
   expect(updates(drive, PLAN)).toBe(0);
+});
+
+// ══════════════════════ Independent-audit follow-ups (B-2, A-2, A-3, A-4) ══════════════════════
+// February can never be marked Migrated (every write to it fails), so on each load it is still
+// Staged: only the month's own record of received rows (_carriedSourceIds) stops a carried row
+// that you deleted from coming back. This isolates that guard (audit B-2).
+// every time March is written, February is changed "on another device" first, so the app refuses
+// to overwrite it (version check) and it stays Staged
+const febAlwaysFails = drive => { drive.beforeUpdate = f => { if (f && f.name === MARCH) drive.stamp(drive.byName(FEB)[0]); }; };
+async function deleteCarriedAndSave(page, drive, app) {
+  const carriedId = await page.evaluate(() => data.variable.find(r => r._carriedFromId)._id);
+  await app.tab('Variable');
+  await app.deleteRow(carriedId);
+  await app.confirm(true, 'Delete Row'); await app.confirm(false, 'Also delete from Master?');
+  const before = drive.log.filter(l => l.kind === 'update' && l.name === MARCH).length;
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.log.filter(l => l.kind === 'update' && l.name === MARCH).length).toBe(before + 1);
+}
+test('CERT-DRIVE-3b a deleted carried row stays deleted while the previous month is still Staged (received-rows guard); the skip is announced', async ({ page, drive, app }) => {
+  febAlwaysFails(drive);
+  await start(page, drive, app, { feb: febStaged([{ _id: 'n1', sno: 1, source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }]) });
+  await app.waitLoaded();
+  await expect.poll(() => drive.content(MARCH).variable.length).toBe(1);   // carried + auto-saved
+  expect(drive.content(MARCH)._carriedSourceIds).toEqual(['n1']);
+  await deleteCarriedAndSave(page, drive, app);
+  expect(drive.content(MARCH).variable).toHaveLength(0);
+  expect(drive.content(FEB).nextmonth[0].status).toBe('Staged');              // could not be marked
+  await page.reload(); await app.signIn(); await app.waitLoaded();
+  await expect(page.locator('#toast')).toContainText('already carried into this month earlier');
+  expect(await page.evaluate(() => data.variable.length)).toBe(0);
+  expect(drive.content(MARCH).variable).toHaveLength(0);
+});
+
+test('CERT-DRIVE-4b an id-less staged row keeps its id when another staged row is removed (a deleted carried row stays deleted)', async ({ page, drive, app }) => {
+  febAlwaysFails(drive);
+  await start(page, drive, app, { feb: febStaged([
+    { sno: 1, source: 'Gym', amount: '900', targetSection: 'Variable', status: 'Staged' },
+    { sno: 2, source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }]) });   // hand-edited: no _id
+  await app.waitLoaded();
+  await expect.poll(() => drive.content(MARCH).variable.length).toBe(2);
+  // delete the carried "Late bill" row and save
+  const lateId = await page.evaluate(() => data.variable.find(r => r.source === 'Late bill')._id);
+  await app.tab('Variable');
+  await app.deleteRow(lateId);
+  await app.confirm(true, 'Delete Row'); await app.confirm(false, 'Also delete from Master?');
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.content(MARCH).variable.map(r => r.source)).toEqual(['Gym']);
+  // February is edited elsewhere: the "Gym" row is removed, so "Late bill" moves to position 1
+  const feb = drive.byName(FEB)[0];
+  feb.content.nextmonth = feb.content.nextmonth.filter(r => r.source === 'Late bill');
+  drive.stamp(feb);
+  await page.reload(); await app.signIn(); await app.waitLoaded();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => data.variable.map(r => r.source))).toEqual(['Gym']);
+});
+
+test('CERT-DRIVE-5b staged ids A, A_2, A: every row is carried once, with ids that stay unique', async ({ page, drive, app }) => {
+  await start(page, drive, app, { feb: febStaged([
+    { _id: 'A', sno: 1, source: 'One', amount: '100', targetSection: 'Variable', status: 'Staged' },
+    { _id: 'A_2', sno: 2, source: 'Two', amount: '200', targetSection: 'Variable', status: 'Staged' },
+    { _id: 'A', sno: 3, source: 'Three', amount: '300', targetSection: 'Variable', status: 'Staged' }]) });
+  await app.waitLoaded();
+  await expect.poll(() => drive.content(FEB).nextmonth.map(r => r.status)).toEqual(['Migrated', 'Migrated', 'Migrated']);
+  const ids = drive.content(FEB).nextmonth.map(r => r._id);
+  expect(new Set(ids).size).toBe(3);                                          // no new duplicate written back
+  expect(drive.content(MARCH).variable.map(r => [r.source, r.amount]).sort()).toEqual([['One', '100'], ['Three', '300'], ['Two', '200']]);
+});
+
+// Audit A-8: duplicate previous-month and plan files are pointed out, and the newest copy is used
+test('CERT-DRIVE-2c two February files and two plan files: the user is warned, and the newest copy of each is used', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(FEB, month('February', { variable: [{ _id: 'o', sno: 1, source: 'Old copy', amount: '1', status: 'Paid' }] }));
+  drive.put(FEB, month('February', { variable: [{ _id: 'n', sno: 1, source: 'New copy', amount: '2', status: 'Paid' }] }));   // stamped later = newer
+  drive.put(PLAN, { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [{ name: 'Old Plan Bank' }] });
+  drive.put(PLAN, { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [{ name: 'New Plan Bank' }] });
+  drive.put(MARCH, month('March', { income: INCOME }));
+  await app.open(); await fastRetry(page);
+  await page.evaluate(() => { window.__toasts = []; const o = showToast; showToast = (...a) => { window.__toasts.push(a[0]); return o(...a); }; });
+  await app.signIn(); await app.waitLoaded();
+  await app.tab('Accounts');
+  await expect.poll(() => page.evaluate(() => (plan.accounts || []).map(a => a.name))).toEqual(['New Plan Bank']);
+  expect(await page.evaluate(() => prevMonth && prevMonth.totals.expPaid)).toBe(2);   // the newer February (₹2 paid), not the older (₹1)
+  const toasts = await page.evaluate(() => window.__toasts);
+  expect(toasts.some(t => t.includes(`2 files named February-2026_Salary_Tracker.json`))).toBe(true);
+  expect(toasts.some(t => t.includes('2 files named Salary_Tracker_Plan.json'))).toBe(true);
 });

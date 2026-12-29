@@ -508,8 +508,9 @@ function showSessionExpired() {
   bar.hidden = false;
   if (wasHidden && bar.scrollIntoView) {                     // it may be above the visible area
     bar.scrollIntoView({ block: 'nearest' });
-    const btn = bar.querySelector('button');
-    if (btn) btn.focus({ preventScroll: true });
+    const btn = bar.querySelector('button'), active = document.activeElement;
+    // only take focus if nothing has it (a background check must not pull focus from what you're typing in)
+    if (btn && (!active || active === document.body)) btn.focus({ preventScroll: true });
   }
 }
 function reconnectGoogle() {
@@ -712,8 +713,8 @@ function loadOrCreateCurrentMonth() {
 function newestFirst(files) {
   return [...files].sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
 }
-function warnDuplicateFiles(name, n) {
-  showToast(`Your Drive folder has ${n} files named ${name} (duplicate). Showing the most recently changed one — the other copy is not changed. Please open Drive and keep only one.`, 'error', 12000);
+function warnDuplicateFiles(name, n, using = 'Showing the most recently changed one') {
+  showToast(`Your Drive folder has ${n} files named ${name} (duplicate). ${using} — the other copy is not changed. Please open Drive and keep only one.`, 'error', 12000);
 }
 async function loadOrCreateMonth(seq) {
   const name = getFileName();
@@ -739,7 +740,7 @@ async function loadOrCreateMonth(seq) {
       // another device may have created the same month at the same moment (CERT-DRIVE-2b)
       if (ok && !isStale(seq)) {
         const again = await driveList(q).catch(() => []);
-        if (!isStale(seq) && again.length > 1) warnDuplicateFiles(name, again.length);
+        if (!isStale(seq) && again.length > 1) warnDuplicateFiles(name, again.length, 'Another device created this month at the same time; showing the copy made here');
       }
     }
     // Read the previous month once: it feeds the dashboard comparison and the
@@ -769,6 +770,7 @@ async function loadPreviousMonth(seq = loadSeq) {
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
     const files = newestFirst(await driveList(q));   // same copy every time if there are duplicates
     if (files.length === 0) return null;   // no previous month file — silent no-op
+    if (files.length > 1) warnDuplicateFiles(name, files.length, 'Using the most recently changed one for the comparison and carry-over');   // audit A-8
     // Version BEFORE content (like loadJsonData): a save from another device that lands in
     // between makes the carry-over write skip, instead of overwriting it with older content
     const meta = await driveGetFileMeta(files[0].id, name);
@@ -823,21 +825,29 @@ async function migrateFromPreviousMonth(prev) {
     // could not be marked Migrated (CERT-DRIVE-3).
     const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
     const seenIds = new Map();
-    staged.forEach((src, si) => {
+    const takenIds = new Set((prevData.nextmonth || []).map(r => r && r._id).filter(x => typeof x === 'string'));
+    let alreadyReceived = 0;
+    staged.forEach(src => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
       const targetKey = NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
       // Hand-edited staged rows may lack an _id — give them one that is the same on every load
       // (derived from the row), so a retry recognises rows it already carried (CERT-DRIVE-4)
-      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_h' + stableRowHash([si, src.source, src.amount, src.date, src.targetSection, src.category]);
+      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_h' + stableRowHash([src.source, src.amount, src.date, src.targetSection, src.category]);   // not its position: removing another row must not change it (audit A-4)
       // two staged rows sharing one _id (copied by hand) are both carried (CERT-DRIVE-5)
       const n = seenIds.get(src._id) || 0;
       seenIds.set(src._id, n + 1);
-      if (n > 0) src._id = `${src._id}_${n + 1}`;
+      if (n > 0) {   // a free suffix — never one another staged row already uses (audit A-3)
+        let m = n + 1;
+        while (takenIds.has(`${src._id}_${m}`)) m++;
+        src._id = `${src._id}_${m}`;
+      }
+      takenIds.add(src._id);
 
       // Already carried over by an earlier run that failed before updating the previous file
-      if (received.has(src._id) || data[targetKey].some(r => r._carriedFromId === src._id)) return;
+      if (data[targetKey].some(r => r._carriedFromId === src._id)) return;
+      if (received.has(src._id)) { alreadyReceived++; return; }   // carried before, then deleted here
       received.add(src._id);
       monthExtras._carriedSourceIds = [...received];
 
@@ -871,11 +881,17 @@ async function migrateFromPreviousMonth(prev) {
     // _carriedFromId check above prevents duplicates on the next load.
     // The source is marked Migrated right after the user's next successful save of this
     // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
+    // a row set back to Staged after it was carried (and deleted here) is not carried twice —
+    // say so instead of skipping it silently (audit A-2)
+    const one = alreadyReceived === 1;
+    const receivedNote = alreadyReceived
+      ? ` ${alreadyReceived} staged ${one ? 'entry was' : 'entries were'} already carried into this month earlier and not added again — add ${one ? 'it' : 'them'} here directly if needed.` : '';
+    if (receivedNote && migrated === 0) showToast(receivedNote.trim(), 'info', 8000);
     if (hasChanges || monthMoved) {
       pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
-        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep`, 'info');
+        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep.` + receivedNote, 'info', receivedNote ? 8000 : 3500);
       }
       return;
     }
@@ -895,7 +911,7 @@ async function migrateFromPreviousMonth(prev) {
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
       showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved` +
-        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`), sourceMarked ? 'success' : 'info');
+        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`) + receivedNote, sourceMarked ? 'success' : 'info', receivedNote ? 8000 : 3500);
     }
   } catch (e) {
     console.error('Migration error:', e);
@@ -1004,7 +1020,7 @@ function loadDataFromObject(obj) {
 function oversizedAmountRows(d) {
   return DATA_SECTIONS.reduce((n, k) => {
     const money = (CANONICAL_SCHEMAS[k] || []).filter(c => c.type === 'number').map(c => c.key);
-    return n + (d[k] || []).filter(r => money.some(m => isMoneyText(r[m]) && toPaise(r[m]) > MAX_AMOUNT * 100)).length;
+    return n + (d[k] || []).filter(r => money.some(m => isMoneyText(r[m]) && Math.abs(toPaise(r[m])) > MAX_AMOUNT * 100)).length;
   }, 0);
 }
 // The rows of a month object, normalised the way the app holds them (no side effects)
@@ -2815,8 +2831,9 @@ async function loadPlan(force = false) {
   planState = 'loading'; planError = '';
   const folder = DEST_FOLDER_ID;
   try {
-    const files = await driveList(planQuery());
+    const files = newestFirst(await driveList(planQuery()));   // duplicates: always the same, newest copy (audit A-8)
     if (my !== planLoadSeq) return;
+    if (files.length > 1) warnDuplicateFiles(PLAN_FILE, files.length);
     if (files.length === 0) { plan = emptyPlan(); planFile = null; planGen++; }
     else {
       const id = files[0].id;
@@ -3802,6 +3819,10 @@ function clearSessionDom() {
   releaseTables(c);
   if (c) c.innerHTML = '';
   [...modalStack].reverse().forEach(m => closeModal(m.id));
+  ['restoreBody', 'accountsForm', 'budgetForm', 'goalForm', 'confirmModalBody'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.innerHTML = '';   // built from your figures (audit A-5)
+  });
+  restoreCandidate = null;
   document.querySelectorAll('.modal-overlay input, .modal-overlay textarea').forEach(el => {
     if (el.type === 'checkbox' || el.type === 'radio') el.checked = el.defaultChecked; else el.value = '';
   });
@@ -3815,10 +3836,21 @@ function resetData() { hideRemoteBar(); data={}; monthExtras={}; SCHEMAS={}; pre
 // the page behind it and any dialog below it are inert, focus moves into it, Tab stays inside it,
 // and closing it returns focus to the control that opened it.
 const modalStack = [];   // [{ id, opener }] — last = the dialog in front
+const modalOpeners = {};  // id → the control that last opened it (outlives the stack entry)
+let lastFocusReturn = null;   // where the last closed dialog sent focus (a follow-up dialog returns there too)
 function syncModalInert() {
   const top = modalStack.length ? modalStack[modalStack.length - 1].id : null;
-  ['app', 'splash'].forEach(id => { const el = document.getElementById(id); if (el) el.inert = !!top; });
+  const splash = document.getElementById('splash'), app = document.getElementById('app');
+  if (splash) splash.inert = !!top;
+  // everything behind the dialog is inert except the "session expired" bar, which is shown above
+  // the dialog so you can reconnect without closing it (and losing what you typed) — audit A-1
+  if (app) { app.inert = false; [...app.children].forEach(ch => { ch.inert = !!top && ch.id !== 'sessionBar'; }); }
+  document.body.classList.toggle('modal-open', !!top);
   document.querySelectorAll('.modal-overlay').forEach(el => { el.inert = el.id !== top; });
+}
+function sessionBarButton() {
+  const bar = document.getElementById('sessionBar');
+  return bar && !bar.hidden ? bar.querySelector('button') : null;
 }
 function modalFocusables(el) {
   return [...el.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])')]
@@ -3827,8 +3859,13 @@ function modalFocusables(el) {
 function openModal(id) {
   const el = document.getElementById(id);
   const at = modalStack.findIndex(m => m.id === id);
-  if (at >= 0) modalStack.splice(at, 1);                 // re-opened: move it to the front, keep its opener
-  modalStack.push({ id, opener: at >= 0 ? null : document.activeElement });
+  const kept = at >= 0 ? modalStack.splice(at, 1)[0].opener : null;   // re-opened: move it to the front, keep its opener
+  const active = document.activeElement;
+  // focus fell to <body> because the page re-rendered right after a dialog closed (Add Entry →
+  // "Also add to Master?"): this follow-up dialog returns focus where the first one did (audit A-7)
+  const opener = kept || (el.contains(active) ? null : (!active || active === document.body) ? lastFocusReturn : active);
+  modalStack.push({ id, opener });
+  if (opener && opener !== document.body) modalOpeners[id] = opener;
   el.classList.add('open');
   syncModalInert();
   const title = el.querySelector('.modal-title');      // dialogs are named by their visible title
@@ -3839,6 +3876,12 @@ function openModal(id) {
     (field || f[0])?.focus();
   });
 }
+function liveOpener(el) {
+  if (!el || el.isConnected) return el;
+  const handler = el.getAttribute && el.getAttribute('onclick');   // same control, redrawn: same handler
+  return (el.id && document.getElementById(el.id))
+    || (handler && [...document.querySelectorAll('[onclick]')].find(x => x.getAttribute('onclick') === handler)) || null;
+}
 function closeModal(id) {
   const el = document.getElementById(id);
   el.classList.remove('open');
@@ -3847,8 +3890,25 @@ function closeModal(id) {
   syncModalInert();
   el.inert = true;
   // focus back to what opened the dialog (if it still exists and can take focus)
-  const back = entry && entry.opener;
+  let back = entry && entry.opener;
+  // the opener was inside a dialog that has closed meanwhile (Add Entry → "Also add to Master?"):
+  // go back to what opened THAT dialog
+  for (let hop = 0; back && hop < 5; hop++) {
+    const host = back.closest && back.closest('.modal-overlay');
+    if (!host || host.classList.contains('open')) break;
+    back = modalOpeners[host.id] || null;
+  }
+  // the opener was re-rendered meanwhile (e.g. adding a row redraws the sheet): use its replacement
+  back = liveOpener(back);
+  lastFocusReturn = back && back !== document.body ? back : null;
   if (back && back.isConnected && back !== document.body && !back.closest('[inert]')) back.focus();
+  // the caller may redraw the page right after closing (Add Entry): if focus then fell to <body>,
+  // put it on the redrawn control (audit A-7)
+  if (lastFocusReturn) setTimeout(() => {
+    if (modalStack.length || (document.activeElement && document.activeElement !== document.body)) return;
+    const again = liveOpener(lastFocusReturn);
+    if (again && again.isConnected && !again.closest('[inert]')) again.focus();
+  }, 0);
   else if (modalStack.length) { const top = document.getElementById(modalStack[modalStack.length - 1].id); modalFocusables(top)[0]?.focus(); }
 }
 // Closing without choosing — the confirm dialog counts that as "No"
@@ -3890,6 +3950,8 @@ document.addEventListener('DOMContentLoaded', function() {
   document.addEventListener('keydown', e => {
     if (e.key !== 'Tab' || !modalStack.length) return;
     const top = document.getElementById(modalStack[modalStack.length - 1].id), f = modalFocusables(top);
+    const reconnect = sessionBarButton();
+    if (reconnect) f.unshift(reconnect);   // the reconnect bar is reachable from an open dialog
     if (!f.length) return;
     const i = f.indexOf(document.activeElement);
     if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
