@@ -309,7 +309,7 @@ const windowHandlers = page => page.evaluate(() => {
   const ev = (typeof $ !== 'undefined' && $._data(window, 'events')) || {};
   return { resize: (ev.resize || []).length, scroll: (ev.scroll || []).length };
 });
-test.fail('CERT-ARCH-1 leaving a desktop sheet never destroys its DataTables instance: window handlers and detached tables pile up', async ({ page, drive }, info) => {
+test('CERT-ARCH-1 leaving a desktop sheet never destroys its DataTables instance: window handlers and detached tables pile up', async ({ page, drive }, info) => {
   test.skip(info.project.name !== 'desktop-chromium', 'desktop table view + CDP heap: desktop Chromium only');
   test.setTimeout(180_000);
   seedBig(drive, 150, 10);   // a realistic month (150 Variable rows)
@@ -333,7 +333,7 @@ test.fail('CERT-ARCH-1 leaving a desktop sheet never destroys its DataTables ins
 });
 
 // Same leak through the edit workflow: each Delete re-renders the sheet (switchTab(currentTab)).
-test.fail('CERT-ARCH-1 deleting rows on a desktop sheet adds window handlers on every re-render', async ({ page, drive }, info) => {
+test('CERT-ARCH-1 deleting rows on a desktop sheet adds window handlers on every re-render', async ({ page, drive }, info) => {
   test.skip(info.project.name !== 'desktop-chromium', 'desktop table view only');
   seedBig(drive, 30, 10);
   await openReal(page, drive); await signInReal(page);
@@ -359,7 +359,7 @@ test.fail('CERT-ARCH-1 deleting rows on a desktop sheet adds window handlers on 
 // search callback (desktop, script.js registerTableFilter) and in the card loop (mobile,
 // applySectionFilter) — one linear scan per row, so ONE keystroke costs O(n²) comparisons.
 const FILTER_ROWS = 600;
-test.fail('CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet)', async ({ page, drive }) => {
+test('CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet)', async ({ page, drive }) => {
   test.setTimeout(120_000);
   seedBig(drive, FILTER_ROWS, 10);
   await openReal(page, drive); await signInReal(page);
@@ -383,7 +383,7 @@ test.fail('CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (60
 // CERT-ARCH-3: every "Account Used" <select> is built by accountOptionList(), which scans every
 // row of Fixed/Semi Fixed/Variable/Unexpected/Next Month — once per CELL — so rendering a sheet
 // is O(n²) (≈ 1.2 s of string building for 1,500 rows, ≈ 10 s for 5,000; see the report).
-test.fail('CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render)', async ({ page, drive }) => {
+test('CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render)', async ({ page, drive }) => {
   test.setTimeout(120_000);
   seedBig(drive, 300, 10);
   await openReal(page, drive); await signInReal(page);

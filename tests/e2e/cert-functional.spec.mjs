@@ -421,7 +421,7 @@ test('CF-08 repeated deletion: delete every row of a section one by one, then ad
 });
 
 test('CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting or editing the SECOND row acts on the FIRST', async ({ page, drive, app }) => {
-  test.fail(true, 'CERT-FUNC-01: rows are addressed by _id; duplicate ids in a loaded file are not de-duplicated, so the wrong row is changed');
+  // the second row is picked by position (after the fix it carries its own id, dup_2)
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(MARCH, month('March', { variable: [
     { _id: 'dup', sno: 1, source: 'First', amount: '100', status: 'Paid' },
@@ -430,11 +430,11 @@ test('CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting
   await app.tab('Variable');
   // Delete the second row (its own button)
   if (await app.isMobile()) {
-    await page.locator('.row-card[data-id="dup"]').nth(1).locator('summary').click();
-    await page.locator('.row-card[data-id="dup"]').nth(1).locator('.delete-btn-card').click();
+    await page.locator('.row-card[data-id^="dup"]').nth(1).locator('summary').click();
+    await page.locator('.row-card[data-id^="dup"]').nth(1).locator('.delete-btn-card').click();
   } else {
     await expect(page.locator('.dataTables_wrapper #dataTable')).toBeVisible();
-    await page.locator('tr[data-id="dup"]').nth(1).locator('.delete-btn').click();
+    await page.locator('tr[data-id^="dup"]').nth(1).locator('.delete-btn').click();
   }
   await expect(page.locator('#confirmModalBody strong')).toHaveText('Second');   // actual: "First"
   await app.confirm(true, 'Delete Row');

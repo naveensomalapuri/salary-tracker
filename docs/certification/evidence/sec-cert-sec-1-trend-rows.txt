@@ -1,3 +1,4 @@
 CERT-SEC-1 Accounts "Month by month" rows (desktop-chromium, fake Drive):
+constructor	₹100.00	₹500.00
 Plain Bank	—	₹50.00
 Expenses paid	₹100.00	₹550.00

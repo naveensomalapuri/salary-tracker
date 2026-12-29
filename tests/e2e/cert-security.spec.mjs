@@ -325,7 +325,7 @@ test('SEC-AUTH-01 sign-out revokes the token, forgets it, and later Drive calls 
   expect(drive.log.length).toBe(n);
 });
 
-test.fail('CERT-SEC-2 after sign-out no financial data from the previous session remains in the page (DOM / editors)', async ({ page, drive, app }) => {
+test('CERT-SEC-2 after sign-out no financial data from the previous session remains in the page (DOM / editors)', async ({ page, drive, app }) => {
   seedSecret(drive);
   await app.open(); await app.signIn(); await app.waitLoaded();
   await expect(page.locator('#content')).toContainText('9,87,654.32');
@@ -371,7 +371,7 @@ test('SEC-CSP-01 page loads with the meta CSP and SRI-pinned CDN scripts; an inj
   expect(await page.evaluate(() => { const s = document.createElement('script'); s.textContent = 'window.__inlineRan = 1'; document.body.appendChild(s); return window.__inlineRan; })).toBe(1);
 });
 
-test.fail('CERT-SEC-1 an account literally named "constructor" keeps its row in the Accounts "Month by month" table', async ({ page, drive, app }) => {
+test('CERT-SEC-1 an account literally named "constructor" keeps its row in the Accounts "Month by month" table', async ({ page, drive, app }) => {
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(PLAN, { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [] });
   // Feb: ₹100.00 paid on "constructor"; Mar: ₹500.00 paid on "constructor" + ₹50.00 on "Plain Bank"

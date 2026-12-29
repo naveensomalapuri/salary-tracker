@@ -97,8 +97,7 @@ describe('CERT-SEC JSON import safety (prototype pollution)', () => {
     assert.equal(app.__get('RESTORE_MAX_BYTES'), 2 * 1024 * 1024);
   });
 
-  test('CERT-SEC-1 account named "constructor" keeps its paid total in the per-month account summary',
-    { todo: 'CERT-SEC-1: accountMonthSummary/resolveMonthSummary use plain {} maps keyed by account name' }, () => {
+  test('CERT-SEC-1 account named "constructor" keeps its paid total in the per-month account summary', () => {
     const app = loadApp();
     // one Paid expense of ₹500.00 = 50,000 paise on an account literally called "constructor"
     const s = app.accountMonthSummary({ variable: [{ source: 'x', amount: '500', status: 'Paid', accountUsed: 'constructor' }] });
@@ -109,8 +108,7 @@ describe('CERT-SEC JSON import safety (prototype pollution)', () => {
     assert.equal(Object.prototype.hasOwnProperty.call(r.names, 'constructor'), true);   // actual: false → row dropped from the table
   });
 
-  test('CERT-SEC-1 (variant) account named "__proto__" keeps its paid total',
-    { todo: 'CERT-SEC-1' }, () => {
+  test('CERT-SEC-1 (variant) account named "__proto__" keeps its paid total', () => {
     const app = loadApp();
     // ₹250.00 = 25,000 paise
     const s = app.accountMonthSummary({ fixed: [{ source: 'x', amount: '250', status: 'Paid', accountUsed: '__proto__' }] });

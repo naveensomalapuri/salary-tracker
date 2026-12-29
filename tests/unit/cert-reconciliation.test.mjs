@@ -254,7 +254,7 @@ describe('CERT-REC defects and edge observations', () => {
   // CERT-REC-1 (P3): a hand-edited/restored row whose Account Used is literally "Unassigned" gets its own
   // group that is ALSO labelled "Unassigned" — in the month-by-month table the two rows are
   // indistinguishable (the card at least carries "Not in your list"). Expected: distinct labels.
-  test('CERT-REC-1 month-by-month labels a row named "Unassigned" the same as real Unassigned rows', { todo: 'CERT-REC-1' }, () => {
+  test('CERT-REC-1 month-by-month labels a row named "Unassigned" the same as real Unassigned rows', () => {
     const app = loadApp();
     const s = app.accountMonthSummary({ variable: [row('a', '100', 'Paid', { accountUsed: 'Unassigned' }), row('b', '50', 'Paid')] });
     const r = app.resolveMonthSummary(s, [{ name: 'SBI' }]);
@@ -265,7 +265,7 @@ describe('CERT-REC defects and edge observations', () => {
   // earlier name equals another account's current name: the second account disappears from the
   // Accounts tab and its rows are counted for the first account. The UI refuses this (saveAccounts),
   // but loadPlan/normalisePlan do not detect it, and the tab does not warn.
-  test('CERT-REC-2 an alias that equals another listed account\'s name silently merges that account', { todo: 'CERT-REC-2' }, () => {
+  test('CERT-REC-2 an alias that equals another listed account\'s name silently merges that account', () => {
     const app = loadApp();
     const list = [{ name: 'SBI Card', aliases: ['SBI CC'] }, { name: 'SBI CC' }];
     assert.equal(app.planShapeError({ accounts: list }) !== '' || app.accountTotals({}, list).accounts.some(g => g.name === 'SBI CC'), true);

@@ -152,7 +152,7 @@ test.describe('CERT-UX axe WCAG 2.2 AA', () => {
 
 // CERT-UX-1: Insights "Refresh" button — visible text "Refresh", accessible name "Re-read earlier
 // months from Drive". WCAG 2.5.3 Label in Name: a speech-input user saying "click Refresh" misses it.
-test.fail('CERT-UX-1 Insights "Refresh" button: accessible name must contain its visible label (WCAG 2.5.3)', async ({ page, drive, app }) => {
+test('CERT-UX-1 Insights "Refresh" button: accessible name must contain its visible label (WCAG 2.5.3)', async ({ page, drive, app }) => {
   await ready(page, drive, app);
   await app.tab('Insights');
   const btn = page.locator('.trend-refresh');
@@ -292,7 +292,7 @@ test('UX-RWD-01 diagnostic: amount field widths by amount size', async ({ page, 
 // CERT-UX-2 (P3): an amount of ₹1 crore or more does not fit the amount field of an expanded mobile
 // row card at 390 px (iPhone 12–15 width) — e.g. a ₹1,20,00,000.00 home-loan total shows cut off.
 // Hand-measured in UX-RWD-01: "₹1,20,00,000.00" needs ~143 px, the field is 134 px wide.
-test.fail('CERT-UX-2 390px row card: a ₹1,20,00,000.00 loan total and ₹99,99,99,999.99 amount fit their fields (not clipped)', async ({ page, drive, app }) => {
+test('CERT-UX-2 390px row card: a ₹1,20,00,000.00 loan total and ₹99,99,99,999.99 amount fit their fields (not clipped)', async ({ page, drive, app }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page, drive, app);
   await page.evaluate(() => { updateCell('fixed', 'f1', 'totalLoanAmount', '12000000'); updateCell('fixed', 'f1', 'amount', '999999999.99'); });
@@ -310,7 +310,7 @@ test.fail('CERT-UX-2 390px row card: a ₹1,20,00,000.00 loan total and ₹99,99
 });
 
 // CERT-UX-3 (P3): desktop table amount column is 109 px; ₹99,99,99,999.99 needs ~116 px.
-test.fail('CERT-UX-3 desktop table: ₹99,99,99,999.99 fits the Amount cell (not clipped)', async ({ page, drive, app }) => {
+test('CERT-UX-3 desktop table: ₹99,99,99,999.99 fits the Amount cell (not clipped)', async ({ page, drive, app }) => {
   test.skip(isMobileProject(), 'desktop table');
   await page.setViewportSize({ width: 1280, height: 900 });
   await ready(page, drive, app);
@@ -421,7 +421,7 @@ test('UX-NAV-01 tab strip: all 11 sections are buttons with names; on phones the
   await shot(page, 'ux-320-dashboard-light.png', { fullPage: false });
 });
 
-test.fail('CERT-UX-8 the selected section tab is exposed to assistive technology (aria-current / aria-selected / aria-pressed)', async ({ page, drive, app }) => {
+test('CERT-UX-8 the selected section tab is exposed to assistive technology (aria-current / aria-selected / aria-pressed)', async ({ page, drive, app }) => {
   await ready(page, drive, app);
   await app.tab('Variable');
   const active = page.locator('.tab-btn.active');
@@ -448,7 +448,7 @@ test('UX-FORM-01 every form control in every dialog has a programmatic label', a
   expect(missing).toEqual([]);
 });
 
-test.fail('CERT-UX-9 Add Entry validation: the invalid field is marked aria-invalid, required fields are exposed as required, and the error text stays on screen', async ({ page, drive, app }) => {
+test('CERT-UX-9 Add Entry validation: the invalid field is marked aria-invalid, required fields are exposed as required, and the error text stays on screen', async ({ page, drive, app }) => {
   await ready(page, drive, app);
   await page.waitForTimeout(3700);
   await app.tab('Variable');

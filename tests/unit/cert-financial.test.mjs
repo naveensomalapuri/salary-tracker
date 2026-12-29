@@ -417,7 +417,7 @@ describe('CERT-FIN G: budgets (budgetState / budgetRows)', () => {
       ['food', 'over', 7999.99, -5999.99], ['rent', 'over', 15000.01, -0.01]]);
     assert.equal(app.pctText(rows[1].q), '80.0%');
   });
-  test('G-03 CERT-FIN-4: a budget for "Uncategorized" never matches the rows the dashboard shows as "Uncategorized"', { todo: 'CERT-FIN-4' }, () => {
+  test('G-03 CERT-FIN-4: a budget for "Uncategorized" never matches the rows the dashboard shows as "Uncategorized"', () => {
     const d = D({ variable: [{ amount: '500', status: 'Paid', category: '' }, { amount: '700', status: 'Paid' }] });
     const t = app.computeTotals(d);
     assert.deepEqual(plain(t.categories).map(c => [c.name, c.amount]), [['Uncategorized', 1200]]);   // dashboard: ₹1,200 Uncategorized
@@ -481,17 +481,17 @@ describe('CERT-FIN I: insights thresholds (V2_ANALYTICS_SPEC rules 3, 4, 6, 8)',
     assert.ok(!ins(V(1099900n), V(1000000n)).some(h => /Paid expenses so far/.test(h)));  // +9.99 %
     assert.ok(!ins(V(1049000n), V(1000000n)).some(h => /Paid expenses so far/.test(h)));  // +4.9 %
   });
-  test('I-02 CERT-FIN-1: an exactly-10 % change in paid expenses is not reported for some amounts (float pctOf)', { todo: 'CERT-FIN-1' }, () => {
+  test('I-02 CERT-FIN-1: an exactly-10 % change in paid expenses is not reported for some amounts (float pctOf)', () => {
     // ₹3,21,306.00 → ₹2,89,175.40: Δ = −₹32,130.60 = exactly −10.0 % and ≥ ₹500 → rule 3 must fire ("down 10.0%")
     assert.ok(ins(V(28917540n), V(32130600n)).some(h => /down 10\.0%/.test(h)), 'exact −10 % not reported');
     // ₹1,65,210.90 → ₹1,81,731.99: exactly +10.0 %
     assert.ok(ins(V(18173199n), V(16521090n)).some(h => /up 10\.0%/.test(h)), 'exact +10 % not reported');
   });
-  test('I-03 CERT-FIN-1: an exactly-25 % category rise (≥ ₹1,000) is not reported for some amounts', { todo: 'CERT-FIN-1' }, () => {
+  test('I-03 CERT-FIN-1: an exactly-25 % category rise (≥ ₹1,000) is not reported for some amounts', () => {
     // Food ₹4,50,761.88 → ₹5,63,452.35 = +25.0 % exactly, +₹1,12,690.47
     assert.ok(ins(V(56345235n), V(45076188n)).some(h => /Food<\/strong> spending is up 25\.0%/.test(h)));
   });
-  test('I-04 CERT-FIN-2: savings rate up exactly 2.0 points (7.0 % → 9.0 %) is not reported', { todo: 'CERT-FIN-2' }, () => {
+  test('I-04 CERT-FIN-2: savings rate up exactly 2.0 points (7.0 % → 9.0 %) is not reported', () => {
     const m = saved => D({ income: [{ amount: '1000', status: 'Paid' }], savings: [{ amount: saved, status: 'Saved' }] });
     // 70/1000 = 7.0 %, 90/1000 = 9.0 % → change of exactly 2 percentage points → rule 4 must fire
     assert.ok(ins(m('90'), m('70')).some(h => /Savings rate improved/.test(h)));
