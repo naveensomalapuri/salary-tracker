@@ -613,3 +613,28 @@ test('CERT-DRIVE-5c a staged copy of an already-Migrated row (same _id) is carri
   expect(new Set(drive.content(FEB).nextmonth.map(r => r._id)).size).toBe(2);
   expect(drive.content(MARCH).variable.map(r => [r.source, r.amount])).toEqual([['Gym', '900'], ['Gym', '900']]);
 });
+
+// Final review: hand-edited February (id-less staged row) + marking it Migrated fails + the user
+// then opens February in the app and saves it → back in March the row must not be carried again
+test('CERT-DRIVE-4c an id-less staged row is carried once even after the previous month is re-saved from the app', async ({ page, drive, app }) => {
+  febAlwaysFails(drive);
+  await start(page, drive, app, { feb: febStaged([{ sno: 1, source: 'Gym', amount: '900', targetSection: 'Variable', status: 'Staged' }]) });
+  await app.waitLoaded();
+  await expect.poll(() => drive.content(MARCH).variable.length).toBe(1);
+  expect(drive.content(FEB).nextmonth[0].status).toBe('Staged');           // could not be marked
+  drive.beforeUpdate = null;
+  // open February in the app and save it (its rows get the page's ids)
+  await page.evaluate(async () => { pickerMonth = { month: 1, year: 2026 }; await applyMonth(); loadOrCreateCurrentMonth(); });
+  await app.waitLoaded();
+  await expect.poll(() => page.evaluate(() => currentMonth.month)).toBe(1);
+  await page.evaluate(() => updateCell('nextmonth', data.nextmonth[0]._id, 'remarks', 'edited in app'));
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.content(FEB).nextmonth[0].remarks).toBe('edited in app');
+  // back to March
+  await page.evaluate(async () => { pickerMonth = { month: 2, year: 2026 }; await applyMonth(); loadOrCreateCurrentMonth(); });
+  await app.waitLoaded();
+  await expect.poll(() => page.evaluate(() => currentMonth.month)).toBe(2);
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => data.variable.filter(r => r.source === 'Gym').length)).toBe(1);
+  expect(drive.content(MARCH).variable.filter(r => r.source === 'Gym')).toHaveLength(1);
+});

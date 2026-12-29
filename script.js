@@ -714,7 +714,7 @@ function newestFirst(files) {
   return [...files].sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
 }
 function warnDuplicateFiles(name, n, using = 'Showing the most recently changed one') {
-  showToast(`Your Drive folder has ${n} files named ${name} (duplicate). ${using} — the other copy is not changed. Please open Drive and keep only one.`, 'error', 12000);
+  showToast(`Your Drive folder has ${n} files named ${name} (duplicate). ${using} — the other copy is not changed. Please open Drive and keep only one.`, 'error', 12000, true);
 }
 async function loadOrCreateMonth(seq) {
   const name = getFileName();
@@ -793,6 +793,21 @@ async function loadPreviousMonth(seq = loadSeq) {
 // The current month is saved FIRST, then source entries are flipped to "Migrated",
 // so an interruption can never lose entries. Each carried row remembers its source
 // _id, so a retry after a partial failure won't duplicate it.
+// Next Month row ids, decided in ONE place for both the page (monthDataFrom) and carry-over, so a
+// staged row has the same id however it is read (final review): rows already carried/settled keep
+// their ids first; a staged row without a usable id gets one from its content (not its position);
+// a repeated id gets the first free suffix _2, _3 …
+function canonicalNextmonthIds(rows) {
+  const ok = id => typeof id === 'string' && /^[\w-]+$/.test(id);
+  const taken = new Set(rows.filter(r => r && ok(r._id)).map(r => r._id)), used = new Set();
+  const staged = r => sameText(r.status, 'Staged');
+  [...rows.filter(r => r && !staged(r)), ...rows.filter(r => r && staged(r))].forEach(r => {
+    let id = ok(r._id) ? r._id : 'nextmonth_h' + stableRowHash([r.source, r.amount, r.date, r.targetSection, r.category]);
+    if (used.has(id)) { let m = 2; while (taken.has(`${id}_${m}`) || used.has(`${id}_${m}`)) m++; id = `${id}_${m}`; }
+    used.add(id); r._id = id;
+  });
+  return rows;
+}
 // Short, stable id fragment for a row (FNV-1a over its JSON) — the same input always gives the same id
 function stableRowHash(parts) {
   let h = 0x811c9dc5;
@@ -806,6 +821,7 @@ async function migrateFromPreviousMonth(prev) {
   const seq = loadSeq;
   let carriedNotSaved = false;   // rows added to this month whose automatic save has not succeeded
   try {
+    canonicalNextmonthIds(prevData.nextmonth || []);   // the same ids the page gives these rows
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
     // Auto-saving below writes this month without asking — only if nobody else saved it since
@@ -824,29 +840,13 @@ async function migrateFromPreviousMonth(prev) {
     // _carriedSourceIds), so a carried row you delete stays deleted even if the previous month
     // could not be marked Migrated (CERT-DRIVE-3).
     const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
-    const seenIds = new Map();
-    const takenIds = new Set((prevData.nextmonth || []).map(r => r && r._id).filter(x => typeof x === 'string'));
-    // ids of rows that are not waiting to be carried (e.g. already Migrated): a staged row with one of
-    // them is a hand-made copy, not the same row, so it gets its own id (re-review N-2)
-    const settledIds = new Set((prevData.nextmonth || []).filter(r => r && !sameText(r.status, 'Staged')).map(r => r._id).filter(x => typeof x === 'string'));
     let alreadyReceived = 0;
     staged.forEach(src => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
       const targetKey = NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
-      // Hand-edited staged rows may lack an _id — give them one that is the same on every load
-      // (derived from the row), so a retry recognises rows it already carried (CERT-DRIVE-4)
-      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_h' + stableRowHash([src.source, src.amount, src.date, src.targetSection, src.category]);   // not its position: removing another row must not change it (audit A-4)
-      // two staged rows sharing one _id (copied by hand) are both carried (CERT-DRIVE-5)
-      const n = seenIds.get(src._id) || 0;
-      seenIds.set(src._id, n + 1);
-      if (n > 0 || settledIds.has(src._id)) {   // a free suffix — never one another row already uses (audit A-3)
-        let m = n + 1;
-        while (takenIds.has(`${src._id}_${m}`)) m++;
-        src._id = `${src._id}_${m}`;
-      }
-      takenIds.add(src._id);
+      // ids are canonical (canonicalNextmonthIds): unique, stable, the same as on the page
 
       // Already carried over by an earlier run that failed before updating the previous file
       if (data[targetKey].some(r => r._carriedFromId === src._id)) return;
@@ -1016,7 +1016,7 @@ function loadDataFromObject(obj) {
   data = monthDataFrom(obj);
   monthExtras = extrasOf(obj);
   const big = oversizedAmountRows(data);
-  if (big) showToast(`${plural(big, 'row')} in this month ${big === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off. Check ${big === 1 ? 'it' : 'them'}.`, 'error', 12000);
+  if (big) showToast(`${plural(big, 'row')} in this month ${big === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off. Check ${big === 1 ? 'it' : 'them'}.`, 'error', 12000, true);
 }
 // Rows (edited outside the app) holding a money value above what the app accepts: totals of such
 // amounts are not guaranteed to the paisa, so they are pointed out instead of summed silently (CERT-FIN-3)
@@ -1033,7 +1033,8 @@ function monthDataFrom(obj) {
   // rows are edited and deleted by _id: a copied row that repeats an _id gets the same suffix a
   // carried-over duplicate gets (id_2, id_3 …), so each row can be addressed on its own (CERT-FUNC-01)
   const taken = new Set();
-  sections.forEach(k => (obj[k] || []).forEach(row => { if (row && typeof row._id === 'string') taken.add(row._id); }));
+  const nextRows = canonicalNextmonthIds((obj.nextmonth || []).map(r => ({ ...r })));
+  sections.forEach(k => (k === 'nextmonth' ? nextRows : obj[k] || []).forEach(row => { if (row && typeof row._id === 'string') taken.add(row._id); }));
   const seen = new Map();
   const uniqueId = id => {
     const n = seen.get(id) || 0;
@@ -1045,7 +1046,7 @@ function monthDataFrom(obj) {
     return `${id}_${m}`;
   };
   sections.forEach(k => {
-    out[k] = (obj[k] || []).map((row, i) => ({
+    out[k] = (k === 'nextmonth' ? nextRows : obj[k] || []).map((row, i) => ({
       ...row,
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
       _id: uniqueId((typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now())),
@@ -3922,7 +3923,20 @@ function closeModal(id) {
 function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }
 
 let toastTimer;
-function showToast(msg, type='info', ms = 3500) {
+// A warning shown with sticky=true stays up for its full time: a routine message that follows it
+// ("Data loaded!", carry-over results) waits until it has gone instead of replacing it; a new error
+// still shows at once (final review: the oversized-amount / duplicate-file warnings were overwritten)
+let stickyUntil = 0, afterSticky = null, afterStickyTimer;
+function showToast(msg, type='info', ms = 3500, sticky = false) {
+  const now = Date.now();
+  if (!sticky && type !== 'error' && now < stickyUntil) {
+    afterSticky = [msg, type, ms];
+    clearTimeout(afterStickyTimer);
+    afterStickyTimer = setTimeout(() => { const a = afterSticky; afterSticky = null; if (a) showToast(...a); }, stickyUntil - now + 50);
+    return;
+  }
+  if (sticky) stickyUntil = now + ms;
+  else if (type === 'error') { stickyUntil = 0; afterSticky = null; clearTimeout(afterStickyTimer); }
   const t=document.getElementById('toast');
   const ico = { success:'checkCircle', error:'alertCircle', info:'info' }[type] || 'info';
   t.innerHTML = icon(ico) + `<span>${escHtml(msg)}</span>`;

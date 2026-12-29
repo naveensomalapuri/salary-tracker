@@ -279,3 +279,24 @@ describe('CERT-REC defects and edge observations', () => {
     }
   });
 });
+
+describe('Final review: Next Month ids are the same on the page and in carry-over', () => {
+  test('monthDataFrom and canonicalNextmonthIds give identical, unique ids for any hand-edited nextmonth list (property)', async () => {
+    const fc = await import('fast-check');
+    const app = loadApp();
+    const rowArb = fc.record({
+      _id: fc.oneof(fc.constant(undefined), fc.constantFrom('A', 'A_2', 'g1', 'n1', 'bad id!', '')),
+      source: fc.constantFrom('Gym', 'Rent', 'Late bill'), amount: fc.constantFrom('900', '450', '1.50'),
+      targetSection: fc.constant('Variable'), status: fc.constantFrom('Staged', 'Migrated', 'staged '),
+    }, { requiredKeys: ['source', 'amount', 'targetSection', 'status'] });
+    fc.assert(fc.property(fc.array(rowArb, { maxLength: 8 }), rows => {
+      const page = app.monthDataFrom({ nextmonth: rows }).nextmonth.map(r => r._id);
+      const carry = Array.from(app.canonicalNextmonthIds(JSON.parse(JSON.stringify(rows))), r => r._id);
+      assert.deepEqual(Array.from(page), carry);
+      assert.equal(new Set(carry).size, carry.length);
+      // reading the result again changes nothing (stable after a save)
+      const again = Array.from(app.canonicalNextmonthIds(carry.map((id, i) => ({ ...rows[i], _id: id }))), r => r._id);
+      assert.deepEqual(again, carry);
+    }), { numRuns: 400 });
+  });
+});

@@ -668,3 +668,15 @@ test('CERT-UX-15 a later dialog opened with focus on <body> does not jump focus 
   await page.waitForTimeout(50);
   await expect(settings).not.toBeFocused();   // N-3: before the fix focus jumped back to "Settings"
 });
+
+// Final review: the "amount too large" warning shown when a month loads stays on screen (it was
+// replaced at once by "Data loaded!")
+test('CERT-UX-16 the oversized-amount warning on load is visible, not replaced by "Data loaded!"', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put('March-2026_Salary_Tracker.json', { ...masterTemplate(), _month: 'March', _year: 2026,
+    variable: [{ _id: 'v1', sno: 1, source: 'Typo', amount: '5000000000000', status: 'Paid' }] });
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await expect(page.locator('#toast')).toContainText('too large for the app');
+  await page.waitForTimeout(4000);                                            // longer than a normal toast
+  await expect(page.locator('#toast')).toContainText('too large for the app');
+});
