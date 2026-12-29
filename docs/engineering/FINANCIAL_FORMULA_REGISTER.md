@@ -68,14 +68,18 @@ Not implemented anywhere in the code (no basic/gross/net salary derivation, PF, 
 
 | ID | Name | Code | Definition | Eligibility | Precision | Tests | Status |
 |---|---|---|---|---|---|---|---|
-| F-40 | Account total (paid) | `accountTotals` → `g.paidP` | Σ amount of rows in Fixed, Semi Fixed, Variable, Unexpected whose Payment Account matches the account (trimmed, spaces collapsed, case-insensitive) and whose Card Bill / Transfer To is blank | status Paid (case-insensitive), exactly as F-07 | integer paise (`toPaise`) | unit V2-20 ×7 incl. 300-month BigInt oracle; e2e ACC-01…07 | PASS |
+| F-40 | Account total (paid) | `accountTotals` → `g.paidP` | Σ amount of rows in Fixed, Semi Fixed, Variable, Unexpected whose **resolved account** (F-46) matches the account (trimmed, spaces collapsed, case-insensitive) and whose Card Bill / Transfer To is blank | status Paid (case-insensitive), exactly as F-07 | integer paise (`toPaise`) | unit V2-20 ×7 incl. 300-month BigInt oracle; e2e ACC-01…07 | PASS |
 | F-41 | Account still to pay | `g.openP` | same rows, status Pending or Delayed | as F-08/F-09 | integer paise | unit, ACC-01 | PASS |
-| F-42 | Unassigned | group with blank Payment Account | same as F-40 for rows with no account | as F-40 | integer paise | unit, ACC-01/02/04 | PASS |
+| F-42 | Unassigned | rows whose resolved account (F-46) is blank | same as F-40 for rows with no account | as F-40 | integer paise | unit, ACC-01/02/04 | PASS |
 | F-43 | Card bills & transfers | `transfers.paidP` | rows with a Card Bill / Transfer To; excluded from every account total, shown separately; credited to the target as "bill payments received" (informational) | Paid | integer paise | unit, ACC-07 | PASS |
 | F-44 | Reconciliation | `renderAccounts` | Σ F-40 over all accounts incl. Unassigned + F-43 = F-07 Expenses Paid (exact, in paise); Σ F-41 + open transfers = Pending + Delayed expenses | — | exact | unit (hand vector + 300 random months), ACC-01/02/07 | PASS |
 
 No existing definition changed: F-07 (Expenses Paid) and every Dashboard figure are computed exactly as before. Income, savings, lending and Next Month rows are not expenses and are never counted. Whether the Dashboard should also exclude card bills/transfers from Expenses Paid is a separate owner decision (it would change F-07).
 
-| F-45 | Account identity (rename / archive) | `accountResolver` | a row belongs to the listed account whose name **or earlier name** (`aliases`) matches its Payment Account (normalised as F-40); archived accounts still collect their rows (hidden only at ₹0) | as F-40 | integer paise | unit V2-21 ×6; e2e ACC-10, ACC-11 | PASS |
+| F-45 | Account identity (rename / archive) | `accountResolver` | a row belongs to the listed account whose name **or earlier name** (`aliases`) matches its resolved account (normalised as F-40); archived accounts still collect their rows (hidden only at ₹0) | as F-40 | integer paise | unit V2-21 ×6; e2e ACC-10, ACC-11 | PASS |
 
 Rename/archive change only which card a row's amount is shown under. Every row is still counted exactly once, so F-44 reconciliation is unaffected.
+
+| F-46 | Resolved account of a row (V2-22, 2026-12-29) | `rowAccount` | first non-blank of: the short-lived duplicate `paymentAccount` (rows saved by V2-20/21; the newer, explicit choice); **Account Used**; the **Payment Mode** only if the owner linked that exact mode to an account (`accounts[].modes`) and it is not a generic method (`isGenericMode`: Cash, UPI*, wallets, NEFT/IMPS/RTGS, Net Banking, Cheque, DD, Auto Debit, EMI, Bank Transfer…); else Unassigned | as F-40 | — | unit V2-22 ×7 incl. 300-month BigInt oracle with links, aliases, archive, transfers and generic modes; e2e ACC-12…15 | PASS |
+
+V2-22 correction: V2-20 read only its own new `paymentAccount` column, so every expense whose account was already in **Account Used** (Variable, Unexpected, Next Month), or only in Payment Mode (Fixed, Semi Fixed), showed as Unassigned. F-46 is now the single resolution used by the account cards, the reconciliation and the month-by-month table (`accountMonthSummary` → `resolveMonthSummary`), which the oracle test checks agree for every account.

@@ -85,8 +85,8 @@ const CANONICAL_SCHEMAS = {
     { key:'totalLoanAmount', label:'Total Loan Amount (₹)',type:'number' },
     { key:'category',        label:'Category',            type:'text' },
     { key:'paymentMode',     label:'Payment Mode',        type:'select', opts:[] },
-    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
-    { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
+    { key:'accountUsed',     label:'Account Used',        type:'select', opts:[] },
+    { key:'transferTo',      label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'dateToPay',       label:'Date To Pay',         type:'text' },
     { key:'dateStart',       label:'Date Start',          type:'date' },
     { key:'dateEnd',         label:'Date End',            type:'date' },
@@ -103,8 +103,8 @@ const CANONICAL_SCHEMAS = {
     { key:'loanNumber',    label:'Loan Number',        type:'text' },
     { key:'category',      label:'Category',           type:'text' },
     { key:'paymentMode',   label:'Payment Mode',       type:'select', opts:[] },
-    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
-    { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
+    { key:'accountUsed',     label:'Account Used',        type:'select', opts:[] },
+    { key:'transferTo',      label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'dateToPay',     label:'Date To Pay',        type:'text' },
     { key:'dateStart',     label:'Date Start',         type:'date' },
     { key:'dateEnd',       label:'Date End',           type:'date' },
@@ -123,7 +123,6 @@ const CANONICAL_SCHEMAS = {
     { key:'subcategory', label:'Subcategory',   type:'text' },
     { key:'paymentMode', label:'Payment Mode',  type:'select', opts:[] },
     { key:'accountUsed', label:'Account Used',  type:'select', opts:[] },
-    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
     { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
@@ -139,7 +138,6 @@ const CANONICAL_SCHEMAS = {
     { key:'subcategory', label:'Subcategory',   type:'text' },
     { key:'paymentMode', label:'Payment Mode',  type:'select', opts:[] },
     { key:'accountUsed', label:'Account Used',  type:'select', opts:[] },
-    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
     { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
@@ -170,7 +168,6 @@ const CANONICAL_SCHEMAS = {
     { key:'category',      label:'Category',      type:'text' },
     { key:'paymentMode',   label:'Payment Mode',  type:'select', opts:[] },
     { key:'accountUsed',   label:'Account Used',  type:'select', opts:[] },
-    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
     { key:'description',   label:'Description',   type:'textarea' },
     { key:'amount',        label:'Amount (₹)',    type:'number' },
     { key:'targetSection', label:'Apply To',      type:'select', opts:['Variable','Unexpected','Fixed','Semi Fixed'] },
@@ -814,8 +811,7 @@ async function migrateFromPreviousMonth(prev) {
         source:         src.source || '',
         category:       src.category || '',
         paymentMode:    src.paymentMode || '',
-        accountUsed:    src.accountUsed || '',
-        paymentAccount: src.paymentAccount || '',
+        accountUsed:    accountUsedOf(src),       // incl. an account picked in the short-lived "Payment Account" column
         amount:         src.amount || '',
         status:         'Pending',
         remarks:        src.remarks || '',
@@ -1403,7 +1399,7 @@ function exportExcel() {
           if (c.type === 'sno') return i+1;
           if (c.key === 'balance') return lendBalance(row);
           if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : round2(row[c.key]);
-          return row[c.key] || '';
+          return fieldValue(row, c.key) || '';
         }))
       ]), schema.findIndex(c => c.type === 'sno')), sheetNames[key]);
     });
@@ -1513,7 +1509,7 @@ function switchTab(tab) {
   const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
                   nextmonth:'Next Month'};
-  // the account list feeds the Payment Account dropdowns: read it (read-only) once a month is open
+  // the account list feeds the Account Used dropdowns: read it (read-only) once a month is open
   if (currentFileId && planState === 'idle' && [...EXPENSE_SECTIONS, 'nextmonth'].includes(tab)) loadPlan();
   if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c);
   else if (tab==='accounts') renderAccounts(c); else renderSheet(c, tab, titles[tab]);
@@ -1994,9 +1990,8 @@ const PAYMENT_FIELD = {
   income:'paymentMode', savings:'paymentMode', fixed:'paymentMode', semifixed:'paymentMode',
   variable:'paymentMode', unexpected:'paymentMode', lending:'mode', nextmonth:'paymentMode'
 };
-// fixed / semifixed have no account column
 const ACCOUNT_FIELD = {
-  income:'accountReceived', savings:'accountUsed', variable:'accountUsed',
+  income:'accountReceived', savings:'accountUsed', fixed:'accountUsed', semifixed:'accountUsed', variable:'accountUsed',
   unexpected:'accountUsed', lending:'accountUsed', nextmonth:'accountUsed'
 };
 // "2026-10-02" → "02 Oct 2026"; anything else is shown as-is
@@ -2010,7 +2005,7 @@ function cardDetailsHtml(key, row) {
   const bits = [
     ['calendar',   DATE_FIELD[key]    ? fmtDate(row[DATE_FIELD[key]]) : null],
     ['creditCard', PAYMENT_FIELD[key] ? row[PAYMENT_FIELD[key]]       : null],
-    ['bank',       ACCOUNT_FIELD[key] ? row[ACCOUNT_FIELD[key]]       : null],
+    ['bank',       ACCOUNT_FIELD[key] ? fieldValue(row, ACCOUNT_FIELD[key]) : null],
   ].filter(([, v]) => v !== null);
   return bits.map(([name, v]) =>
     `<span class="row-card-chip${v ? '' : ' empty'}">${icon(name)} ${escHtml(v || '—')}</span>`
@@ -2138,7 +2133,7 @@ function renderSheetTable(c, key, title, rows, schema) {
         const v=escHtml(row[col.key]);
         if (col.type==='sno')      return `<td class="td-sno">${ri+1}</td>`;
         if (col.type==='readonly') return `<td class="td-readonly">${moneyText(row[col.key])||'—'}</td>`;
-        if (col.type==='select')   return `<td><select class="inline-select${col.key === 'status' ? ' status-' + statusSlug(row[col.key]) : ''}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)">${selectOptions(col, row[col.key])}</select></td>`;
+        if (col.type==='select')   return `<td><select class="inline-select${col.key === 'status' ? ' status-' + statusSlug(row[col.key]) : ''}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)">${selectOptions(col, fieldValue(row, col.key))}</select></td>`;
         if (col.type==='number')   return `<td>${moneyInput('inline-input w-fixed', row[col.key], `updateCell('${key}','${id}','${col.key}',this.value,this)`)}</td>`;
         if (col.type==='date')     return `<td><input class="inline-input w-fixed" type="date" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)"></td>`;
         if (col.type==='textarea') return `<td><input class="inline-input w-long" type="text" value="${v}" onchange="updateCell('${key}','${id}','${col.key}',this.value,this)"></td>`;
@@ -2194,7 +2189,7 @@ function renderCardField(col, row, key, id) {
   if (col.type === 'readonly') {
     input = `<div class="form-readonly">${moneyText(row[col.key]) || '—'}</div>`;
   } else if (col.type === 'select') {
-    input = `<select class="form-select" onchange="${onchange}">${selectOptions(col, row[col.key])}</select>`;
+    input = `<select class="form-select" onchange="${onchange}">${selectOptions(col, fieldValue(row, col.key))}</select>`;
   } else if (col.type === 'number') {
     input = moneyInput('form-input', row[col.key], onchange);
   } else if (col.type === 'date') {
@@ -2310,6 +2305,8 @@ function updateCell(key, rowId, field, value, el) {
   value = normalizeValue(key, field, value);
   if (el && el.dataset.raw !== undefined) el.dataset.raw = value;
   row[field] = value;
+  // the account you just chose (or cleared) replaces one picked in the old duplicate column
+  if (field === 'accountUsed' && 'paymentAccount' in row) delete row.paymentAccount;
 
   if (key === 'lending') {
     row.balance = String(lendBalance(row));
@@ -2664,7 +2661,9 @@ function planShapeError(obj) {
   if (obj.goals != null && (!Array.isArray(obj.goals) || obj.goals.some(g => !g || typeof g !== 'object' || typeof g.name !== 'string'))) return '"goals" must be a list of { name, target, … }';
   if (obj.accounts != null && (!Array.isArray(obj.accounts) || obj.accounts.some(a => !a || typeof a !== 'object' || typeof a.name !== 'string'
       || (a.archived != null && typeof a.archived !== 'boolean')
-      || (a.aliases != null && (!Array.isArray(a.aliases) || a.aliases.some(x => typeof x !== 'string')))))) return '"accounts" must be a list of { name, kind, archived?, aliases? }';
+      || (a.id != null && typeof a.id !== 'string')
+      || (a.aliases != null && (!Array.isArray(a.aliases) || a.aliases.some(x => typeof x !== 'string')))
+      || (a.modes != null && (!Array.isArray(a.modes) || a.modes.some(x => typeof x !== 'string')))))) return '"accounts" must be a list of { name, kind, archived?, aliases?, modes? }';
   return '';
 }
 function normalisePlan(obj) {
@@ -2673,7 +2672,7 @@ function normalisePlan(obj) {
   return { ...obj, _schema: obj._schema || 1,
     budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
     goals: goalsWithIds(obj.goals || []),
-    accounts: (obj.accounts || []).map(a => a.aliases ? { ...a, aliases: [...a.aliases] } : { ...a }) };
+    accounts: (obj.accounts || []).map(a => ({ ...a, ...(a.aliases ? { aliases: [...a.aliases] } : {}), ...(a.modes ? { modes: [...a.modes] } : {}) })) };
 }
 // Every goal needs an id that is unique and the same on every read (editors find goals by id).
 // Goals added by hand get one from their name, so a re-read gives the same id; duplicates get a suffix.
@@ -2772,7 +2771,7 @@ async function savePlanNow(next, base) {
 }
 
 // ── Account-wise expense totals (V2-20) ──
-// Each expense row (Fixed, Semi Fixed, Variable, Unexpected) may name a Payment Account.
+// Each expense row (Fixed, Semi Fixed, Variable, Unexpected) names the account that paid it (see rowAccount).
 // An account's total is the sum of the eligible expense rows assigned to it across those four
 // tables, under the Dashboard's own rules: Paid = spent; Pending + Delayed = still to pay; any
 // other status is not an expense (exactly like computeTotals). Rows with no account are
@@ -2781,7 +2780,6 @@ async function savePlanNow(next, base) {
 // so card purchases are not counted twice. Nothing is stored: totals are derived from the rows
 // every time, so edits, account changes and deletes are reflected immediately.
 const ACCOUNT_KINDS = ['Credit card', 'Bank account', 'Cash / wallet', 'Other'];
-const ACCOUNT_FIELDS = ['paymentAccount', 'transferTo'];
 function accountKey(v) { return String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(); }
 // Your account list may rename and archive accounts without touching any month file: a renamed
 // account keeps its earlier names in `aliases`, so rows saved under an old name still count
@@ -2792,17 +2790,51 @@ function accountResolver(list = plan.accounts || []) {
   list.forEach(a => [a.name, ...(a.aliases || [])].forEach(n => { const k = accountKey(n); if (k && !m.has(k)) m.set(k, a); }));
   return name => m.get(accountKey(name)) || null;
 }
-// Account names for the dropdowns: your account list first, then names already used in this
-// month or in master.json (so an older or hand-typed name is never lost from the list)
+// Which account paid an expense row — one source of truth, decided here and nowhere else:
+//   1. an account picked in the short-lived duplicate "Payment Account" column (V2-20/21, now
+//      removed) — it was chosen for this tab, so it wins over an older Account Used on the same
+//      row, and the Account Used cell shows it; the file is unchanged until you edit that row;
+//   2. else the row's own "Account Used" (the column every expense table has);
+//   3. else its Payment Mode, only if YOU linked that exact mode to an account in Manage accounts
+//      (e.g. "RBL Credit Card" → RBL CC). Generic methods (Cash, UPI, NEFT, Auto Debit…) say how
+//      you paid, not from which account, and are never linked;
+//   4. else Unassigned.
+const ACCOUNT_FIELDS = ['accountUsed', 'transferTo'];
+const GENERIC_MODES = new Set(['cash', 'upi', 'net banking', 'netbanking', 'neft', 'imps', 'rtgs', 'cheque', 'check', 'demand draft', 'dd',
+  'auto debit', 'autodebit', 'emi', 'bank transfer', 'online', 'standing instruction', 'nach', 'ecs', 'wallet', 'card', 'credit card', 'debit card']);
+function isGenericMode(m) {
+  const k = accountKey(m);
+  if (!k || GENERIC_MODES.has(k)) return true;
+  if (/\b(credit|debit) card\b/.test(k)) return false;          // "Amazon Pay ICICI Credit Card" names a card
+  return /^upi\b/.test(k) || /\b(phonepe|phone pe|google pay|gpay|paytm|bhim|amazon pay|cred)\b/.test(k);
+}
+function accountUsedOf(row) { return String(row.paymentAccount ?? '').trim() || String(row.accountUsed ?? '').trim(); }
+// what an account cell shows = what counts: an account picked in the old column, else Account Used
+function fieldValue(row, key) { return key === 'accountUsed' && String(row.paymentAccount ?? '').trim() !== '' ? row.paymentAccount : row[key]; }
+// → { name, via: 'account' | 'mode' | '' , mode } — name '' = Unassigned
+function rowAccount(row, modeLinks) {
+  const own = accountUsedOf(row);
+  if (own) return { name: own, via: 'account', mode: '' };
+  const mode = String(row.paymentMode ?? '').trim();
+  const linked = !isGenericMode(mode) && modeLinks.get(accountKey(mode));
+  return linked ? { name: linked.name, via: 'mode', mode } : { name: '', via: '', mode };
+}
+function modeLinkMap(list = plan.accounts || []) {
+  const m = new Map();
+  list.forEach(a => (a.modes || []).forEach(x => { const k = accountKey(x); if (k && !isGenericMode(x) && !m.has(k)) m.set(k, a); }));
+  return m;
+}
+// Account names for the dropdowns: your active accounts first, then names already used in this
+// month's expenses (so an older or hand-typed name is never lost from the list), then defaults
 function accountOptionList(extra = []) {
   const seen = new Set(), out = [];
   const list = plan.accounts || [], resolve = accountResolver(list);
   const add = n => { const v = String(n ?? '').trim(), k = accountKey(v); if (k && !seen.has(k)) { seen.add(k); out.push(v); } };
   list.filter(a => !a.archived).forEach(a => add(a.name));
-  // names not in your list (older or hand-typed); old names of renamed accounts and archived
-  // accounts are left out — a row that still uses one shows it as its own labelled option
+  // earlier names of renamed accounts and archived accounts are left out — a row that still
+  // uses one shows it as its own labelled option
   const addUnlisted = n => { if (!resolve(n)) add(n); };
-  [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => ACCOUNT_FIELDS.forEach(f => addUnlisted(r[f]))));
+  [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => { addUnlisted(accountUsedOf(r)); addUnlisted(r.transferTo); }));
   extra.forEach(addUnlisted);
   return out;
 }
@@ -2810,12 +2842,12 @@ function colOpts(col) {
   return ACCOUNT_FIELDS.includes(col.key) ? accountOptionList(col.opts || []) : (col.opts || []);
 }
 function accountTotals(d = data, list = plan.accounts || []) {
-  const groups = new Map(), resolve = accountResolver(list);
+  const groups = new Map(), resolve = accountResolver(list), links = modeLinkMap(list);
   const group = name => {
-    const a = resolve(name), k = a ? accountKey(a.name) : accountKey(name);   // old names → renamed account
+    const a = resolve(name), k = a ? accountKey(a.name) : accountKey(name);   // earlier names → renamed account
     if (!groups.has(k)) {
       groups.set(k, { key: k, name: k ? (a ? a.name : String(name).trim()) : 'Unassigned', kind: a ? (a.kind || '') : '',
-        listed: !!a, archived: !!(a && a.archived), unassigned: !k, paidP: 0, openP: 0, receivedP: 0, count: 0, rows: [] });
+        listed: !!a, archived: !!(a && a.archived), unassigned: !k, paidP: 0, openP: 0, receivedP: 0, count: 0, rows: [], modes: new Map() });
     }
     return groups.get(k);
   };
@@ -2827,27 +2859,55 @@ function accountTotals(d = data, list = plan.accounts || []) {
     if (!paid && !sameText(row.status, 'Pending') && !sameText(row.status, 'Delayed')) return;
     const p = toPaise(row.amount);
     if (paid) paidP += p; else openP += p;
-    const entry = { section, row, p, paid };
-    if (accountKey(row.transferTo)) {               // a card bill / transfer: not spending
+    const acc = rowAccount(row, links);
+    const entry = { section, row, p, paid, account: acc.name, via: acc.via };
+    if (accountKey(row.transferTo)) {               // a card bill / own transfer: not spending
       if (paid) { transfers.paidP += p; group(row.transferTo).receivedP += p; } else transfers.openP += p;
       transfers.rows.push(entry);
       return;
     }
-    const g = group(row.paymentAccount);
+    const g = group(acc.name);
     if (paid) g.paidP += p; else g.openP += p;
     g.count++; g.rows.push(entry);
+    if (g.unassigned && acc.mode && !isGenericMode(acc.mode)) {   // a specific card/bank you could link
+      const mk = accountKey(acc.mode), m = g.modes.get(mk) || { mode: acc.mode, count: 0, p: 0 };
+      m.count++; m.p += p; g.modes.set(mk, m);
+    }
   }));
   const accounts = [...groups.values()]
     .filter(g => (!g.unassigned && !g.archived) || g.count > 0 || g.receivedP > 0)
     .sort((a, b) => (a.unassigned - b.unassigned) || (b.paidP - a.paidP) || (b.openP - a.openP) || a.name.localeCompare(b.name));
   return { accounts, transfers, paidP, openP };
 }
-// Paid total per account key for one month (trend table); `names` remembers how each was written
+// Paid per month for the trend table, kept in a form your account list is applied to later (so
+// renaming, archiving or linking a Payment Mode also updates earlier months without re-reading
+// Drive): own accounts by name; rows with no account by Payment Mode.
 function accountMonthSummary(d) {
-  const r = accountTotals(d, []);
-  const out = { byKey: {}, names: {}, transfersP: r.transfers.paidP, paidP: r.paidP };
-  r.accounts.forEach(g => { out.byKey[g.key] = g.paidP; out.names[g.key] = g.name; });
+  const out = { byName: {}, byMode: {}, unassignedP: 0, transfersP: 0, paidP: 0 };
+  EXPENSE_SECTIONS.forEach(section => (d[section] || []).forEach(row => {
+    if (!sameText(row.status, 'Paid')) return;
+    const p = toPaise(row.amount);
+    out.paidP += p;
+    if (accountKey(row.transferTo)) { out.transfersP += p; return; }
+    const own = accountUsedOf(row), mode = String(row.paymentMode ?? '').trim();
+    if (own) out.byName[own] = (out.byName[own] || 0) + p;
+    else if (mode && !isGenericMode(mode)) out.byMode[mode] = (out.byMode[mode] || 0) + p;
+    else out.unassignedP += p;
+  }));
   return out;
+}
+// → { byKey, names } for one month under the current account list
+function resolveMonthSummary(s, list = plan.accounts || []) {
+  const resolve = accountResolver(list), links = modeLinkMap(list), byKey = {}, names = {};
+  const add = (name, p) => {
+    const a = name ? resolve(name) : null, k = a ? accountKey(a.name) : accountKey(name);
+    byKey[k] = (byKey[k] || 0) + p;
+    if (!(k in names)) names[k] = k ? (a ? a.name : String(name).trim()) : 'Unassigned';
+  };
+  Object.entries(s.byName).forEach(([n, p]) => add(n, p));
+  Object.entries(s.byMode).forEach(([m, p]) => { const a = links.get(accountKey(m)); add(a ? a.name : '', p); });
+  if (s.unassignedP) add('', s.unassignedP);
+  return { byKey, names };
 }
 
 // ── Budget vs actual (V2-01…V2-04) ──
@@ -3145,11 +3205,23 @@ function acctRowDate(r) { return r.date || r.datePaid || (r.dateToPay ? 'due ' +
 function acctEntryHtml(e) {
   const r = e.row, st = String(r.status || '');
   const to = accountKey(r.transferTo) ? ` <span class="td-note">→ ${escHtml(String(r.transferTo).trim())}</span>` : '';
+  const desc = String(r.description || '').trim();
+  const meta = [acctRowDate(r), r.category, String(r.paymentMode || '').trim(), desc.length > 60 ? desc.slice(0, 57) + '…' : desc].filter(Boolean).join(' · ');
+  // where the account came from, so every number on this tab can be traced to its row
+  const how = e.via === 'mode' ? `<span class="acct-via">${escHtml(e.account)} · linked from Payment Mode</span>`
+    : accountKey(r.transferTo) ? `<span class="acct-via">paid from ${escHtml(e.account || 'no account')}</span>` : '';
   return `<li class="acct-entry">
       <span class="acct-entry-main"><span class="acct-entry-name">${escHtml(r.source || r.category || '—')}</span>${to}
-        <span class="acct-entry-meta">${escHtml([acctRowDate(r), r.category].filter(Boolean).join(' · '))}</span></span>
+        <span class="acct-entry-meta">${escHtml(meta)}</span>${how}</span>
       <span class="acct-entry-side"><span class="acct-status status-${statusSlug(st)}">${escHtml(st)}</span><strong class="num">${fmt(e.p / 100)}</strong></span>
     </li>`;
+}
+// Unassigned rows whose Payment Mode names a specific card or bank: offer to link it (your choice)
+function unassignedModesHtml(g) {
+  if (!g.modes.size) return '';
+  return `<div class="acct-modes"><p class="panel-note">${icon('info')} These Payment Modes name a specific card or bank. Link each one to its account to count those entries (and earlier months) there:</p>
+    <ul>${[...g.modes.values()].map(m => `<li><strong>${escHtml(m.mode)}</strong> — ${m.count} ${m.count === 1 ? 'entry' : 'entries'}, ${fmt(m.p / 100)}</li>`).join('')}</ul>
+    ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openAccountsModal()">${icon('repeat')} Link Payment Modes</button>` : ''}</div>`;
 }
 function acctSectionsHtml(rows) {
   return EXPENSE_SECTIONS.filter(k => rows.some(e => e.section === k)).map(k => {
@@ -3188,7 +3260,7 @@ function renderAccounts(c) {
           ${icon('chevronRight', 'acct-chev')}
         </summary>
         <div class="acct-body">
-          ${g.unassigned ? '<p class="panel-note">Expenses without a Payment Account — usually older entries. Choose an account in the expense tables to move them.</p>' : ''}
+          ${g.unassigned ? `<p class="panel-note">Expenses with no <strong>Account Used</strong> and no linked Payment Mode. Pick the account in the expense table, or link a card's Payment Mode below — nothing is guessed.</p>${unassignedModesHtml(g)}` : ''}
           ${g.receivedP ? `<p class="panel-note">${icon('checkCircle')} Bill payments to this account this month: <strong>${fmt(g.receivedP / 100)}</strong> (not counted as spending)</p>` : ''}
           ${g.rows.length ? acctSectionsHtml(g.rows) : '<p class="panel-note">No expenses on this account this month.</p>'}
         </div>
@@ -3206,7 +3278,7 @@ function renderAccounts(c) {
     ${planState === 'loading' ? `<p class="panel-note">${icon('clock')} Reading your account list from Drive…</p>` : ''}
     ${planState === 'error' ? `<p class="panel-note is-alert">${icon('alertCircle')} Couldn't read your account list: ${escHtml(planError)} <button type="button" class="btn btn-secondary btn-sm" onclick="planState='idle';loadPlan()">Retry</button></p>` : ''}
     <div class="acct-list">${cards || '<p class="panel-note">No expenses this month yet.</p>'}</div>
-    ${!listed.length && planState === 'ready' ? `<p class="panel-note">Add your cards and bank accounts, then pick one in each expense's <strong>Payment Account</strong> column.</p>` : ''}
+    ${!listed.length && planState === 'ready' ? `<p class="panel-note">Add your cards and bank accounts, then pick one in each expense's <strong>Account Used</strong> column.</p>` : ''}
     ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openAccountsModal()">${icon('edit')} Manage accounts</button>` : ''}
     ${transfersHtml}
     ${accountTrendHtml()}
@@ -3221,13 +3293,13 @@ function accountTrendHtml() {
   const months = [...past, live];
   const head = sectionHead('chartBar', 'Month by month', 'paid, per account');
   if (months.length < 2) return `${head}<div class="dash-panel"><p class="panel-note">${history.state === 'loading' ? `${icon('clock')} Reading earlier months from Drive…` : 'Earlier months appear here once there is more than one month file.'}</p></div>`;
-  const resolve = accountResolver(), names = {};
+  // your current list (renames, archive, Payment Mode links) is applied to every month alike
+  const names = {};
   (plan.accounts || []).forEach(a => { names[accountKey(a.name)] = a.name; });
-  months.forEach(m => {                       // rows saved under an earlier name count for the renamed account
-    const byKey = {};
-    Object.entries(m.s.byKey).forEach(([k, v]) => { const a = k ? resolve(m.s.names[k] || k) : null, ck = a ? accountKey(a.name) : k; byKey[ck] = (byKey[ck] || 0) + v; });
-    Object.entries(m.s.names).forEach(([k, n]) => { const a = k ? resolve(n) : null, ck = a ? accountKey(a.name) : k; if (!(ck in names)) names[ck] = n; });
-    m.s = { ...m.s, byKey };
+  months.forEach(m => {
+    const r = resolveMonthSummary(m.s);
+    Object.entries(r.names).forEach(([k, n]) => { if (!(k in names)) names[k] = n; });
+    m.s = { ...m.s, byKey: r.byKey };
   });
   const keys = Object.keys(names).filter(k => months.some(m => m.s.byKey[k]))
     .sort((a, b) => (a === '') - (b === '') || months.reduce((s, m) => s + (m.s.byKey[b] || 0) - (m.s.byKey[a] || 0), 0));
@@ -3239,25 +3311,56 @@ function accountTrendHtml() {
         <tr class="total"><td>Expenses paid</td>${months.map(m => cell(m.s.paidP)).join('')}</tr></tbody></table></div>
     <p class="panel-note">* open month${hasChanges ? ', including unsaved changes' : ''}. Earlier months are read from Drive and never changed here.</p></div>`;
 }
+let accountsDraft = [];   // the list being edited; each account has a stable id
+function newAccountId() { return 'acc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+// Payment Modes that name a specific card or bank, on this month's expenses with no Account Used,
+// plus every mode already linked — with what linking would count (this month)
+function linkableModes() {
+  const out = new Map();
+  const add = (mode, row) => {
+    const k = accountKey(mode);
+    if (!k || isGenericMode(mode)) return;
+    const m = out.get(k) || { mode: String(mode).trim(), count: 0, paidP: 0, openP: 0 };
+    if (row && !accountKey(row.transferTo)) {
+      const paid = sameText(row.status, 'Paid');
+      if (paid || sameText(row.status, 'Pending') || sameText(row.status, 'Delayed')) { m.count++; if (paid) m.paidP += toPaise(row.amount); else m.openP += toPaise(row.amount); }
+    }
+    out.set(k, m);
+  };
+  (plan.accounts || []).forEach(a => (a.modes || []).forEach(m => add(m, null)));   // your stored spelling is kept
+  EXPENSE_SECTIONS.forEach(sec => (data[sec] || []).forEach(r => { if (!accountUsedOf(r)) add(r.paymentMode, r); }));
+  // card modes seen only in earlier months (read for the trend table) can be linked too
+  (history.state === 'ready' ? history.months : []).forEach(m => Object.keys(m.totals?._accounts?.byMode || {}).forEach(x => add(x, null)));
+  return [...out.values()];
+}
 function openAccountsModal() {
   planEditGen = planGen;
-  const rows = plan.accounts.length ? plan.accounts : [{ name: '', kind: '' }];
-  const resolve = accountResolver();
+  const ids = new Set();   // a hand-edited plan may repeat an id: each account gets its own
+  accountsDraft = plan.accounts.map(a => { const id = a.id && !ids.has(a.id) ? a.id : newAccountId(); ids.add(id); return { ...a, id }; });
+  const rows = accountsDraft.length ? accountsDraft : [{ id: newAccountId(), name: '', kind: '' }];
+  const resolve = accountResolver(), links = modeLinkMap(accountsDraft);
   const unlisted = accountOptionList().filter(n => !resolve(n));
+  const modes = linkableModes();
   document.getElementById('accountsForm').innerHTML = `
-    <p class="form-hint">Name each card or bank account once (e.g. <em>SBI CC</em>, <em>SBI Savings</em>). To <strong>rename</strong>, edit the name — expenses saved under the old name keep counting for it; no month file is changed. <strong>Archive</strong> hides an account you no longer use from the dropdowns but keeps its history.</p>
+    <p class="form-hint">Name each card or bank account once (e.g. <em>SBI CC</em>, <em>SBI Savings</em>), then pick it in each expense's <strong>Account Used</strong>. To <strong>rename</strong>, edit the name — expenses saved under the old name keep counting for it; no month file is changed. <strong>Archive</strong> hides an account you no longer use from the dropdowns but keeps its history.</p>
     <div id="accountRows">${rows.map(accountRowHtml).join('')}</div>
     <button type="button" class="btn btn-secondary btn-sm" onclick="addAccountRow()">${icon('plus')} Add account</button>
     ${unlisted.length ? `<p class="form-hint">Already used in your entries: ${unlisted.map(n => `<button type="button" class="chip-btn" onclick="addAccountRow(this.dataset.name);this.remove()" data-name="${escAttr(n)}">${icon('plus')} ${escHtml(n)}</button>`).join(' ')}</p>` : ''}
+    <h3 class="form-subhead">Link Payment Modes</h3>
+    ${modes.length && accountsDraft.length ? `<p class="form-hint">Some entries have no Account Used, but their Payment Mode names a card or bank. Link a mode to count those entries — in every month — for that account. Only links you choose here are used; generic methods like UPI, Cash or NEFT are never linked. Unlinking is instant and changes no file. Accounts added just now can be linked after you save them.</p>
+    <div id="modeLinks">${modes.map(m => { const cur = links.get(accountKey(m.mode)); return `<div class="mode-link-row" data-mode="${escAttr(m.mode)}">
+        <span class="mode-link-name"><strong>${escHtml(m.mode)}</strong><span class="td-note">${m.count ? `${m.count} ${m.count === 1 ? 'entry' : 'entries'} this month · ${fmt(m.paidP / 100)} paid${m.openP ? ` · ${fmt(m.openP / 100)} to pay` : ''}` : 'no unassigned entries this month'}</span></span>
+        <select class="form-select" aria-label="${escAttr('Account for ' + m.mode)}"><option value="">Not linked</option>${accountsDraft.map(a => `<option value="${escAttr(a.id)}"${cur && cur.id === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</select>
+      </div>`; }).join('')}</div>`
+      : `<p class="form-hint">${accountsDraft.length ? 'No Payment Mode on this month’s unassigned entries names a specific card or bank.' : 'Save your accounts first; then card names used as Payment Mode can be linked here.'}</p>`}
     <p class="form-error" id="accountsError" role="alert"></p>`;
-  document.querySelectorAll('#accountRows .account-row').forEach((el, i) => { el._acct = plan.accounts[i] || null; });
   syncInputValues('accountsForm');
   openModal('accountsModal');
 }
-// one editable row; an existing account remembers what it was (el._acct) so editing its name is a rename
+// one editable row; data-id ties it to the saved account, so editing its name is a rename
 function accountRowHtml(a) {
   const old = (a.aliases || []).length ? `<span class="account-aliases">Earlier: ${a.aliases.map(escHtml).join(', ')}</span>` : '';
-  return `<div class="account-row${a.archived ? ' is-archived' : ''}" data-archived="${a.archived ? '1' : ''}">
+  return `<div class="account-row${a.archived ? ' is-archived' : ''}" data-id="${escAttr(a.id || '')}" data-archived="${a.archived ? '1' : ''}">
     <input class="form-input" aria-label="Account name" maxlength="40" placeholder="e.g. SBI CC" value="${escAttr(a.name || '')}">
     <select class="form-select" aria-label="Account type"><option value="">Type…</option>${ACCOUNT_KINDS.map(k => `<option${k === a.kind ? ' selected' : ''}>${escHtml(k)}</option>`).join('')}</select>
     ${a.name ? `<button type="button" class="btn btn-secondary btn-sm acct-archive-btn" onclick="toggleAccountArchived(this)">${a.archived ? 'Restore' : 'Archive'}</button>` : ''}
@@ -3274,7 +3377,7 @@ function toggleAccountArchived(btn) {
 }
 function addAccountRow(name = '') {
   const box = document.getElementById('accountRows');
-  box.insertAdjacentHTML('beforeend', accountRowHtml({ name }));
+  box.insertAdjacentHTML('beforeend', accountRowHtml({ id: newAccountId(), name }));
   const input = box.lastElementChild.querySelector('input');
   input.value = name;                       // only the new row: rows being edited keep what was typed
   if (!name) input.focus();
@@ -3282,12 +3385,14 @@ function addAccountRow(name = '') {
 async function saveAccounts() {
   const err = document.getElementById('accountsError');
   const accounts = [], problems = [], owner = new Map();   // every name and earlier name → account
+  const byId = new Map();
   document.querySelectorAll('#accountRows .account-row').forEach(row => {
     const name = row.querySelector('input').value.trim().replace(/\s+/g, ' '), kind = row.querySelector('select').value;
     if (!name) return;
     if (name.length > 40) { problems.push(`${name.slice(0, 20)}…: name is too long`); return; }
     if (/[\u0000-\u001f<>]/.test(name)) { problems.push(`${name}: use letters, numbers and simple punctuation`); return; }
-    const prev = row._acct, k = accountKey(name);
+    if (accountKey(name) === 'unassigned') { problems.push(`"${name}" is reserved for expenses with no account`); return; }
+    const id = row.dataset.id || newAccountId(), prev = accountsDraft.find(a => a.id === id), k = accountKey(name);
     // a rename keeps the old name (and any earlier ones) so saved expenses still count here
     const aliases = [];
     [...(prev ? prev.aliases || [] : []), ...(prev ? [prev.name] : [])].forEach(n => {
@@ -3299,10 +3404,18 @@ async function saveAccounts() {
       if (other) { problems.push(nk === k && accountKey(other) === k ? `${name}: listed twice` : `${name}: "${n}" is already used by ${other}`); return; }
     }
     [name, ...aliases].forEach(n => owner.set(accountKey(n), name));
-    const a = ACCOUNT_KINDS.includes(kind) ? { name, kind } : { name };
+    // keep any other fields a newer version may have stored on the account
+    const a = { ...(prev || {}), id, name };
+    delete a.kind; delete a.aliases; delete a.archived; delete a.modes;
+    if (ACCOUNT_KINDS.includes(kind)) a.kind = kind;
     if (aliases.length) a.aliases = aliases;
     if (row.dataset.archived) a.archived = true;
-    accounts.push(a);
+    accounts.push(a); byId.set(id, a);
+  });
+  // Payment Mode links: only the ones chosen here (a removed account loses its links)
+  document.querySelectorAll('#modeLinks .mode-link-row').forEach(r => {
+    const a = byId.get(r.querySelector('select').value), mode = r.dataset.mode;
+    if (a && mode && !isGenericMode(mode)) (a.modes = a.modes || []).push(mode);
   });
   if (problems.length) { err.textContent = problems.join(' · '); return; }
   err.textContent = '';
