@@ -1,0 +1,11 @@
+2026-12-29T14:24:40Z
+03ac404938db1efcd81d2978377e0573ef050e48
+unit x3:
+ℹ pass 346 ℹ fail 0 
+ℹ pass 346 ℹ fail 0 
+ℹ pass 346 ℹ fail 0 
+e2e critical specs --repeat-each=3 --retries=0, desktop+mobile chromium:
+
+Running 828 tests using 5 workers
+
+  828 passed (5.8m)
