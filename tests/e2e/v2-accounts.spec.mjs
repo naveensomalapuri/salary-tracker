@@ -144,6 +144,9 @@ test('ACC-05 create accounts: saved to the plan file in Drive and offered in eve
   await rows.nth(2).locator('input').fill('sbi cc');                                             // duplicate is refused
   await page.getByRole('button', { name: 'Save accounts' }).click();
   await expect(page.locator('#accountsError')).toContainText('listed twice');
+  await rows.nth(2).locator('input').fill('Unassigned');                                         // reserved name
+  await page.getByRole('button', { name: 'Save accounts' }).click();
+  await expect(page.locator('#accountsError')).toContainText('reserved');
   await rows.nth(2).locator('.icon-btn').click();
   await page.getByRole('button', { name: 'Save accounts' }).click();
   await expect(page.locator('#accountsModal')).not.toHaveClass(/open/);
@@ -388,7 +391,7 @@ test('ACC-13 Payment Mode "RBL Credit Card" counts for RBL only after you link i
 test('ACC-14 an account picked in the old "Payment Account" column still counts and shows as Account Used; choosing a new one replaces it on that row only', async ({ page, drive, app }) => {
   seed(drive, { m: month('March', {
     variable: [{ _id: 'v1', sno: 1, source: 'Groceries', amount: '500', status: 'Paid', accountUsed: '', paymentAccount: 'SBI CC' },
-               { _id: 'v2', sno: 2, source: 'Fuel', amount: '200', status: 'Paid', accountUsed: '', paymentAccount: 'SBI CC' }] }) });
+               { _id: 'v2', sno: 2, source: 'Fuel', amount: '200', status: 'Paid', accountUsed: 'HDFC Bank', paymentAccount: 'SBI CC' }] }) });   // older Account Used + newer explicit choice
   await app.open(); await app.signIn(); await app.waitLoaded();
   await openAccounts(page, app);
   await expect(card(page, 'SBI CC').locator('.acct-total')).toContainText('₹700.00');
@@ -398,10 +401,13 @@ test('ACC-14 an account picked in the old "Payment Account" column still counts 
   await sel.selectOption('ICICI CC');
   await page.locator('#saveBtn').click();
   await expect.poll(() => drive.content(MARCH).variable[0]).toEqual({ _id: 'v1', sno: 1, source: 'Groceries', amount: '500', status: 'Paid', accountUsed: 'ICICI CC' });
-  expect(drive.content(MARCH).variable[1]).toEqual({ _id: 'v2', sno: 2, source: 'Fuel', amount: '200', status: 'Paid', accountUsed: '', paymentAccount: 'SBI CC' });   // untouched
+  expect(drive.content(MARCH).variable[1]).toEqual({ _id: 'v2', sno: 2, source: 'Fuel', amount: '200', status: 'Paid', accountUsed: 'HDFC Bank', paymentAccount: 'SBI CC' });   // untouched
   await openAccounts(page, app);
   await expect(card(page, 'SBI CC').locator('.acct-total')).toContainText('₹200.00');
   await expect(card(page, 'ICICI CC').locator('.acct-total')).toContainText('₹500.00');
+  await expect(card(page, 'HDFC Bank')).toHaveCount(0);                                   // the Fuel row shows and counts as SBI CC
+  await app.tab('Variable');
+  await expect((await rowCtl(page, app, 'v2', `select[onchange*="'accountUsed'"]`)).locator('option:checked')).toHaveText('SBI CC');
 });
 
 test('ACC-15 Drive failure while saving accounts: nothing changes, nothing is retried, your input stays', async ({ page, drive, app }) => {

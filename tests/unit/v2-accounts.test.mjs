@@ -233,23 +233,27 @@ describe('V2-22 one account model: Account Used, linked Payment Modes, no double
     assert.equal(linked.accounts[0].rows.every(e => e.via === 'mode'), true);
     for (const m of ['Cash', 'UPI', 'UPI - Google Pay', 'PhonePe', 'NEFT', 'IMPS', 'RTGS', 'Net Banking', 'Auto Debit', 'EMI', 'Cheque', 'Bank Transfer', ' upi '])
       assert.equal(app.isGenericMode(m), true, m);
-    for (const m of ['RBL Credit Card', 'SBI Debit Card', 'ICICI Credit Card', 'American Express']) assert.equal(app.isGenericMode(m), false, m);
+    for (const m of ['RBL Credit Card', 'SBI Debit Card', 'ICICI Credit Card', 'American Express', 'Amazon Pay ICICI Credit Card']) assert.equal(app.isGenericMode(m), false, m);
+    for (const m of ['Amazon Pay', 'CRED', 'Credit Card', 'Debit Card']) assert.equal(app.isGenericMode(m), true, m);   // don't say which bank
   });
-  test('precedence: Account Used, then an account picked in the old duplicate column, then a linked mode', () => {
+  test('precedence: an account picked in the old duplicate column, then Account Used, then a linked mode', () => {
     const app = loadApp();
     const L = [{ name: 'SBI' }, { name: 'RBL CC', modes: ['RBL Credit Card'] }, { name: 'HDFC' }];
     const d = { variable: [
-      r('1', 'Paid', 'SBI', { paymentMode: 'RBL Credit Card', paymentAccount: 'HDFC' }),   // Account Used wins
-      r('2', 'Paid', '', { paymentMode: 'RBL Credit Card', paymentAccount: 'HDFC' }),      // old column next
+      r('1', 'Paid', 'SBI', { paymentMode: 'RBL Credit Card', paymentAccount: 'HDFC' }),   // chosen for the Accounts tab: wins
+      r('2', 'Paid', 'SBI', { paymentMode: 'RBL Credit Card' }),                           // Account Used next
       r('4', 'Paid', '', { paymentMode: 'RBL Credit Card' }),                              // linked mode last
     ] };
-    assert.deepEqual(T(app.accountTotals(d, L)), { 'RBL CC': 400, HDFC: 200, SBI: 100 });
+    assert.deepEqual(T(app.accountTotals(d, L)), { 'RBL CC': 400, SBI: 200, HDFC: 100 });
+    // the cell shows exactly what counts
+    assert.equal(app.fieldValue(d.variable[0], 'accountUsed'), 'HDFC');
+    assert.equal(app.fieldValue(d.variable[1], 'accountUsed'), 'SBI');
   });
   test('an account chosen in the old "Payment Account" column is shown and carried as Account Used, without rewriting the row', () => {
     const app = loadApp();
     const row = { accountUsed: '', paymentAccount: 'SBI CC' };
     assert.equal(app.fieldValue(row, 'accountUsed'), 'SBI CC');
-    assert.equal(app.fieldValue({ accountUsed: 'RBL' , paymentAccount: 'SBI CC' }, 'accountUsed'), 'RBL');
+    assert.equal(app.fieldValue({ accountUsed: 'RBL', paymentAccount: 'SBI CC' }, 'accountUsed'), 'SBI CC');   // the newer, explicit choice
     assert.equal(app.fieldValue({ paymentMode: 'UPI' }, 'paymentMode'), 'UPI');
     assert.equal(app.accountUsedOf(row), 'SBI CC');
     assert.deepEqual(row, { accountUsed: '', paymentAccount: 'SBI CC' });          // read only

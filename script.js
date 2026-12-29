@@ -2791,10 +2791,10 @@ function accountResolver(list = plan.accounts || []) {
   return name => m.get(accountKey(name)) || null;
 }
 // Which account paid an expense row — one source of truth, decided here and nowhere else:
-//   1. the row's own "Account Used" (the column every expense table has);
-//   2. else an account picked in the short-lived duplicate "Payment Account" column (V2-20,
-//      replaced by Account Used; still read so nothing chosen there is lost — the row's own value
-//      is used and its file is not changed until you edit that row);
+//   1. an account picked in the short-lived duplicate "Payment Account" column (V2-20/21, now
+//      removed) — it was chosen for this tab, so it wins over an older Account Used on the same
+//      row, and the Account Used cell shows it; the file is unchanged until you edit that row;
+//   2. else the row's own "Account Used" (the column every expense table has);
 //   3. else its Payment Mode, only if YOU linked that exact mode to an account in Manage accounts
 //      (e.g. "RBL Credit Card" → RBL CC). Generic methods (Cash, UPI, NEFT, Auto Debit…) say how
 //      you paid, not from which account, and are never linked;
@@ -2804,11 +2804,13 @@ const GENERIC_MODES = new Set(['cash', 'upi', 'net banking', 'netbanking', 'neft
   'auto debit', 'autodebit', 'emi', 'bank transfer', 'online', 'standing instruction', 'nach', 'ecs', 'wallet', 'card', 'credit card', 'debit card']);
 function isGenericMode(m) {
   const k = accountKey(m);
-  return !k || GENERIC_MODES.has(k) || /^upi\b/.test(k) || /\b(phonepe|phone pe|google pay|gpay|paytm|bhim|amazon pay|cred)\b/.test(k);
+  if (!k || GENERIC_MODES.has(k)) return true;
+  if (/\b(credit|debit) card\b/.test(k)) return false;          // "Amazon Pay ICICI Credit Card" names a card
+  return /^upi\b/.test(k) || /\b(phonepe|phone pe|google pay|gpay|paytm|bhim|amazon pay|cred)\b/.test(k);
 }
-function accountUsedOf(row) { return String(row.accountUsed ?? '').trim() || String(row.paymentAccount ?? '').trim(); }
-// what an account cell shows: the stored Account Used, or the older duplicate column's value
-function fieldValue(row, key) { return key === 'accountUsed' && String(row.accountUsed ?? '').trim() === '' ? (row.paymentAccount ?? row.accountUsed ?? '') : row[key]; }
+function accountUsedOf(row) { return String(row.paymentAccount ?? '').trim() || String(row.accountUsed ?? '').trim(); }
+// what an account cell shows = what counts: an account picked in the old column, else Account Used
+function fieldValue(row, key) { return key === 'accountUsed' && String(row.paymentAccount ?? '').trim() !== '' ? row.paymentAccount : row[key]; }
 // → { name, via: 'account' | 'mode' | '' , mode } — name '' = Unassigned
 function rowAccount(row, modeLinks) {
   const own = accountUsedOf(row);
@@ -3325,13 +3327,16 @@ function linkableModes() {
     }
     out.set(k, m);
   };
+  (plan.accounts || []).forEach(a => (a.modes || []).forEach(m => add(m, null)));   // your stored spelling is kept
   EXPENSE_SECTIONS.forEach(sec => (data[sec] || []).forEach(r => { if (!accountUsedOf(r)) add(r.paymentMode, r); }));
-  (plan.accounts || []).forEach(a => (a.modes || []).forEach(m => add(m, null)));
+  // card modes seen only in earlier months (read for the trend table) can be linked too
+  (history.state === 'ready' ? history.months : []).forEach(m => Object.keys(m.totals?._accounts?.byMode || {}).forEach(x => add(x, null)));
   return [...out.values()];
 }
 function openAccountsModal() {
   planEditGen = planGen;
-  accountsDraft = plan.accounts.map(a => ({ ...a, id: a.id || newAccountId() }));
+  const ids = new Set();   // a hand-edited plan may repeat an id: each account gets its own
+  accountsDraft = plan.accounts.map(a => { const id = a.id && !ids.has(a.id) ? a.id : newAccountId(); ids.add(id); return { ...a, id }; });
   const rows = accountsDraft.length ? accountsDraft : [{ id: newAccountId(), name: '', kind: '' }];
   const resolve = accountResolver(), links = modeLinkMap(accountsDraft);
   const unlisted = accountOptionList().filter(n => !resolve(n));
@@ -3342,7 +3347,7 @@ function openAccountsModal() {
     <button type="button" class="btn btn-secondary btn-sm" onclick="addAccountRow()">${icon('plus')} Add account</button>
     ${unlisted.length ? `<p class="form-hint">Already used in your entries: ${unlisted.map(n => `<button type="button" class="chip-btn" onclick="addAccountRow(this.dataset.name);this.remove()" data-name="${escAttr(n)}">${icon('plus')} ${escHtml(n)}</button>`).join(' ')}</p>` : ''}
     <h3 class="form-subhead">Link Payment Modes</h3>
-    ${modes.length && accountsDraft.length ? `<p class="form-hint">Some entries have no Account Used, but their Payment Mode names a card or bank. Link a mode to count those entries — in every month — for that account. Only links you choose here are used; generic methods like UPI, Cash or NEFT are never linked. Unlinking is instant and changes no file.</p>
+    ${modes.length && accountsDraft.length ? `<p class="form-hint">Some entries have no Account Used, but their Payment Mode names a card or bank. Link a mode to count those entries — in every month — for that account. Only links you choose here are used; generic methods like UPI, Cash or NEFT are never linked. Unlinking is instant and changes no file. Accounts added just now can be linked after you save them.</p>
     <div id="modeLinks">${modes.map(m => { const cur = links.get(accountKey(m.mode)); return `<div class="mode-link-row" data-mode="${escAttr(m.mode)}">
         <span class="mode-link-name"><strong>${escHtml(m.mode)}</strong><span class="td-note">${m.count ? `${m.count} ${m.count === 1 ? 'entry' : 'entries'} this month · ${fmt(m.paidP / 100)} paid${m.openP ? ` · ${fmt(m.openP / 100)} to pay` : ''}` : 'no unassigned entries this month'}</span></span>
         <select class="form-select" aria-label="${escAttr('Account for ' + m.mode)}"><option value="">Not linked</option>${accountsDraft.map(a => `<option value="${escAttr(a.id)}"${cur && cur.id === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</select>
@@ -3386,6 +3391,7 @@ async function saveAccounts() {
     if (!name) return;
     if (name.length > 40) { problems.push(`${name.slice(0, 20)}…: name is too long`); return; }
     if (/[\u0000-\u001f<>]/.test(name)) { problems.push(`${name}: use letters, numbers and simple punctuation`); return; }
+    if (accountKey(name) === 'unassigned') { problems.push(`"${name}" is reserved for expenses with no account`); return; }
     const id = row.dataset.id || newAccountId(), prev = accountsDraft.find(a => a.id === id), k = accountKey(name);
     // a rename keeps the old name (and any earlier ones) so saved expenses still count here
     const aliases = [];
