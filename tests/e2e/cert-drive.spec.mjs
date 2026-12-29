@@ -638,3 +638,19 @@ test('CERT-DRIVE-4c an id-less staged row is carried once even after the previou
   expect(await page.evaluate(() => data.variable.filter(r => r.source === 'Gym').length)).toBe(1);
   expect(drive.content(MARCH).variable.filter(r => r.source === 'Gym')).toHaveLength(1);
 });
+
+// Mutation check CERT-N2 was missed by CERT-DRIVE-5c: there the Migrated row comes first, which any
+// order gives right. Here the staged copy comes FIRST in the file — only "settled rows keep their
+// ids first" gives the copy its own id; otherwise it takes g1, matches the received g1 and is lost.
+test('CERT-DRIVE-5d a staged copy listed BEFORE the already-Migrated original is still carried as a new entry', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(FEB, febStaged([
+    { _id: 'g1', sno: 1, source: 'Gym', amount: '900', targetSection: 'Variable', status: 'Staged' },
+    { _id: 'g1', sno: 2, source: 'Gym', amount: '900', targetSection: 'Variable', status: 'Migrated' }]));
+  drive.put(MARCH, { ...month('March', { income: INCOME }), _carriedSourceIds: ['g1'],
+    variable: [{ _id: 'variable_1', sno: 1, source: 'Gym', amount: '900', status: 'Pending', _carriedFromId: 'g1' }] });
+  await app.open(); await fastRetry(page); await app.signIn(); await app.waitLoaded();
+  await expect.poll(() => drive.content(FEB).nextmonth.map(r => r.status)).toEqual(['Migrated', 'Migrated']);
+  expect(drive.content(FEB).nextmonth.map(r => r._id)).toEqual(['g1_2', 'g1']);   // the original keeps g1
+  expect(drive.content(MARCH).variable.map(r => [r.source, r.amount])).toEqual([['Gym', '900'], ['Gym', '900']]);
+});
