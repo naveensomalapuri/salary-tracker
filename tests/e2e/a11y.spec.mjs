@@ -63,6 +63,8 @@ test('a11y: WCAG 2.1 AA scan of all main screens (light + dark)', async ({ page,
     else await page.locator('.row-card').first().locator('summary').click();
     await scan(page, `${theme}/variable`, findings);
     await app.tab('Lending');    await scan(page, `${theme}/lending`, findings);
+    await app.tab('Accounts');   await page.locator('.acct-card summary').first().click();
+    await scan(page, `${theme}/accounts`, findings);
     await app.tab('Variable');
     await page.getByRole('button', { name: /Add Entry/ }).click();
     await page.locator('#addRowModal').getByRole('button', { name: 'Add', exact: true }).click();

@@ -1381,3 +1381,58 @@ html { scroll-padding-top:164px; scroll-padding-bottom:88px; }
   .stat-card.balance .stat-value.len-l.len-l   { font-size:var(--fs-xl); }
   .stat-card.balance .stat-value.len-xl.len-xl { font-size:var(--fs-lg); }
 }
+
+/* ── Accounts tab (V2-20): consolidated expense totals per card / bank account ── */
+.acct-recon { display:grid; gap:var(--sp-1); }
+.acct-recon-row { display:flex; justify-content:space-between; align-items:baseline; gap:var(--sp-3); flex-wrap:wrap; }
+.acct-recon-row strong { font-size:var(--fs-lg); }
+.acct-recon-row.muted { color:var(--muted); font-size:var(--fs-sm); }
+.acct-check { display:inline-flex; align-items:center; gap:var(--sp-1); color:var(--success); font-weight:var(--fw-semibold, 600); }
+.acct-recon.is-alert .acct-check { color:var(--danger); }
+.acct-check .ico { width:16px; height:16px; }
+.acct-list { display:grid; gap:var(--sp-2); margin:var(--sp-3) 0; }
+.acct-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg, 12px); overflow:hidden; }
+.acct-card[open] { border-color:var(--border-blue); box-shadow:0 0 0 1px var(--border-blue); }
+.acct-card > summary { list-style:none; cursor:pointer; display:grid; grid-template-columns:1fr auto 20px; align-items:center; gap:var(--sp-3);
+  padding:var(--sp-3) var(--sp-4); min-height:56px; }
+.acct-card > summary::-webkit-details-marker { display:none; }
+.acct-card > summary:hover { background:var(--surface2); }
+.acct-card > summary:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
+.acct-head { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap; min-width:0; }
+.acct-name { font-weight:var(--fw-semibold, 600); color:var(--text); overflow-wrap:anywhere; }
+.acct-kind { font-size:var(--fs-2xs); font-weight:var(--fw-semibold, 600); padding:2px 8px; border-radius:999px; white-space:nowrap; }
+.kind-credit { background:var(--special-bg); color:var(--special); }
+.kind-bank   { background:var(--info-bg); color:var(--info); }
+.kind-cash   { background:var(--success-bg); color:var(--success); }
+.kind-other, .kind-none { background:var(--neutral-bg); color:var(--text2); }
+.acct-total { display:grid; justify-items:end; text-align:right; }
+.acct-total strong { font-size:var(--fs-lg); color:var(--text); white-space:nowrap; }
+.acct-sub { font-size:var(--fs-xs); color:var(--muted); }
+.acct-chev { width:18px; height:18px; color:var(--muted); transition:transform var(--dur) var(--ease); }
+.acct-card[open] .acct-chev { transform:rotate(90deg); }
+.acct-card.is-unassigned { background:var(--surface2); border-style:dashed; }
+.acct-body { border-top:1px solid var(--border-soft); padding:var(--sp-2) var(--sp-4) var(--sp-3); background:var(--surface2); }
+.acct-group + .acct-group { margin-top:var(--sp-3); }
+.acct-group-head { display:flex; justify-content:space-between; gap:var(--sp-2); font-size:var(--fs-sm); font-weight:var(--fw-semibold, 600); color:var(--text2);
+  padding:var(--sp-2) 0 var(--sp-1); border-bottom:1px solid var(--border-soft); }
+.acct-entries { list-style:none; margin:0; padding:0; }
+.acct-entry { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); padding:var(--sp-2) 0; border-bottom:1px solid var(--border-soft); }
+.acct-entry:last-child { border-bottom:none; }
+.acct-entry-main { display:grid; min-width:0; }
+.acct-entry-name { color:var(--text); overflow-wrap:anywhere; }
+.acct-entry-meta { font-size:var(--fs-xs); color:var(--muted); }
+.acct-entry-side { display:flex; align-items:center; gap:var(--sp-2); white-space:nowrap; }
+.acct-status { font-size:var(--fs-2xs); padding:2px 8px; border-radius:999px; }
+.acct-trend td:first-child, .acct-trend th:first-child { text-align:left; }
+.acct-trend tr.total td { font-weight:var(--fw-semibold, 600); border-top:2px solid var(--border); }
+.acct-trend tr.muted td { color:var(--muted); }
+.account-row { display:grid; grid-template-columns:1fr 150px 44px; gap:var(--sp-2); margin-bottom:var(--sp-2); }
+.chip-btn { display:inline-flex; align-items:center; gap:4px; min-height:32px; padding:0 10px; margin:2px 2px 0 0; border:1px solid var(--border-blue);
+  border-radius:999px; background:var(--surface-blue); color:var(--primary); font-size:var(--fs-xs); cursor:pointer; }
+.chip-btn .ico { width:14px; height:14px; }
+@media (max-width:480px) {
+  .account-row { grid-template-columns:1fr 112px 44px; }
+  .acct-card > summary { grid-template-columns:1fr auto 16px; gap:var(--sp-2); padding:var(--sp-3); }
+  .acct-entry { align-items:flex-start; }
+  .acct-entry-side { flex-direction:column; align-items:flex-end; gap:2px; }
+}

@@ -62,3 +62,16 @@ Not implemented anywhere in the code (no basic/gross/net salary derivation, PF, 
 - **V2-01 … V2-10:** budget vs actual, savings goals, trends and insights. The definitions are in [V2_ANALYTICS_SPEC.md](V2_ANALYTICS_SPEC.md),
   and they are tested by tests/unit/v2-analytics.test.mjs and tests/e2e/v2-insights.spec.mjs. All V2 formulas reuse F-01 … F-31.
   They change none of them.
+
+
+## V2-20 Account-wise consolidated expense totals (added 2026-12-29, owner requirement)
+
+| ID | Name | Code | Definition | Eligibility | Precision | Tests | Status |
+|---|---|---|---|---|---|---|---|
+| F-40 | Account total (paid) | `accountTotals` → `g.paidP` | Σ amount of rows in Fixed, Semi Fixed, Variable, Unexpected whose Payment Account matches the account (trimmed, spaces collapsed, case-insensitive) and whose Card Bill / Transfer To is blank | status Paid (case-insensitive), exactly as F-07 | integer paise (`toPaise`) | unit V2-20 ×7 incl. 300-month BigInt oracle; e2e ACC-01…07 | PASS |
+| F-41 | Account still to pay | `g.openP` | same rows, status Pending or Delayed | as F-08/F-09 | integer paise | unit, ACC-01 | PASS |
+| F-42 | Unassigned | group with blank Payment Account | same as F-40 for rows with no account | as F-40 | integer paise | unit, ACC-01/02/04 | PASS |
+| F-43 | Card bills & transfers | `transfers.paidP` | rows with a Card Bill / Transfer To; excluded from every account total, shown separately; credited to the target as "bill payments received" (informational) | Paid | integer paise | unit, ACC-07 | PASS |
+| F-44 | Reconciliation | `renderAccounts` | Σ F-40 over all accounts incl. Unassigned + F-43 = F-07 Expenses Paid (exact, in paise); Σ F-41 + open transfers = Pending + Delayed expenses | — | exact | unit (hand vector + 300 random months), ACC-01/02/07 | PASS |
+
+No existing definition changed: F-07 (Expenses Paid) and every Dashboard figure are computed exactly as before. Income, savings, lending and Next Month rows are not expenses and are never counted. Whether the Dashboard should also exclude card bills/transfers from Expenses Paid is a separate owner decision (it would change F-07).

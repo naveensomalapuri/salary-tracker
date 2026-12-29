@@ -1,0 +1,31 @@
+# V2-20: Account-wise consolidated expense totals
+
+**Owner requirement (2026-12-29):** for each bank account or credit card, one total that combines the expenses from all existing expense tables.
+
+## Expense records
+The app's existing expense rule (`computeTotals`, F-07…F-09) uses four sections: **Fixed, Semi Fixed, Variable and Unexpected**.
+- **Paid** counts as spent.
+- **Pending** and **Delayed** count as still to pay.
+- Any other status is not an expense.
+
+Income, Savings, Lending and Next Month are not expenses. Next Month rows only become expenses when carried into a section, and they keep their account when carried.
+
+## Data (backward compatible)
+| Where | Change |
+|---|---|
+| Month file rows (4 expense sections + Next Month) | **Optional** `paymentAccount` (string). Expense sections also get an optional `transferTo` (string). Missing = Unassigned / not a transfer. Rows the user doesn't edit are written back exactly as they were, with no new keys. |
+| `Salary_Tracker_Plan.json` | **Optional** `accounts: [{ name, kind }]`. `kind` is one of Credit card, Bank account, Cash / wallet, Other. Older plan files have none. Saved through the existing plan-file path: queued, revision-checked, never retried, refused if changed elsewhere. |
+| `master.json` | No format change. "Also add to Master" already copies structural fields, so a recurring row keeps its account in future months. |
+
+## Rules
+- **Account matching:** an account's rows are matched by name, trimmed, with spaces collapsed and case ignored. So `SBI CC`, `sbi cc ` and `SBI  CC` are the same account.
+- **Names not in your list:** a name that isn't in your account list still gets its own total, labelled "Not in your list". It is never merged into another account.
+- **Card bills and transfers:** a row with **Card Bill / Transfer To** pays off another account, for example the SBI CC bill paid from SBI Savings. That row is listed separately and excluded from every account total, so card purchases are not counted twice. The Dashboard is unchanged.
+- **Reconciliation, shown on the tab:**
+  - Σ accounts (incl. Unassigned) + card bills/transfers = Expenses Paid. This is exact, in paise.
+  - If it ever didn't match, the tab would say so.
+- **Derived, never stored:** totals are recomputed from the rows on every render, so edits, account changes, deletes and month switches are reflected immediately.
+- **Multi-month:** the open month plus up to 5 earlier months, read-only from the month files. This reuses the Insights history read, which needs no extra permission and never writes.
+
+## Not in scope (by the owner's direction)
+Bank balances, statement reconciliation, interest or credit limits.

@@ -85,6 +85,8 @@ const CANONICAL_SCHEMAS = {
     { key:'totalLoanAmount', label:'Total Loan Amount (₹)',type:'number' },
     { key:'category',        label:'Category',            type:'text' },
     { key:'paymentMode',     label:'Payment Mode',        type:'select', opts:[] },
+    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
+    { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'dateToPay',       label:'Date To Pay',         type:'text' },
     { key:'dateStart',       label:'Date Start',          type:'date' },
     { key:'dateEnd',         label:'Date End',            type:'date' },
@@ -101,6 +103,8 @@ const CANONICAL_SCHEMAS = {
     { key:'loanNumber',    label:'Loan Number',        type:'text' },
     { key:'category',      label:'Category',           type:'text' },
     { key:'paymentMode',   label:'Payment Mode',       type:'select', opts:[] },
+    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
+    { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'dateToPay',     label:'Date To Pay',        type:'text' },
     { key:'dateStart',     label:'Date Start',         type:'date' },
     { key:'dateEnd',       label:'Date End',           type:'date' },
@@ -119,6 +123,8 @@ const CANONICAL_SCHEMAS = {
     { key:'subcategory', label:'Subcategory',   type:'text' },
     { key:'paymentMode', label:'Payment Mode',  type:'select', opts:[] },
     { key:'accountUsed', label:'Account Used',  type:'select', opts:[] },
+    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
+    { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
     { key:'month',       label:'Month',         type:'text' },
@@ -133,6 +139,8 @@ const CANONICAL_SCHEMAS = {
     { key:'subcategory', label:'Subcategory',   type:'text' },
     { key:'paymentMode', label:'Payment Mode',  type:'select', opts:[] },
     { key:'accountUsed', label:'Account Used',  type:'select', opts:[] },
+    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
+    { key:'transferTo',     label:'Card Bill / Transfer To', type:'select', opts:[] },
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
     { key:'month',       label:'Month',         type:'text' },
@@ -162,6 +170,7 @@ const CANONICAL_SCHEMAS = {
     { key:'category',      label:'Category',      type:'text' },
     { key:'paymentMode',   label:'Payment Mode',  type:'select', opts:[] },
     { key:'accountUsed',   label:'Account Used',  type:'select', opts:[] },
+    { key:'paymentAccount', label:'Payment Account', type:'select', opts:[] },
     { key:'description',   label:'Description',   type:'textarea' },
     { key:'amount',        label:'Amount (₹)',    type:'number' },
     { key:'targetSection', label:'Apply To',      type:'select', opts:['Variable','Unexpected','Fixed','Semi Fixed'] },
@@ -265,6 +274,7 @@ const ICONS = {
   save:        '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
   chevronLeft: '<path d="m15 18-6-6 6-6"/>',
   chevronRight:'<path d="m9 18 6-6-6-6"/>',
+  repeat:      '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
   alignLeft:   '<path d="M15 12H3"/><path d="M17 18H3"/><path d="M21 6H3"/>',
   checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   alertCircle: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
@@ -805,6 +815,7 @@ async function migrateFromPreviousMonth(prev) {
         category:       src.category || '',
         paymentMode:    src.paymentMode || '',
         accountUsed:    src.accountUsed || '',
+        paymentAccount: src.paymentAccount || '',
         amount:         src.amount || '',
         status:         'Pending',
         remarks:        src.remarks || '',
@@ -1495,14 +1506,17 @@ function revealActiveTab() {
 }
 function switchTab(tab) {
   currentTab = tab;
-  const tabs = ['dashboard','insights','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
+  const tabs = ['dashboard','insights','accounts','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
   document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',tabs[i]===tab));
   revealActiveTab();
   const c = document.getElementById('content');
   const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
                   nextmonth:'Next Month'};
-  if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c); else renderSheet(c, tab, titles[tab]);
+  // the account list feeds the Payment Account dropdowns: read it (read-only) once a month is open
+  if (currentFileId && planState === 'idle' && [...EXPENSE_SECTIONS, 'nextmonth'].includes(tab)) loadPlan();
+  if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c);
+  else if (tab==='accounts') renderAccounts(c); else renderSheet(c, tab, titles[tab]);
 }
 
 // Single source of truth for every number on the dashboard and in the Excel export.
@@ -2005,7 +2019,7 @@ function cardDetailsHtml(key, row) {
 // <option>s for a select cell. A stored value that isn't in the list (e.g. "paid" typed in
 // master.json) is kept as an extra option so the cell shows what is really saved.
 function selectOptions(col, current) {
-  const opts = col.opts || [];
+  const opts = colOpts(col);
   const cur  = String(current ?? '');
   const extra = cur !== '' && !opts.includes(cur) ? [cur] : [];
   return `<option value="">—</option>` + [...extra, ...opts]
@@ -2493,7 +2507,7 @@ function showAddRow(key, title) {
         let preset = '';
         if (key === 'nextmonth' && col.key === 'status')        preset = 'Staged';
         if (key === 'nextmonth' && col.key === 'targetSection') preset = 'Variable';
-        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${(col.opts||[]).map(o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
+        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${colOpts(col).map(o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
       }
       else if (col.type==='date')     input = `<input type="date" class="form-input" name="${col.key}">`;
       else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off">`;
@@ -2617,7 +2631,7 @@ async function syncAddToMasterNow(key, newRow) {
 // their format: an older version of the app open elsewhere can't drop them.
 const PLAN_FILE = 'Salary_Tracker_Plan.json';
 const SECTION_LABELS = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
-function emptyPlan() { return { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [] }; }
+function emptyPlan() { return { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [] }; }
 let plan = emptyPlan();
 let planFile = null;            // { id, rev, modified } of PLAN_FILE, null while it doesn't exist
 let planState = 'idle';         // idle | loading | ready | error
@@ -2643,6 +2657,7 @@ function planShapeError(obj) {
   if (b.sections != null && (typeof b.sections !== 'object' || Array.isArray(b.sections))) return '"budgets.sections" must be an object';
   if (b.categories != null && (!Array.isArray(b.categories) || b.categories.some(c => !c || typeof c !== 'object' || typeof c.name !== 'string'))) return '"budgets.categories" must be a list of { name, limit }';
   if (obj.goals != null && (!Array.isArray(obj.goals) || obj.goals.some(g => !g || typeof g !== 'object' || typeof g.name !== 'string'))) return '"goals" must be a list of { name, target, … }';
+  if (obj.accounts != null && (!Array.isArray(obj.accounts) || obj.accounts.some(a => !a || typeof a !== 'object' || typeof a.name !== 'string'))) return '"accounts" must be a list of { name, kind }';
   return '';
 }
 function normalisePlan(obj) {
@@ -2650,7 +2665,8 @@ function normalisePlan(obj) {
   obj = Object.fromEntries(Object.entries(obj).filter(([k]) => !UNSAFE_KEYS.includes(k)));
   return { ...obj, _schema: obj._schema || 1,
     budgets: { ...b, sections: { ...(b.sections || {}) }, categories: [...(b.categories || [])] },
-    goals: goalsWithIds(obj.goals || []) };
+    goals: goalsWithIds(obj.goals || []),
+    accounts: (obj.accounts || []).map(a => ({ ...a })) };
 }
 // Every goal needs an id that is unique and the same on every read (editors find goals by id).
 // Goals added by hand get one from their name, so a re-read gives the same id; duplicates get a suffix.
@@ -2702,7 +2718,7 @@ async function loadPlan(force = false) {
     if (my !== planLoadSeq) return;
     planState = 'error'; planError = e.message;
   }
-  if (currentTab === 'insights') switchTab('insights');
+  if (currentTab === 'insights' || currentTab === 'accounts') switchTab(currentTab);
 }
 // Writes go one at a time, are never retried, and never replace a plan saved elsewhere since we read it
 let planQueue = Promise.resolve();
@@ -2746,6 +2762,73 @@ async function savePlanNow(next, base) {
     planFile = { id: res.id, rev: revOf(res), modified: res.modifiedTime || null };
   }
   plan = normalisePlan(body); planGen++;   // a write queued behind this one was made against the old plan
+}
+
+// ── Account-wise expense totals (V2-20) ──
+// Each expense row (Fixed, Semi Fixed, Variable, Unexpected) may name a Payment Account.
+// An account's total is the sum of the eligible expense rows assigned to it across those four
+// tables, under the Dashboard's own rules: Paid = spent; Pending + Delayed = still to pay; any
+// other status is not an expense (exactly like computeTotals). Rows with no account are
+// "Unassigned". A row marked "Card Bill / Transfer To" pays off another account (e.g. the SBI CC
+// bill paid from SBI Savings): it is listed separately and NOT added to any account's spending,
+// so card purchases are not counted twice. Nothing is stored: totals are derived from the rows
+// every time, so edits, account changes and deletes are reflected immediately.
+const ACCOUNT_KINDS = ['Credit card', 'Bank account', 'Cash / wallet', 'Other'];
+const ACCOUNT_FIELDS = ['paymentAccount', 'transferTo'];
+function accountKey(v) { return String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+// Account names for the dropdowns: your account list first, then names already used in this
+// month or in master.json (so an older or hand-typed name is never lost from the list)
+function accountOptionList(extra = []) {
+  const seen = new Set(), out = [];
+  const add = n => { const v = String(n ?? '').trim(), k = accountKey(v); if (k && !seen.has(k)) { seen.add(k); out.push(v); } };
+  (plan.accounts || []).forEach(a => add(a.name));
+  [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => ACCOUNT_FIELDS.forEach(f => add(r[f]))));
+  extra.forEach(add);
+  return out;
+}
+function colOpts(col) {
+  return ACCOUNT_FIELDS.includes(col.key) ? accountOptionList(col.opts || []) : (col.opts || []);
+}
+function accountTotals(d = data, list = plan.accounts || []) {
+  const groups = new Map();
+  const group = name => {
+    const k = accountKey(name);
+    if (!groups.has(k)) {
+      const a = list.find(x => accountKey(x.name) === k);
+      groups.set(k, { key: k, name: k ? (a ? a.name : String(name).trim()) : 'Unassigned', kind: a ? (a.kind || '') : '',
+        listed: !!a, unassigned: !k, paidP: 0, openP: 0, receivedP: 0, count: 0, rows: [] });
+    }
+    return groups.get(k);
+  };
+  list.forEach(a => group(a.name));                 // listed accounts show even at ₹0
+  const transfers = { paidP: 0, openP: 0, rows: [] };
+  let paidP = 0, openP = 0;
+  EXPENSE_SECTIONS.forEach(section => (d[section] || []).forEach(row => {
+    const paid = sameText(row.status, 'Paid');
+    if (!paid && !sameText(row.status, 'Pending') && !sameText(row.status, 'Delayed')) return;
+    const p = toPaise(row.amount);
+    if (paid) paidP += p; else openP += p;
+    const entry = { section, row, p, paid };
+    if (accountKey(row.transferTo)) {               // a card bill / transfer: not spending
+      if (paid) { transfers.paidP += p; group(row.transferTo).receivedP += p; } else transfers.openP += p;
+      transfers.rows.push(entry);
+      return;
+    }
+    const g = group(row.paymentAccount);
+    if (paid) g.paidP += p; else g.openP += p;
+    g.count++; g.rows.push(entry);
+  }));
+  const accounts = [...groups.values()]
+    .filter(g => !g.unassigned || g.count > 0)
+    .sort((a, b) => (a.unassigned - b.unassigned) || (b.paidP - a.paidP) || (b.openP - a.openP) || a.name.localeCompare(b.name));
+  return { accounts, transfers, paidP, openP };
+}
+// Paid total per account key for one month (trend table); `names` remembers how each was written
+function accountMonthSummary(d) {
+  const r = accountTotals(d, []);
+  const out = { byKey: {}, names: {}, transfersP: r.transfers.paidP, paidP: r.paidP };
+  r.accounts.forEach(g => { out.byKey[g.key] = g.paidP; out.names[g.key] = g.name; });
+  return out;
 }
 
 // ── Budget vs actual (V2-01…V2-04) ──
@@ -2860,7 +2943,9 @@ async function loadHistory(force = false) {
         const obj = JSON.parse(await driveDownloadText(f.id, f.name));
         if (stale()) return;                                     // signed out / month switched: stop reading
         if (masterShapeError(obj)) continue;                     // an unreadable month is left out, not guessed
-        totals = computeTotals(monthDataFrom(obj));
+        const md = monthDataFrom(obj);
+        totals = computeTotals(md);
+        totals._accounts = accountMonthSummary(md);
         historyCache.set(ck, totals);
       }
       if (stale()) return;                                       // month switched meanwhile
@@ -2872,7 +2957,7 @@ async function loadHistory(force = false) {
     if (stale()) return;
     history = { key, state: 'error', months: [], error: e.message };
   }
-  if (currentTab === 'insights') switchTab('insights');
+  if (currentTab === 'insights' || currentTab === 'accounts') switchTab(currentTab);
 }
 
 // ── Insights (V2-10): fixed rules over this month, the previous month, budgets and history ──
@@ -3031,6 +3116,147 @@ function renderInsights(c) {
   c.innerHTML = noFileCardHtml() + insightsHtml + `<div class="dash-cols"><div class="dash-col">${trendHtml}</div><div class="dash-col">${budgetHtml}${goalsHtml}</div></div>`
     + `<p class="panel-note plan-note">${icon('info')} Budgets and goals are saved in <code>${PLAN_FILE}</code> in your Drive folder — separate from your month files.</p>`;
 }
+// ── Accounts tab (V2-20) ──
+const SECTION_ORDER_LABELS = { fixed: 'Fixed Expenses', semifixed: 'Semi Fixed Expenses', variable: 'Variable Expenses', unexpected: 'Unexpected Expenses' };
+function kindClass(kind) {
+  const k = String(kind || '').toLowerCase();
+  return k.startsWith('credit') ? 'kind-credit' : k.startsWith('bank') ? 'kind-bank' : k.startsWith('cash') ? 'kind-cash' : 'kind-other';
+}
+function acctRowDate(r) { return r.date || r.datePaid || (r.dateToPay ? 'due ' + r.dateToPay : ''); }
+function acctEntryHtml(e) {
+  const r = e.row, st = String(r.status || '');
+  const to = accountKey(r.transferTo) ? ` <span class="td-note">→ ${escHtml(String(r.transferTo).trim())}</span>` : '';
+  return `<li class="acct-entry">
+      <span class="acct-entry-main"><span class="acct-entry-name">${escHtml(r.source || r.category || '—')}</span>${to}
+        <span class="acct-entry-meta">${escHtml([acctRowDate(r), r.category].filter(Boolean).join(' · '))}</span></span>
+      <span class="acct-entry-side"><span class="acct-status status-${statusSlug(st)}">${escHtml(st)}</span><strong class="num">${fmt(e.p / 100)}</strong></span>
+    </li>`;
+}
+function acctSectionsHtml(rows) {
+  return EXPENSE_SECTIONS.filter(k => rows.some(e => e.section === k)).map(k => {
+    const list = rows.filter(e => e.section === k);
+    const paid = list.filter(e => e.paid).reduce((s, e) => s + e.p, 0), open = list.filter(e => !e.paid).reduce((s, e) => s + e.p, 0);
+    return `<div class="acct-group">
+        <div class="acct-group-head"><span>${SECTION_ORDER_LABELS[k]}</span><span class="num">${fmt(paid / 100)}${open ? ` <span class="td-note">+ ${fmt(open / 100)} to pay</span>` : ''}</span></div>
+        <ul class="acct-entries">${list.map(acctEntryHtml).join('')}</ul>
+      </div>`;
+  }).join('');
+}
+function renderAccounts(c) {
+  if (!currentFileId) { c.innerHTML = noFileCardHtml() + `<div class="empty-state">${icon('wallet')}<p>Open a month to see totals by account.</p></div>`; return; }
+  if (planState === 'idle' || (planState === 'ready' && planFolder !== DEST_FOLDER_ID)) loadPlan();
+  if (history.key !== historyKey() || history.state === 'idle') loadHistory();
+  const t = computeTotals();
+  const r = accountTotals();
+  const label = `${MONTHS[currentMonth.month]} ${currentMonth.year}`;
+  const sumAcc = r.accounts.reduce((s, g) => s + g.paidP, 0);
+  const reconciles = sumAcc + r.transfers.paidP === paiseOf(t.expPaid) && r.paidP === paiseOf(t.expPaid);
+  const listed = r.accounts.filter(g => !g.unassigned);
+
+  const recon = `<div class="dash-panel acct-recon${reconciles ? '' : ' is-alert'}">
+      <div class="acct-recon-row"><span>Expenses paid in ${escHtml(label)}</span><strong class="num">${fmt(t.expPaid)}</strong></div>
+      <div class="acct-recon-row muted"><span>= accounts ${fmt(sumAcc / 100)}${r.transfers.paidP ? ` + card bills &amp; transfers ${fmt(r.transfers.paidP / 100)}` : ''}</span>
+        <span class="acct-check">${icon(reconciles ? 'checkCircle' : 'alertCircle')} ${reconciles ? 'Matches the Dashboard' : 'Does not match — please report this'}</span></div>
+      ${t.expPending || t.expDelayed ? `<div class="acct-recon-row muted"><span>Still to pay (pending + delayed)</span><span class="num">${fmt(addMoney(t.expPending, t.expDelayed))}</span></div>` : ''}
+    </div>`;
+
+  const cards = r.accounts.map(g => `
+      <details class="acct-card${g.unassigned ? ' is-unassigned' : ''}">
+        <summary>
+          <span class="acct-head"><span class="acct-name">${escHtml(g.name)}</span>
+            ${g.unassigned ? '<span class="acct-kind kind-none">No account</span>' : g.kind ? `<span class="acct-kind ${kindClass(g.kind)}">${escHtml(g.kind)}</span>` : (g.listed ? '' : '<span class="acct-kind kind-none">Not in your list</span>')}</span>
+          <span class="acct-total"><strong class="num">${fmt(g.paidP / 100)}</strong><span class="acct-sub">${g.count} ${g.count === 1 ? 'entry' : 'entries'}${g.openP ? ` · + ${fmt(g.openP / 100)} to pay` : ''}</span></span>
+          ${icon('chevronRight', 'acct-chev')}
+        </summary>
+        <div class="acct-body">
+          ${g.unassigned ? '<p class="panel-note">Expenses without a Payment Account — usually older entries. Choose an account in the expense tables to move them.</p>' : ''}
+          ${g.receivedP ? `<p class="panel-note">${icon('checkCircle')} Bill payments to this account this month: <strong>${fmt(g.receivedP / 100)}</strong> (not counted as spending)</p>` : ''}
+          ${g.rows.length ? acctSectionsHtml(g.rows) : '<p class="panel-note">No expenses on this account this month.</p>'}
+        </div>
+      </details>`).join('');
+
+  const transfersHtml = r.transfers.rows.length ? `${sectionHead('repeat', 'Card bills & transfers', 'not counted as spending')}
+    <div class="dash-panel">
+      <p class="panel-note">These rows pay off another account (for example a credit card bill). The purchases themselves are already counted on the card, so these are kept out of every account total. The Dashboard's Expenses Paid still includes them, as before.</p>
+      <ul class="acct-entries">${r.transfers.rows.map(e => acctEntryHtml(e)).join('')}</ul>
+      <div class="acct-group-head"><span>Total</span><span class="num">${fmt(r.transfers.paidP / 100)}${r.transfers.openP ? ` <span class="td-note">+ ${fmt(r.transfers.openP / 100)} to pay</span>` : ''}</span></div>
+    </div>` : '';
+
+  c.innerHTML = `${sectionHead('wallet', 'Expenses by account', label)}
+    ${recon}
+    ${planState === 'loading' ? `<p class="panel-note">${icon('clock')} Reading your account list from Drive…</p>` : ''}
+    ${planState === 'error' ? `<p class="panel-note is-alert">${icon('alertCircle')} Couldn't read your account list: ${escHtml(planError)} <button type="button" class="btn btn-secondary btn-sm" onclick="planState='idle';loadPlan()">Retry</button></p>` : ''}
+    <div class="acct-list">${cards || '<p class="panel-note">No expenses this month yet.</p>'}</div>
+    ${!listed.length && planState === 'ready' ? `<p class="panel-note">Add your cards and bank accounts, then pick one in each expense's <strong>Payment Account</strong> column.</p>` : ''}
+    ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openAccountsModal()">${icon('edit')} Manage accounts</button>` : ''}
+    ${transfersHtml}
+    ${accountTrendHtml()}
+    <p class="panel-note">Totals follow the Dashboard's rules: <strong>Paid</strong> counts as spent; Pending and Delayed are still to pay. Income, savings, lending and Next Month are not expenses. ${hasChanges ? 'Includes unsaved changes.' : ''}</p>`;
+}
+// Paid per account for the open month and up to 5 earlier months (read from Drive, never changed)
+function accountTrendHtml() {
+  const live = { label: `${MONTHS[currentMonth.month].slice(0, 3)} ${String(currentMonth.year).slice(2)}`, s: accountMonthSummary(data), live: true };
+  const past = (history.state === 'ready' ? history.months : []).slice(-5)
+    .filter(m => m.totals && m.totals._accounts)
+    .map(m => ({ label: `${m.short} ${String(m.year).slice(2)}`, s: m.totals._accounts }));
+  const months = [...past, live];
+  const head = sectionHead('chartBar', 'Month by month', 'paid, per account');
+  if (months.length < 2) return `${head}<div class="dash-panel"><p class="panel-note">${history.state === 'loading' ? `${icon('clock')} Reading earlier months from Drive…` : 'Earlier months appear here once there is more than one month file.'}</p></div>`;
+  const names = {};
+  (plan.accounts || []).forEach(a => { names[accountKey(a.name)] = a.name; });
+  months.forEach(m => Object.entries(m.s.names).forEach(([k, n]) => { if (!(k in names)) names[k] = n; }));
+  const keys = Object.keys(names).filter(k => months.some(m => m.s.byKey[k]))
+    .sort((a, b) => (a === '') - (b === '') || months.reduce((s, m) => s + (m.s.byKey[b] || 0) - (m.s.byKey[a] || 0), 0));
+  const cell = v => `<td class="num">${v ? fmt(v / 100) : '—'}</td>`;
+  return `${head}<div class="dash-panel"><div class="table-scroll"><table class="trend-table acct-trend">
+      <thead><tr><th>Account</th>${months.map(m => `<th class="num">${escHtml(m.label)}${m.live ? '*' : ''}</th>`).join('')}</tr></thead>
+      <tbody>${keys.map(k => `<tr><td>${escHtml(k ? names[k] : 'Unassigned')}</td>${months.map(m => cell(m.s.byKey[k])).join('')}</tr>`).join('')}
+        ${months.some(m => m.s.transfersP) ? `<tr class="muted"><td>Card bills &amp; transfers</td>${months.map(m => cell(m.s.transfersP)).join('')}</tr>` : ''}
+        <tr class="total"><td>Expenses paid</td>${months.map(m => cell(m.s.paidP)).join('')}</tr></tbody></table></div>
+    <p class="panel-note">* open month${hasChanges ? ', including unsaved changes' : ''}. Earlier months are read from Drive and never changed here.</p></div>`;
+}
+function openAccountsModal() {
+  planEditGen = planGen;
+  const rows = plan.accounts.length ? plan.accounts : [{ name: '', kind: '' }];
+  const unlisted = accountOptionList().filter(n => !plan.accounts.some(a => accountKey(a.name) === accountKey(n)));
+  document.getElementById('accountsForm').innerHTML = `
+    <p class="form-hint">Name each card or bank account once (e.g. <em>SBI CC</em>, <em>SBI Savings</em>). Removing one here doesn't change any expense — those show as "Not in your list" until you pick another account.</p>
+    <div id="accountRows">${rows.map(accountRowHtml).join('')}</div>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="addAccountRow()">${icon('plus')} Add account</button>
+    ${unlisted.length ? `<p class="form-hint">Already used in your entries: ${unlisted.map(n => `<button type="button" class="chip-btn" onclick="addAccountRow(this.dataset.name);this.remove()" data-name="${escAttr(n)}">${icon('plus')} ${escHtml(n)}</button>`).join(' ')}</p>` : ''}
+    <p class="form-error" id="accountsError" role="alert"></p>`;
+  syncInputValues('accountsForm');
+  openModal('accountsModal');
+}
+function accountRowHtml(a) {
+  return `<div class="account-row"><input class="form-input" aria-label="Account name" maxlength="40" placeholder="e.g. SBI CC" value="${escAttr(a.name || '')}">
+    <select class="form-select" aria-label="Account type"><option value="">Type…</option>${ACCOUNT_KINDS.map(k => `<option${k === a.kind ? ' selected' : ''}>${escHtml(k)}</option>`).join('')}</select>
+    <button type="button" class="icon-btn" aria-label="Remove account" onclick="this.parentElement.remove()">${icon('x')}</button></div>`;
+}
+function addAccountRow(name = '') {
+  const box = document.getElementById('accountRows');
+  box.insertAdjacentHTML('beforeend', accountRowHtml({ name }));
+  const input = box.lastElementChild.querySelector('input');
+  input.value = name;                       // only the new row: rows being edited keep what was typed
+  if (!name) input.focus();
+}
+async function saveAccounts() {
+  const err = document.getElementById('accountsError');
+  const accounts = [], problems = [], seen = new Set();
+  document.querySelectorAll('#accountRows .account-row').forEach(row => {
+    const name = row.querySelector('input').value.trim().replace(/\s+/g, ' '), kind = row.querySelector('select').value;
+    if (!name) return;
+    if (name.length > 40) { problems.push(`${name.slice(0, 20)}…: name is too long`); return; }
+    if (/[\u0000-\u001f<>]/.test(name)) { problems.push(`${name}: use letters, numbers and simple punctuation`); return; }
+    if (seen.has(accountKey(name))) { problems.push(`${name}: listed twice`); return; }
+    seen.add(accountKey(name));
+    accounts.push(ACCOUNT_KINDS.includes(kind) ? { name, kind } : { name });
+  });
+  if (problems.length) { err.textContent = problems.join(' · '); return; }
+  err.textContent = '';
+  if (planEditorOutdated('accountsError', openAccountsModal)) return;
+  await commitPlan({ ...plan, accounts }, 'accountsModal', 'Accounts saved');
+}
 function fmtGoalDate(s) { const m = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : String(s); }
 
 // ── Budget & goal editors (saved straight to the plan file) ──
@@ -3180,7 +3406,7 @@ async function commitPlan(next, modalId, okMsg) {
     showToast('Plan not saved — ' + e.message, 'error');   // the editor stays open with the user's input
   } finally {
     btns.forEach(b => b.disabled = false);
-    if (currentTab === 'insights') switchTab('insights');
+    if (currentTab === 'insights' || currentTab === 'accounts') switchTab(currentTab);
   }
 }
 
