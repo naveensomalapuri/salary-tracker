@@ -234,7 +234,8 @@ test('ACC-10 rename an account: earlier expenses keep counting under the new nam
   const sel = await rowCtl(page, app, 'f1', `select[onchange*="'accountUsed'"]`);
   await expect(sel.locator('option:checked')).toHaveText('SBI CC (now SBI Card)');
   const opts = await sel.locator('option').allTextContents();
-  expect(opts.slice(0, 5)).toEqual(['—', 'SBI CC (now SBI Card)', 'SBI Card', 'ICICI CC', 'SBI Savings']);   // your accounts first
+  expect(opts.slice(0, 5)).toEqual(['—', 'SBI CC (now SBI Card)', 'ICICI CC', 'SBI Card', 'SBI Savings']);   // your accounts first, A→Z
+  await expect(sel.locator('optgroup')).toHaveCount(2);
   expect(opts.filter(o => /^SBI CC$/i.test(o))).toEqual([]);                                                  // the old name is not offered
   // another account may not take an earlier name
   await openAccounts(page, app);
@@ -428,6 +429,28 @@ test('ACC-15 Drive failure while saving accounts: nothing changes, nothing is re
   expect(drive.log.filter(l => l.kind === 'upload' && l.name === PLAN)).toHaveLength(0);  // not retried behind your back
   await page.keyboard.press('Escape');
   await expect(card(page, 'SBI CC').locator('.acct-total')).toContainText('₹18,500.00');   // totals unchanged
+});
+
+test('ACC-16 dropdowns: Payment Mode is how you paid, Account Used is which account — both A→Z', async ({ page, drive, app }) => {
+  seed(drive);
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await app.tab('Fixed Exp');
+  await page.getByRole('button', { name: /Add Entry/ }).click();
+  const form = page.locator('#addRowForm');
+  const modes = (await form.locator('[name="paymentMode"] option').allTextContents()).slice(1);
+  const accts = (await form.locator('[name="accountUsed"] optgroup[label="Other banks & cards"] option').allTextContents());
+  const mine = (await form.locator('[name="accountUsed"] optgroup[label="Your accounts"] option').allTextContents());
+  const az = l => [...l].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true }));
+  expect(modes).toEqual(az(modes));
+  expect(modes).toEqual(expect.arrayContaining(['Cash', 'Credit Card', 'Debit Card', 'UPI', 'Auto Debit']));
+  expect(modes.filter(m => /RBL|HDFC|SBI|ICICI/.test(m))).toEqual([]);            // a specific card is an account, not a mode
+  expect(mine).toEqual(['ICICI CC', 'SBI CC', 'SBI Savings']);
+  expect(accts).toEqual(az(accts));
+  expect(accts).toEqual(expect.arrayContaining(['SBI', 'HDFC Bank', 'RBL Credit Card', 'American Express']));
+  await page.keyboard.press('Escape');
+  await openAccounts(page, app);
+  await page.getByRole('button', { name: 'Manage accounts' }).click();
+  await expect(page.locator('#accountRows .account-row').first().locator('select option')).toHaveText(['Type…', 'Bank account', 'Cash / wallet', 'Credit card', 'Other']);
 });
 
 for (const width of [320, 390]) {
