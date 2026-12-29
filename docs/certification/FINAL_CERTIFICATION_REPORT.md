@@ -6,7 +6,7 @@
 |---|---|
 | Repository | https://github.com/naveensomalapuri/salary-tracker |
 | Audited baseline | `e2a2bd5`. This is `origin/main` and the live GitHub Pages site. |
-| Certified code | `03ac404` on branch `audit/certification-2026-12-29`, **pushed as PR #11** (https://github.com/naveensomalapuri/salary-tracker/pull/11). The commits after it change tests, evidence and docs only. It is **not merged or deployed**. |
+| Certified code | `03ac404`, the head of PR #11 (https://github.com/naveensomalapuri/salary-tracker/pull/11). The owner merged it into `main` as `e84a75a` on 2026-12-29 at 14:13 UTC, and GitHub Pages deployed it (`pages-build-deployment` succeeded). **The deployed app code (`script.js`, `index.html`, `styles.css`) is identical to `03ac404`.** This report, its evidence and test CERT-DRIVE-5d were added afterwards in a docs/test-only follow-up PR. |
 | Audit date | 2026-12-29 |
 | Environment | macOS; Node v25.8.1; Playwright 1.66.1 with Chromium, Firefox and WebKit. There are 5 projects: desktop Chromium, Firefox and WebKit, plus Pixel 7 and iPhone 13. |
 | Data | All data was invented. Google sign-in and Drive were the in-test fake (`tests/e2e/fake-google.mjs`). No real account, file or financial record was accessed. |
@@ -120,7 +120,7 @@ The fixes in `03ac404` have not had a fourth review. They are small: one id rule
 | All critical tests run and pass after the last code change | **Met** (section 3): 1,308 / 0 on 5 projects, CI green, 828/828 and 300/300 repeats. |
 | No hidden failures or weakened tests | **Met.** Test changes are listed in the register's "Test-only corrections". The auditor found no weakened assertion apart from B-4 and B-5, and both were then strengthened. |
 | Real Google OAuth / Drive verified | **NOT VERIFIED.** Every Drive and sign-in result comes from the fake. |
-| Approval to merge or deploy | **Not given.** The branch is pushed as PR #11 (approved by the owner); nothing is merged or deployed. |
+| Approval to merge or deploy | **Given by the owner.** PR #11 was merged by the repository owner (`e84a75a`) and deployed by GitHub Pages. The final mutation result (22/22, with N2 caught after CERT-DRIVE-5d was added) and this report were completed after the merge. They change no app code. |
 
 ## 8. Known limitations and unverified dependencies
 
@@ -131,14 +131,14 @@ The fixes in `03ac404` have not had a fourth review. They are small: one id rule
 5. The CDN libraries (jQuery, DataTables, SheetJS) and Google Identity Services are external. The CDN scripts are SRI-pinned. The Google script cannot be pinned, and its behaviour is not verified.
 6. `mutate.py` cannot tell a load timeout inside `expect.poll` from a real failure (rest of B-3). Every kill lists its failing tests, so each can be checked by hand; the 22 kills recorded here name the expected fix tests.
 7. A staged Next Month row whose id equals a row id in another section of the same month (hand-edited only) is made unique on the page, but not in carry-over. No probe or test shows a carry-twice path; noted for completeness.
-8. The live site is still `e2a2bd5`. The fixes reach users only after the branch is approved, merged and deployed.
+8. **Deployment check:** the deployed code was confirmed equal to `03ac404` by git (`origin/main` app files == `03ac404`). The live page itself was not fetched or tested from this audit.
 
 ## 9. Certification summary
 
 ```
 SALARY TRACKER — FINAL QUALITY CERTIFICATION
 Repository:                         https://github.com/naveensomalapuri/salary-tracker
-Audited Commit:                     baseline e2a2bd5 (live); certified code 03ac404 = PR #11 head code
+Audited Commit:                     baseline e2a2bd5; certified and DEPLOYED code 03ac404 (merged as e84a75a)
 Audit Date:                         2026-12-29
 Features Discovered:                52 features and controls (FEATURE_INVENTORY.md)
 Features Tested:                    52 (2 minor gaps noted in TEST_COVERAGE_MATRIX.md: the splash "Configure settings" link and the "Already used" chips)
@@ -161,14 +161,14 @@ Unverified External Dependencies:   Real Google sign-in (GIS) and real Google Dr
                                     CDN libraries SRI-pinned (behaviour beyond the tests not verified)
 Independent Auditor Decision:       Final fresh review: MERGE WITH NOTES (no P0/P1/P2); both notes fixed in 03ac404 and verified
 FINAL CERTIFICATION:                PASS — excluding real-account Google OAuth and Drive behaviour, which is NOT VERIFIED
-READY FOR DAILY USE:                CONDITIONAL — after you approve, merge and deploy PR #11, and do a short manual
-                                    check with your own Google account (sign in, open the month, Save, reload)
+READY FOR DAILY USE:                CONDITIONAL — deployed; pending one short manual check with your own Google account
+                                    (sign in, open the month, Save, reload, confirm the entries)
 RELEASE APPROVAL REQUIRED:          YES
 ```
 
 **Is it safe for routine personal tracking?** Yes, with the conditions above.
-- **The live site (`e2a2bd5`):** no P0 or P1 defects were found, so it is safe to keep using it as it is today.
+- **The live site** now runs the certified code `03ac404`. The previous version, `e2a2bd5`, also had no P0 or P1 defects.
 - **What the fixes add:** they remove the issues listed in the register. Most of these are rare edge cases: double-clicks, duplicate Drive files, hand-edited files, a failed save during carry-over, and accessibility gaps.
-- **What remains unchecked:** behaviour against your real Google account has not been tested automatically and should be checked by hand once after deploying.
+- **What remains unchecked:** behaviour against your real Google account has not been tested automatically and should be checked by hand once, now that it is deployed.
 
 This is an internal engineering audit, not an accredited external certification.

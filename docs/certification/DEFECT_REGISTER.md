@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Audited baseline | `e2a2bd5`, the `main` branch that is live on GitHub Pages |
-| Fix branch | `audit/certification-2026-12-29`, pushed as PR #11. It is **not merged or deployed**. |
+| Fix branch | `audit/certification-2026-12-29`, PR #11. The owner merged it as `e84a75a`, and GitHub Pages deployed it. The deployed app code is `03ac404`. |
 | Fix commits | `fa7b408`, `88b4101`, `1ab51bd`, `8c296db` (independent-audit follow-ups), and the re-review follow-ups commit that follows `83e1618` |
 
 ## Severity scale
