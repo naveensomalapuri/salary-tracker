@@ -838,3 +838,17 @@ test('CF-20 Settings: malformed IDs (quotes, URL, spaces, markup) refused and no
   await expect(page.locator('#settingsModal')).not.toHaveClass(/open/);
   expect(await ls()).toEqual(before);
 });
+
+// FA-41 (F-26): the dashboard's Next Month panel counts and sums only Staged rows (hand-computed)
+test('CERT-FA-41 Next Month panel: 3 Staged rows ₹100.50 + ₹200.25 + ₹0.05 = ₹300.80; Migrated rows are left out', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(MARCH, month('March', { nextmonth: [
+    { _id: 'n1', sno: 1, source: 'A', amount: '100.50', targetSection: 'Variable', status: 'Staged' },
+    { _id: 'n2', sno: 2, source: 'B', amount: '200.25', targetSection: 'Variable', status: 'staged ' },
+    { _id: 'n3', sno: 3, source: 'C', amount: '0.05', targetSection: 'Fixed', status: 'Staged' },
+    { _id: 'n4', sno: 4, source: 'D', amount: '999', targetSection: 'Variable', status: 'Migrated' }] }));
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  const panel = page.locator('.mini-grid', { hasText: 'Staged Entries' });
+  await expect(panel.locator('.mini-stat', { hasText: 'Staged Entries' }).locator('.mini-value')).toHaveText('3');
+  await expect(panel.locator('.mini-stat', { hasText: 'Total Amount' }).locator('.mini-value')).toHaveText('₹300.80');
+});

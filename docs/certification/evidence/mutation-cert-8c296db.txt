@@ -1,0 +1,22 @@
+2026-12-29T11:58:14Z
+8c296dbdd578f90427e9467cbe09ce8ee8dfb942
+MUT_ONLY=CERT- python3 tests/support/mutate.py
+CAUGHT   CERT-ARCH-1 release tables   unit-fail=0 e2e-fail=1 timeouts=0 CERT-ARCH-1 leaving a desktop sheet never destroys its DataT
+CAUGHT   CERT-FIN-1 exact 10 %        unit-fail=1 e2e-fail=0 timeouts=0 
+CAUGHT   CERT-FIN-4 Uncategorized     unit-fail=1 e2e-fail=1 timeouts=0 CERT-FUNC-05 a 5,000-row section (the restore limit) takes >
+CAUGHT   CERT-REC-2 names first       unit-fail=1 e2e-fail=0 timeouts=0 
+CAUGHT   CERT-SEC-1 null proto        unit-fail=2 e2e-fail=1 timeouts=0 CERT-SEC-1 an account literally named "constructor" keeps it
+CAUGHT   CERT-SEC-2 clear DOM         unit-fail=0 e2e-fail=1 timeouts=0 CERT-SEC-2 after sign-out no financial data from the previou
+CAUGHT   CERT-DRIVE-1 401             unit-fail=0 e2e-fail=1 timeouts=0 CERT-DRIVE-1 a 401 from Drive (token revoked/invalid before 
+CAUGHT   CERT-DRIVE-3 received        unit-fail=0 e2e-fail=3 timeouts=0 CERT-DRIVE-3b a deleted carried row stays deleted while the ; CERT-DRIVE-4b an id-less staged row keeps its id when anothe; CERT-FUNC-05 a 5,000-row section (the restore limit) takes >
+CAUGHT   CERT-FUNC-01 unique ids      unit-fail=0 e2e-fail=2 timeouts=0 CERT-FUNC-01 two rows sharing an _id (hand-edited / copied f; CERT-FUNC-05 a 5,000-row section (the restore limit) takes >
+CAUGHT   CERT-FUNC-02 2nd click       unit-fail=0 e2e-fail=2 timeouts=0 CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answ; CERT-FUNC-05 a 5,000-row section (the restore limit) takes >
+CAUGHT   CERT-FIN-3 big warning       unit-fail=1 e2e-fail=0 timeouts=0 
+CAUGHT   CERT-A1 bar above dialog     unit-fail=0 e2e-fail=1 timeouts=0 CERT-UX-11 the "session expired" bar can be used while a dia
+CAUGHT   CERT-A3 free suffix          unit-fail=0 e2e-fail=1 timeouts=0 CERT-DRIVE-5b staged ids A, A_2, A: every row is carried onc
+CAUGHT   CERT-A4 hash not position    unit-fail=0 e2e-fail=3 timeouts=0 CERT-DRIVE-4 a staged row without an _id is carried once eve; CERT-DRIVE-4b an id-less staged row keeps its id when anothe; CERT-FUNC-05 a 5,000-row section (the restore limit) takes >
+CAUGHT   CERT-A5 clear dialog bodies  unit-fail=0 e2e-fail=1 timeouts=0 CERT-SEC-2 after sign-out no financial data from the previou
+CAUGHT   CERT-A7 follow-up focus      unit-fail=0 e2e-fail=1 timeouts=0 CERT-UX-12 focus returns to "Add Entry" after the follow-up 
+CAUGHT   CERT-A9 no focus steal       unit-fail=0 e2e-fail=1 timeouts=0 CERT-UX-13 a background "session expired" does not steal foc
+CAUGHT   CERT-A8 plan newest          unit-fail=0 e2e-fail=1 timeouts=0 CERT-DRIVE-2c two February files and two plan files: the use
+exit=0

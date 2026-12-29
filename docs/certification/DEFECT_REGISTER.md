@@ -4,7 +4,7 @@
 |---|---|
 | Audited baseline | `e2a2bd5`, the `main` branch that is live on GitHub Pages |
 | Fix branch | `audit/certification-2026-12-29`, local only (not pushed, merged or deployed) |
-| Fix commits | `fa7b408`, `88b4101`, `1ab51bd` |
+| Fix commits | `fa7b408`, `88b4101`, `1ab51bd`, and `8c296db` (follow-ups from the independent audit) |
 
 ## Severity scale
 
@@ -20,13 +20,16 @@
 1. The responsible council reproduced it with a test that failed on `e2a2bd5`. That test was marked `test.fail(...)` in Playwright, or `{ todo }` in node:test.
 2. The council's verifier, an agent that did not write the test, then re-ran it and challenged it. Verifier notes are in `evidence/*-verification.md`.
 3. The fix turned the test into a normal test, so it now must pass.
-4. For every fix there is also a **mutant** in `tests/support/mutate.py`. It reverts the fix in a temporary copy of the code, and at least one test must then fail.
+4. 18 of the fixes also have a **mutant** in `tests/support/mutate.py` (`MUT_ONLY=CERT-`). A mutant reverts the fix in a temporary copy of the code, and at least one test must then fail. The other fixes are covered by their regression tests only. The recorded mutant run is `evidence/mutation-cert-8c296db.txt`.
+5. An **independent auditor**, who did not write any fix, then reviewed every fix (`evidence/independent-audit.md`). Their findings are handled in the follow-up section below.
 
 **Totals:**
 - 0 P0 and 0 P1 found.
 - 6 P2 found, all fixed.
 - 26 P3 found: 23 fixed, 3 open and documented as known limitations.
-- Total: 32 defects, 29 fixed, 3 open.
+- Total from the councils: 32 defects, 29 fixed, 3 open.
+- The independent audit of the fixes then found 10 more P3 app issues (A-1 to A-10) and 5 test or tooling issues (B-1 to B-5). All of them are fixed in `8c296db`; see the end of this file.
+- **Overall: 0 P0, 0 P1 and 0 P2 remain open.** 3 P3 items remain open as documented limitations: CERT-ARCH-4, CERT-FUNC-05 and DEFECT-01.
 
 ## Register
 
@@ -41,7 +44,7 @@
 | CERT-DRIVE-1 | P3 (raised from P2) | Session | A 401 from Drive in the middle of a session ended in an error toast, with no way to reconnect. | `driveFetch` handled only transient errors. | A 401 shows the reconnect bar (`showSessionExpired`). | `cert-drive.spec.mjs:71` | FIXED `fa7b408` |
 | CERT-DRIVE-4 | P3 | Carry-over | A staged row without an `_id` was carried over twice when the carry-over was retried. | A random id was generated on each run. | `stableRowHash` gives a deterministic id. | `cert-drive.spec.mjs:381` | FIXED `fa7b408` |
 | CERT-DRIVE-5 | P3 | Carry-over | When two staged rows shared an `_id`, only the first was carried over. | Rows were de-duplicated by id. | A repeated id gets a suffix: `id_2`, `id_3` … | `cert-drive.spec.mjs:395` | FIXED `fa7b408` |
-| CERT-FUNC-03 | P3 | Dialogs | Double-clicking Add, then confirming, could add the row twice. | Same as FUNC-02. | Same guard, plus an open check in `submitAddRow`. | `cert-functional.spec.mjs:324` | FIXED `fa7b408` |
+| CERT-FUNC-03 | P3 | Dialogs | Double-clicking Add, then confirming, could add the row twice. | Same as FUNC-02. | Same guard. The open check in `submitAddRow` already existed in `e2a2bd5` (audit B-6). | `cert-functional.spec.mjs:324` | FIXED `fa7b408` |
 | CERT-FUNC-04 | P3 | Settings | Double-clicking the master.json upload started two uploads. | No in-flight guard. | A `masterSaveBusy` guard. | `cert-functional.spec.mjs:806` | FIXED `fa7b408` |
 | CERT-UX-6 / 7 | P3 | Accessibility | Closing a dialog did not return focus to the control that opened it, and 6 dialogs had no accessible name. | — | `closeModal` restores focus to the opener, and `aria-labelledby` points to `.modal-title`. | `cert-ux.spec.mjs:380`, `:396` | FIXED `fa7b408` |
 | CERT-ARCH-2 | P3 | Performance | One filter keystroke on a 600-row sheet did 180,300 row look-ups. | `data[key].find(...)` ran once per row. | `rowById()` builds an id → row map once per synchronous pass. | `cert-performance.spec.mjs:362` | FIXED `88b4101` |
@@ -60,7 +63,7 @@
 | CERT-UX-8 | P3 | Accessibility | Assistive technology could not tell which tab was selected. | — | `aria-current="page"` on the active tab. | `cert-ux.spec.mjs:424` | FIXED `88b4101` |
 | CERT-UX-9 | P3 | Accessibility | Add Entry validation was announced only by a 3.5 s toast, and fields were not marked invalid or required. | — | `required`/`aria-required`, `aria-invalid`, and an `aria-describedby` link to a persistent `role=alert` message. | `cert-ux.spec.mjs:451` | FIXED `88b4101` |
 | CERT-FIN-3 | P3 | Money | Amounts above MAX_AMOUNT (₹1,00,000 crore) in a restored or hand-edited file were summed silently, possibly off by a paisa. | MAX_AMOUNT was enforced only when typing. | `oversizedAmountRows()` adds a warning to the restore preview and shows a 12 s error toast when such a month loads. | `cert-financial.test.mjs:298` plus the new boundary test at the end of that file | FIXED `1ab51bd` |
-| CERT-ARCH-5 | P3 | Test tooling | `mutate.py` counted `✘` glyphs, so an expected failure, or a failure caused by load, would count as a kill. | — | It now uses the JSON reporter, with `--retries=0`, and counts `unexpected` results. It prints the names of the failing tests. | Self-check: the patterns of all 59 mutants match exactly once | FIXED `1ab51bd` |
+| CERT-ARCH-5 | P3 | Test tooling | `mutate.py` counted `✘` glyphs, so an expected failure, or a failure caused by load, would count as a kill. | — | It now uses the JSON reporter, with `--retries=0`. Only real failures count as kills: a mutant whose only failures are timeouts is reported INCONCLUSIVE and counted as missed (audit B-3). It prints the names of the failing tests. | Self-check: the patterns of all 59 mutants match exactly once | FIXED `1ab51bd` |
 | CERT-ARCH-4 | P3 | Evidence | The performance evidence lacks load-time and heap values under the fake clock (`perf.spec.mjs` skips null metrics). | Test design. | Not fixed. The leak itself is now covered by heap and handler assertions in `cert-performance.spec.mjs:312`. | — | OPEN (documented) |
 | CERT-FUNC-05 | P3 | Performance | Sections with 1,000–5,000 rows are slow: 5,000 rows took about 29 s at `e2a2bd5`. | Each row renders about 5 selects; a delete re-renders the whole sheet. | Partly improved by ARCH-2 and ARCH-3. Paging or virtualising rows would be a design change, so it was not made. | `cert-functional.spec.mjs:705` (`test.fail`, a timing threshold) | OPEN, known limitation |
 | DEFECT-01 (= T-10) | P3 | Money | Totals above about ₹70 lakh crore (2^46 paise) can be off by one paisa when shown. | Totals are kept as rupee doubles. | Not fixed: the change is invasive, and a personal tracker cannot reach such totals. Single amounts are capped at ₹1,00,000 crore, and larger ones are now warned about (FIN-3). | `cert-financial.test.mjs:292`; `v2-formula-audit.test.mjs:306`, `:312` (`todo`) | OPEN, known limitation since V2 |
@@ -72,3 +75,27 @@
 | `cert-drive.spec.mjs` D-01 | It failed on unmodified `e2a2bd5` as well: the fake sign-in answers an earlier "Continue" and hides the bar in the middle of a click. | It now accepts either order and still checks the final account. Verified 3 runs × 2 projects. |
 | CERT-DRIVE-3 intermediate assertion | It encoded the buggy behaviour (`hasChanges` false). | Now `true`, and the test waits for the save's Drive update before reloading. |
 | CERT-FUNC-01 | It picked the second row by its duplicated id, which no longer exists after the fix. | It picks the row by position (`[data-id^="dup"]` nth 1). The assertions are unchanged. |
+
+## Follow-ups from the independent audit (`evidence/independent-audit.md`)
+
+The auditor's decision was **APPROVE WITH CONDITIONS**, with no P0 or P1 defects. Every item below was handled in `8c296db`.
+
+| ID | Sev | Finding | Fix | Test |
+|---|---|---|---|---|
+| A-1 | P3 (new) | When a dialog was open, the reconnect bar sat inside the inert page, so you could not reconnect without closing the dialog and losing what you had typed. | While a dialog is open, the bar is kept usable and floats above it. It can be reached with Tab from inside the dialog. | `cert-ux.spec.mjs` CERT-UX-11 |
+| A-2 | P3 (new) | A row set back to Staged after it had been carried over, and then deleted here, was skipped without any message. | The skip is now announced in the carry-over toast. Carrying it twice would bring back the CERT-DRIVE-3 resurrection, so it is still skipped. | CERT-DRIVE-3b (checks the toast) |
+| A-3 | P3 | A carry-over suffix could reuse an id that already existed (A, A_2, A). | The suffix skips ids that are already taken. | CERT-DRIVE-5b |
+| A-4 | P3 | The "stable" id of a row without an `_id` included its position, so removing another row changed the id. | The id is now built from the row's content only. | CERT-DRIVE-4b |
+| A-5 | P3 | After sign-out, the restore preview, the account, budget and goal forms, and the pending backup were still there. | `clearSessionDom` now clears all of them. | CERT-SEC-2 (extended) |
+| A-6 | P3 | Opening a dialog that was already open lost the control that originally opened it. | The original opener is kept. | CERT-UX-6 |
+| A-7 | P3 | After Add Entry → "Also add to Master?", focus ended up on `<body>`. | A follow-up dialog returns focus to where the first one did. If that control has been redrawn, focus goes to its replacement. | CERT-UX-12 |
+| A-8 | P3 | The duplicate-file fix was incomplete:<br>• duplicate previous-month files were chosen without any warning;<br>• the plan file was taken as `files[0]` with no warning;<br>• the warning text was wrong when two devices created the same month at once. | Each case now uses the newest copy and shows a warning, with correct wording for the same-time case. | CERT-DRIVE-2c |
+| A-9 | P3 | When a background check found the session expired, it pulled focus away from the field you were editing. | Focus moves to the bar only if nothing else has focus. | CERT-UX-13 |
+| A-10 | P3 | Oversized negative amounts were not flagged. | The check now uses the absolute value. | `cert-financial.test.mjs` boundary test |
+| A-11 | info | `rowIndexMemo` misses rows added during the same synchronous pass. | No code path depends on this. Not changed. | — |
+| B-1 | P3 | The register claimed every fix had a mutant. | Corrected above: 18 fixes have mutants, with a recorded run. | `evidence/mutation-cert-8c296db.txt` |
+| B-2 | P3 | The `CERT-DRIVE-3 received` mutant probably survived, because no test isolated that guard. | New test with the previous month permanently Staged. | CERT-DRIVE-3b |
+| B-3 | P3 | `mutate.py` counted timeouts as kills. | Timeouts are now INCONCLUSIVE. | — |
+| B-4 | P3 | CERT-UX-10 used a forced click, which proved nothing. | Replaced with inert and focus assertions. | CERT-UX-10 |
+| B-5 | P3 | D-01 called `reconnectGoogle()` directly instead of clicking. | It now clicks the real Continue button. | D-01 |
+| B-6 | info | The register credited CERT-FUNC-03 with a check that already existed. | Corrected above. | — |

@@ -679,3 +679,20 @@ describe('CERT-FIN-3 fix: amounts above the app limit are pointed out', () => {
     assert.equal(a.oversizedAmountRows({ lending: [{ amount: '-1000000000000.01' }] }), 1);   // audit A-10: negative too
   });
 });
+
+describe('FA-44 restore preview totals (hand-computed, not via computeTotals)', () => {
+  test('Now / Backup / Difference rows for income received and expenses paid', () => {
+    const a = loadApp();
+    a.__set('SCHEMAS', plain(a.__get('CANONICAL_SCHEMAS')));
+    a.__set('currentMonth', { month: 2, year: 2026 });
+    a.__set('data', a.monthDataFrom(D({ income: [{ _id: 'i1', amount: '50000', status: 'Paid' }],
+      variable: [{ _id: 'v1', amount: '1234.56', status: 'Paid' }] })));
+    const backup = { _month: 'March', _year: 2026, ...D({ income: [{ _id: 'i1', amount: '52500.50', status: 'Paid' }, { _id: 'i2', amount: '999', status: 'Pending' }],
+      variable: [{ _id: 'v1', amount: '1000.25', status: 'Paid' }, { _id: 'v2', amount: '300', status: 'Pending' }] }) };
+    const text = a.restorePreviewHtml(backup, 'b.json').replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+    // by hand: income received 50,000.00 → 52,500.50 (+2,500.50; the Pending ₹999 does not count)
+    assert.match(text, /Income received\|₹50,000\.00\|₹52,500\.50\|[+]?₹2,500\.50\|/);
+    // expenses paid 1,234.56 → 1,000.25 (difference −234.31; the Pending ₹300 does not count)
+    assert.match(text, /Expenses paid\|₹1,234\.56\|₹1,000\.25\|[-−]₹234\.31\|/);
+  });
+});
