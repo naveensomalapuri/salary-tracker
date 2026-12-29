@@ -96,15 +96,16 @@ The Excel export uses exactly the same numbers, and amount columns are exported 
 
 ### Accounts (expenses per card / bank account)
 
-Each expense in **Fixed, Semi Fixed, Variable and Unexpected** can name a **Payment Account** (e.g. *SBI CC*, *ICICI CC*, *SBI Savings*). The **Accounts** tab shows one total per account for the selected month, combining all four tables:
+Every expense table (**Fixed, Semi Fixed, Variable, Unexpected**) has an **Account Used** column: the card or bank account that paid it (e.g. *SBI*, *RBL CC*, *ICICI Savings*). The **Accounts** tab adds them up automatically, one total per account, across all four tables:
 
-> **SBI CC total = sum of the Paid expenses assigned to SBI CC in every expense table** (Pending + Delayed shown separately as "still to pay").
+> **SBI total = sum of the Paid expenses whose Account Used is SBI, in every expense table** (Pending + Delayed shown separately as "still to pay").
 
-- Tap an account to see its expenses grouped by their original table, with each entry.
-- Expenses without an account (e.g. older entries) are listed under **Unassigned**.
-- Create, **rename** or **archive** your accounts with **Manage accounts**. Renaming keeps earlier expenses counting under the new name, and archiving hides an old card from the dropdowns while keeping its history. Neither rewrites your month files.
-- The list is saved in `Salary_Tracker_Plan.json` in your Drive folder, and each assignment is saved in the month file as an optional `paymentAccount` field (older files simply don't have it).
-- A row that **pays off another account** — e.g. the SBI CC bill paid from SBI Savings — can set **Card Bill / Transfer To**. It is then listed separately and not added to any account's spending, so card purchases aren't counted twice. (The Dashboard's Expenses Paid is unchanged and still includes it.)
+- Nothing to enter twice: choose the account once on the expense, and the Accounts tab follows every edit, account change, status change and delete.
+- Tap an account to see its expenses grouped by their original table, with the date, payment mode, status and amount.
+- **Payment Mode links:** older Fixed / Semi Fixed entries often name the card only in *Payment Mode* (e.g. "RBL Credit Card"). In **Manage accounts → Link Payment Modes** you can link such a mode to an account, with a preview of what it adds. Linked entries count for that account in every month; unlinking undoes it instantly. Generic methods (UPI, PhonePe, Cash, NEFT, Auto Debit…) are never linked, because they don't say which bank paid. No month file is changed.
+- Expenses with no Account Used and no linked Payment Mode are listed under **Unassigned**.
+- Create, **rename** or **archive** accounts with **Manage accounts**. Renaming keeps earlier expenses counting under the new name; archiving hides an old card from the dropdowns while keeping its history. The list (with a stable id per account, earlier names and Payment Mode links) is saved in `Salary_Tracker_Plan.json` in your Drive folder.
+- A row that **pays off another account** — e.g. the SBI CC bill paid from SBI Savings — can set **Card Bill / Transfer To**. It is listed separately and not added to any account's spending, so card purchases aren't counted twice. (The Dashboard's Expenses Paid is unchanged and still includes it.)
 - The tab checks that the accounts (plus card bills/transfers) add up exactly to the Dashboard's Expenses Paid, and shows earlier months side by side.
 
 ### Next Month carry-over

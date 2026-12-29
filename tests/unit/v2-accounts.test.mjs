@@ -5,7 +5,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp } from '../support/load-app.mjs';
 
-const r = (amount, status, paymentAccount, extra = {}) => ({ source: extra.source || 'x', amount, status, paymentAccount, ...extra });
+const r = (amount, status, accountUsed, extra = {}) => ({ source: extra.source || 'x', amount, status, accountUsed, ...extra });
 const byName = res => Object.fromEntries(res.accounts.map(g => [g.name, { paid: g.paidP, open: g.openP, n: g.count }]));
 
 describe('V2-20 account totals', () => {
@@ -95,35 +95,43 @@ describe('V2-20 account totals', () => {
   });
   test('month summary for the trend table: paid per account, transfers and the total', () => {
     const app = loadApp();
-    const s = app.accountMonthSummary({ variable: [r('10.10', 'Paid', 'SBI CC'), r('5', 'Paid', ''), r('7', 'Paid', 'SBI Savings', { transferTo: 'SBI CC' })] });
-    assert.equal(s.byKey['sbi cc'], 1010); assert.equal(s.byKey[''], 500); assert.equal(s.transfersP, 700); assert.equal(s.paidP, 2210);
+    const s = app.accountMonthSummary({ variable: [r('10.10', 'Paid', 'SBI CC'), r('5', 'Paid', ''), r('7', 'Paid', 'SBI Savings', { transferTo: 'SBI CC' }),
+      r('3', 'Paid', '', { paymentMode: 'RBL Credit Card' }), r('2', 'Paid', '', { paymentMode: 'UPI' }), r('9', 'Pending', 'SBI CC')] });
+    assert.deepEqual({ ...s.byName }, { 'SBI CC': 1010 });
+    assert.deepEqual({ ...s.byMode }, { 'RBL Credit Card': 300 });           // a specific card: kept by mode until you link it
+    assert.equal(s.unassignedP, 700);                                          // 5 (no account) + 2 (UPI is generic)
+    assert.equal(s.transfersP, 700); assert.equal(s.paidP, 2710);              // 10.10 + 5 + 7 + 3 + 2 = 27.10; Pending not paid
+    // resolved under the current list: unlinked → Unassigned; linked → that account (earlier months follow the link)
+    assert.deepEqual({ ...app.resolveMonthSummary(s, []).byKey }, { 'sbi cc': 1010, '': 1000 });
+    assert.deepEqual({ ...app.resolveMonthSummary(s, [{ name: 'RBL CC', modes: ['rbl credit card'] }]).byKey }, { 'sbi cc': 1010, 'rbl cc': 300, '': 700 });
   });
 });
 
 describe('V2-20 account list (plan file) and dropdowns', () => {
   test('plan file: accounts must be a list of { name }; kept as written by normalisePlan', () => {
     const app = loadApp();
-    assert.equal(app.planShapeError({ accounts: 'SBI' }), '"accounts" must be a list of { name, kind, archived?, aliases? }');
-    assert.equal(app.planShapeError({ accounts: [{ kind: 'Bank account' }] }), '"accounts" must be a list of { name, kind, archived?, aliases? }');
+    assert.equal(app.planShapeError({ accounts: 'SBI' }), '"accounts" must be a list of { name, kind, archived?, aliases?, modes? }');
+    assert.equal(app.planShapeError({ accounts: [{ kind: 'Bank account' }] }), '"accounts" must be a list of { name, kind, archived?, aliases?, modes? }');
     assert.equal(app.planShapeError({ accounts: [{ name: 'SBI CC', kind: 'Credit card' }] }), '');
     assert.equal(app.planShapeError({}), '');                           // older plan files have no accounts
     assert.equal(app.normalisePlan({ accounts: [{ name: 'SBI CC', kind: 'Credit card' }] }).accounts[0].name, 'SBI CC');
     assert.equal(app.normalisePlan({}).accounts.length, 0);
   });
-  test('Payment Account options: your list first, then names already used (case-insensitive, no duplicates)', () => {
+  test('Account Used options: your list first, then names already used (case-insensitive, no duplicates)', () => {
     const app = loadApp();
     app.__set('plan', { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [{ name: 'SBI CC' }, { name: 'SBI Savings' }] });
-    app.__set('data', { variable: [{ paymentAccount: 'sbi cc' }, { paymentAccount: 'Old Card' }], fixed: [{ transferTo: 'ICICI CC' }] });
+    app.__set('data', { variable: [{ accountUsed: 'sbi cc' }, { paymentAccount: 'Old Card' }], fixed: [{ transferTo: 'ICICI CC' }] });
     // then names used this month, table by table (Fixed before Variable), then master.json's
-    assert.deepEqual([...app.colOpts({ key: 'paymentAccount', opts: ['From Master', 'old card'] })], ['SBI CC', 'SBI Savings', 'ICICI CC', 'Old Card', 'From Master']);
+    assert.deepEqual([...app.colOpts({ key: 'accountUsed', opts: ['From Master', 'old card'] })], ['SBI CC', 'SBI Savings', 'ICICI CC', 'Old Card', 'From Master']);
     assert.deepEqual([...app.colOpts({ key: 'paymentMode', opts: ['UPI'] })], ['UPI']);    // other dropdowns unchanged
   });
-  test('the four expense tables and Next Month have the optional Payment Account column; other tables do not', () => {
+  test('one account column: every expense table and Next Month have "Account Used"; the duplicate "Payment Account" column is gone', () => {
     const app = loadApp();
     const S = app.__get('CANONICAL_SCHEMAS');
-    const has = k => S[k].some(c => c.key === 'paymentAccount');
-    assert.deepEqual(['fixed', 'semifixed', 'variable', 'unexpected', 'nextmonth'].map(has), [true, true, true, true, true]);
-    assert.deepEqual(['income', 'savings', 'lending'].map(has), [false, false, false]);
+    const count = (k, key) => S[k].filter(c => c.key === key).length;
+    assert.deepEqual(['fixed', 'semifixed', 'variable', 'unexpected', 'nextmonth'].map(k => count(k, 'accountUsed')), [1, 1, 1, 1, 1]);
+    assert.deepEqual(Object.keys(S).map(k => count(k, 'paymentAccount')), Object.keys(S).map(() => 0));
+    assert.deepEqual(['fixed', 'semifixed', 'variable', 'unexpected'].map(k => count(k, 'transferTo')), [1, 1, 1, 1]);
   });
 });
 
@@ -165,16 +173,16 @@ describe('V2-21 rename and archive (owner requirement 3)', () => {
   test('dropdown: archived accounts and earlier names are not offered; a row still using one shows it, labelled', () => {
     const app = loadApp();
     app.__set('plan', PLAN([{ name: 'SBI Card', aliases: ['SBI CC'] }, { name: 'Old Axis', archived: true }, { name: 'HDFC Savings' }]));
-    app.__set('data', { fixed: [{ paymentAccount: 'SBI CC' }, { paymentAccount: 'old axis' }, { paymentAccount: 'Cash' }] });
-    assert.deepEqual([...app.colOpts({ key: 'paymentAccount', opts: [] })], ['SBI Card', 'HDFC Savings', 'Cash']);
-    const col = { key: 'paymentAccount', opts: [] };
+    app.__set('data', { fixed: [{ accountUsed: 'SBI CC' }, { accountUsed: 'old axis' }, { accountUsed: 'Cash' }] });
+    assert.deepEqual([...app.colOpts({ key: 'accountUsed', opts: [] })], ['SBI Card', 'HDFC Savings', 'Cash']);
+    const col = { key: 'accountUsed', opts: [] };
     assert.match(app.selectOptions(col, 'SBI CC'), /<option value="SBI CC" selected>SBI CC \(now SBI Card\)<\/option>/);
     assert.match(app.selectOptions(col, 'old axis'), /<option value="old axis" selected>old axis \(archived\)<\/option>/);
     assert.match(app.selectOptions(col, 'Cash'), /<option value="Cash" selected>Cash<\/option>/);
   });
   test('plan file: archived must be true/false and aliases a list of text; normalisePlan copies aliases', () => {
     const app = loadApp();
-    const E = '"accounts" must be a list of { name, kind, archived?, aliases? }';
+    const E = '"accounts" must be a list of { name, kind, archived?, aliases?, modes? }';
     assert.equal(app.planShapeError({ accounts: [{ name: 'A', archived: 'yes' }] }), E);
     assert.equal(app.planShapeError({ accounts: [{ name: 'A', aliases: 'B' }] }), E);
     assert.equal(app.planShapeError({ accounts: [{ name: 'A', aliases: [1] }] }), E);
@@ -183,5 +191,100 @@ describe('V2-21 rename and archive (owner requirement 3)', () => {
     const n = app.normalisePlan(src);
     n.accounts[0].aliases.push('C');
     assert.deepEqual(src.accounts[0].aliases, ['B']);
+  });
+});
+
+describe('V2-22 one account model: Account Used, linked Payment Modes, no double entry', () => {
+  const T = res => Object.fromEntries(res.accounts.map(g => [g.name, g.paidP]));
+  test("the owner's example: SBI 17,000 · RBL 6,000 · ICICI 4,000 from Account Used in every table", () => {
+    const app = loadApp();
+    const d = {
+      fixed:      [r('12000', 'Paid', 'SBI', { source: 'EMI' }), r('5000', 'Paid', 'RBL', { source: 'Insurance' })],
+      semifixed:  [r('3000', 'Paid', 'SBI', { source: 'Electricity' })],
+      variable:   [r('4000', 'Paid', 'ICICI', { source: 'Groceries' })],
+      unexpected: [r('2000', 'Paid', 'SBI', { source: 'Shopping' }), r('1000', 'Paid', 'RBL', { source: 'Movie' })],
+    };
+    const res = app.accountTotals(d, []);                       // works with no account list configured
+    assert.deepEqual(T(res), { SBI: 1700000, RBL: 600000, ICICI: 400000 });   // 12,000+3,000+2,000 · 5,000+1,000 · 4,000
+    assert.equal(res.accounts.some(g => g.unassigned), false);
+    assert.equal(res.paidP, 2700000);                           // = 17,000 + 6,000 + 4,000
+  });
+  test('editing amount, moving to another account, changing status and deleting are reflected on the next calculation', () => {
+    const app = loadApp();
+    const emi = r('12000', 'Paid', 'SBI'), d = { fixed: [emi], semifixed: [r('3000', 'Paid', 'SBI')] };
+    const L = [{ name: 'SBI' }, { name: 'RBL' }];
+    assert.deepEqual(T(app.accountTotals(d, L)), { SBI: 1500000, RBL: 0 });
+    emi.amount = '15000';  assert.deepEqual(T(app.accountTotals(d, L)), { SBI: 1800000, RBL: 0 });          // +3,000
+    emi.accountUsed = 'RBL'; assert.deepEqual(T(app.accountTotals(d, L)), { RBL: 1500000, SBI: 300000 });  // 15,000 moves
+    emi.status = 'Pending'; const res = app.accountTotals(d, L);
+    assert.equal(res.accounts.find(g => g.name === 'RBL').paidP, 0); assert.equal(res.accounts.find(g => g.name === 'RBL').openP, 1500000);
+    d.fixed.splice(0, 1);  assert.deepEqual(T(app.accountTotals(d, L)), { SBI: 300000, RBL: 0 });
+  });
+  test('a Payment Mode naming a card counts only after you link it; generic methods never do', () => {
+    const app = loadApp();
+    const d = { fixed: [r('5000', 'Paid', '', { paymentMode: 'RBL Credit Card' }), r('700', 'Paid', '', { paymentMode: 'Auto Debit' })],
+                variable: [r('300', 'Paid', '', { paymentMode: 'rbl credit card' }), r('80', 'Paid', '', { paymentMode: 'UPI - PhonePe' }), r('20', 'Paid', '', { paymentMode: 'Cash' })] };
+    const unlinked = app.accountTotals(d, [{ name: 'RBL CC' }]);
+    assert.deepEqual(T(unlinked), { 'RBL CC': 0, Unassigned: 610000 });                  // nothing guessed
+    const ug = unlinked.accounts.find(g => g.unassigned);
+    assert.deepEqual([...ug.modes.values()].map(m => [m.mode, m.count, m.p]), [['RBL Credit Card', 2, 530000]]);   // offered for linking; generic ones not
+    const linked = app.accountTotals(d, [{ name: 'RBL CC', modes: ['RBL Credit Card', 'Auto Debit', 'UPI - PhonePe', 'Cash'] }]);
+    assert.deepEqual(T(linked), { 'RBL CC': 530000, Unassigned: 80000 });              // 5,000 + 300; Auto Debit/UPI/Cash links ignored
+    assert.equal(linked.accounts[0].rows.every(e => e.via === 'mode'), true);
+    for (const m of ['Cash', 'UPI', 'UPI - Google Pay', 'PhonePe', 'NEFT', 'IMPS', 'RTGS', 'Net Banking', 'Auto Debit', 'EMI', 'Cheque', 'Bank Transfer', ' upi '])
+      assert.equal(app.isGenericMode(m), true, m);
+    for (const m of ['RBL Credit Card', 'SBI Debit Card', 'ICICI Credit Card', 'American Express']) assert.equal(app.isGenericMode(m), false, m);
+  });
+  test('precedence: Account Used, then an account picked in the old duplicate column, then a linked mode', () => {
+    const app = loadApp();
+    const L = [{ name: 'SBI' }, { name: 'RBL CC', modes: ['RBL Credit Card'] }, { name: 'HDFC' }];
+    const d = { variable: [
+      r('1', 'Paid', 'SBI', { paymentMode: 'RBL Credit Card', paymentAccount: 'HDFC' }),   // Account Used wins
+      r('2', 'Paid', '', { paymentMode: 'RBL Credit Card', paymentAccount: 'HDFC' }),      // old column next
+      r('4', 'Paid', '', { paymentMode: 'RBL Credit Card' }),                              // linked mode last
+    ] };
+    assert.deepEqual(T(app.accountTotals(d, L)), { 'RBL CC': 400, HDFC: 200, SBI: 100 });
+  });
+  test('an account chosen in the old "Payment Account" column is shown and carried as Account Used, without rewriting the row', () => {
+    const app = loadApp();
+    const row = { accountUsed: '', paymentAccount: 'SBI CC' };
+    assert.equal(app.fieldValue(row, 'accountUsed'), 'SBI CC');
+    assert.equal(app.fieldValue({ accountUsed: 'RBL' , paymentAccount: 'SBI CC' }, 'accountUsed'), 'RBL');
+    assert.equal(app.fieldValue({ paymentMode: 'UPI' }, 'paymentMode'), 'UPI');
+    assert.equal(app.accountUsedOf(row), 'SBI CC');
+    assert.deepEqual(row, { accountUsed: '', paymentAccount: 'SBI CC' });          // read only
+  });
+  test('reconciliation with links, renames, transfers and generic modes: 300 random months (independent BigInt oracle)', () => {
+    const app = loadApp();
+    let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const ACC = ['SBI', 'RBL', 'ICICI', 'Old SBI', ''], MODES = ['UPI', 'Cash', 'RBL Credit Card', 'ICICI Debit Card', 'Auto Debit', ''];
+    const ST = ['Paid', 'paid', 'Pending', 'Delayed', '', 'Cancelled'];
+    const L = [{ name: 'SBI', aliases: ['Old SBI'] }, { name: 'RBL', modes: ['RBL Credit Card'] }, { name: 'ICICI', archived: true }];
+    for (let i = 0; i < 300; i++) {
+      const d = {}; let paid = 0n, transfers = 0n;
+      for (const sec of ['fixed', 'semifixed', 'variable', 'unexpected']) d[sec] = Array.from({ length: rnd(6) }, () => {
+        const paise = BigInt(rnd(5000000)), row = r(`${paise / 100n}.${String(paise % 100n).padStart(2, '0')}`, ST[rnd(6)], ACC[rnd(5)], { paymentMode: MODES[rnd(6)] });
+        if (!rnd(8)) row.transferTo = 'RBL';
+        if (/^paid$/i.test(row.status)) { paid += paise; if (row.transferTo) transfers += paise; }
+        return row;
+      });
+      const res = app.accountTotals(d, L);
+      const sum = res.accounts.reduce((s, g) => s + BigInt(g.paidP), 0n);
+      assert.equal(sum + BigInt(res.transfers.paidP), paid, `month ${i}`);
+      assert.equal(BigInt(res.transfers.paidP), transfers, `month ${i}`);
+      assert.equal(BigInt(Math.round(app.computeTotals(d).expPaid * 100)), paid, `month ${i}`);
+      // the trend table gives the same per-account totals for the same month
+      const tr = app.resolveMonthSummary(app.accountMonthSummary(d), L).byKey;
+      for (const g of res.accounts) assert.equal(tr[g.key] || 0, g.paidP, `month ${i} ${g.name}`);
+    }
+  });
+  test('plan file accepts optional id and modes; normalisePlan copies modes', () => {
+    const app = loadApp();
+    const E = '"accounts" must be a list of { name, kind, archived?, aliases?, modes? }';
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', modes: 'RBL Credit Card' }] }), E);
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', id: 5 }] }), E);
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', id: 'acc_1', modes: ['RBL Credit Card'] }] }), '');
+    const src = { accounts: [{ name: 'A', modes: ['X'] }] }, n = app.normalisePlan(src);
+    n.accounts[0].modes.push('Y'); assert.deepEqual(src.accounts[0].modes, ['X']);
   });
 });

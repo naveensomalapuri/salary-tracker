@@ -1,4 +1,20 @@
-# V2-20: Account-wise consolidated expense totals
+# V2-20/21/22: Account-wise consolidated expense totals
+
+> **V2-22 correction (2026-12-29).** The first version added a new "Payment Account" column and read only that, so expenses whose account was already in the existing **Account Used** column — or only in Payment Mode — showed as *Unassigned*, and the owner was asked for the same account twice. The model is now: **Account Used is the one account column in every expense table** (added to Fixed and Semi Fixed, which had none); the duplicate column is gone; values saved in it are still read; Payment Modes that name a card count only through links the owner confirms. See "Account model" below — it replaces the "Data" table where they differ.
+
+## Account model (V2-22)
+| Step | Source | Notes |
+|---|---|---|
+| 1 | row `accountUsed` ("Account Used") | the column you fill in; shown in every expense table and Next Month |
+| 2 | row `paymentAccount` | only rows saved with the removed V2-20 column; shown in the Account Used dropdown; choosing a new account on that row replaces it (that row only) |
+| 3 | row `paymentMode`, if linked | `accounts[].modes` in the plan file; chosen in Manage accounts → Link Payment Modes with a per-mode preview (entries, paid, to pay); generic methods are refused; unlinking is the rollback; no month file is changed |
+| 4 | — | Unassigned; its card lists Payment Modes that name a specific card, with a Link button |
+
+Accounts in the plan file now carry a stable `id` (`acc_…`), assigned when the list is first saved and kept across rename/archive/restore. Rows store account **names** (readable in Excel and master.json; earlier names resolve through `aliases`).
+
+## Historical records
+No month file is migrated. Rows with Account Used count immediately. Rows with only a card-specific Payment Mode count after the owner links that mode (preview first). Rows with a generic mode or nothing stay Unassigned until the owner picks an account on the row.
+
 
 **Owner requirement (2026-12-29):** for each bank account or credit card, one total that combines the expenses from all existing expense tables.
 
