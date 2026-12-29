@@ -189,7 +189,8 @@ const NEXTMONTH_TARGET_MAP = {
 // Payment Mode = HOW you paid. Methods only: a specific card (e.g. "RBL Credit Card") is an
 // account — it is listed under Account Used (DEFAULT_CREDIT_CARDS). A debit card spends from its
 // bank account, so the account is the bank (e.g. "SBI") and the mode is "Debit Card".
-// Values you already used anywhere stay in every list, so no saved entry loses its value.
+// Values already saved in a table stay in that table's list, and a row always shows its own
+// saved value (even one no longer offered), so no saved entry loses its value.
 const DEFAULT_PAYMENT_MODES = [
   'Auto Debit',
   'Cash',
