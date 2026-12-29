@@ -102,7 +102,8 @@ Each expense in **Fixed, Semi Fixed, Variable and Unexpected** can name a **Paym
 
 - Tap an account to see its expenses grouped by their original table, with each entry.
 - Expenses without an account (e.g. older entries) are listed under **Unassigned**.
-- Create your accounts with **Manage accounts**. The list is saved in `Salary_Tracker_Plan.json` in your Drive folder, and each assignment is saved in the month file as an optional `paymentAccount` field (older files simply don't have it).
+- Create, **rename** or **archive** your accounts with **Manage accounts**. Renaming keeps earlier expenses counting under the new name, and archiving hides an old card from the dropdowns while keeping its history. Neither rewrites your month files.
+- The list is saved in `Salary_Tracker_Plan.json` in your Drive folder, and each assignment is saved in the month file as an optional `paymentAccount` field (older files simply don't have it).
 - A row that **pays off another account** — e.g. the SBI CC bill paid from SBI Savings — can set **Card Bill / Transfer To**. It is then listed separately and not added to any account's spending, so card purchases aren't counted twice. (The Dashboard's Expenses Paid is unchanged and still includes it.)
 - The tab checks that the accounts (plus card bills/transfers) add up exactly to the Dashboard's Expenses Paid, and shows earlier months side by side.
 

@@ -103,8 +103,8 @@ describe('V2-20 account totals', () => {
 describe('V2-20 account list (plan file) and dropdowns', () => {
   test('plan file: accounts must be a list of { name }; kept as written by normalisePlan', () => {
     const app = loadApp();
-    assert.equal(app.planShapeError({ accounts: 'SBI' }), '"accounts" must be a list of { name, kind }');
-    assert.equal(app.planShapeError({ accounts: [{ kind: 'Bank account' }] }), '"accounts" must be a list of { name, kind }');
+    assert.equal(app.planShapeError({ accounts: 'SBI' }), '"accounts" must be a list of { name, kind, archived?, aliases? }');
+    assert.equal(app.planShapeError({ accounts: [{ kind: 'Bank account' }] }), '"accounts" must be a list of { name, kind, archived?, aliases? }');
     assert.equal(app.planShapeError({ accounts: [{ name: 'SBI CC', kind: 'Credit card' }] }), '');
     assert.equal(app.planShapeError({}), '');                           // older plan files have no accounts
     assert.equal(app.normalisePlan({ accounts: [{ name: 'SBI CC', kind: 'Credit card' }] }).accounts[0].name, 'SBI CC');
@@ -124,5 +124,64 @@ describe('V2-20 account list (plan file) and dropdowns', () => {
     const has = k => S[k].some(c => c.key === 'paymentAccount');
     assert.deepEqual(['fixed', 'semifixed', 'variable', 'unexpected', 'nextmonth'].map(has), [true, true, true, true, true]);
     assert.deepEqual(['income', 'savings', 'lending'].map(has), [false, false, false]);
+  });
+});
+
+describe('V2-21 rename and archive (owner requirement 3)', () => {
+  const PLAN = accounts => ({ _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts });
+  test("the owner's example: SBI Account = EMI 12,000 + Electricity 3,000 + Groceries 5,000 = 20,000", () => {
+    const app = loadApp();
+    const d = { fixed: [r('12000', 'Paid', 'SBI Account', { source: 'EMI' })], semifixed: [r('3000', 'Paid', 'SBI Account', { source: 'Electricity' })],
+                variable: [r('5000', 'Paid', 'SBI Account', { source: 'Groceries' }), r('2500', 'Paid', 'SBI Credit Card')] };
+    const t = byName(app.accountTotals(d, [{ name: 'SBI Account' }, { name: 'SBI Credit Card' }]));
+    assert.deepEqual(t['SBI Account'], { paid: 2000000, open: 0, n: 3 });     // 12,000 + 3,000 + 5,000
+    assert.deepEqual(t['SBI Credit Card'], { paid: 250000, open: 0, n: 1 });  // same bank, separate account
+  });
+  test('a renamed account keeps counting rows saved under its earlier names; no row is rewritten', () => {
+    const app = loadApp();
+    const d = { fixed: [r('100', 'Paid', 'SBI CC')], variable: [r('50.25', 'Paid', 'sbi  credit card'), r('10', 'Pending', 'SBI Card')] };
+    const before = JSON.stringify(d);
+    const res = app.accountTotals(d, [{ name: 'SBI Card', kind: 'Credit card', aliases: ['SBI CC', 'SBI Credit Card'] }]);
+    assert.deepEqual(byName(res), { 'SBI Card': { paid: 15025, open: 1000, n: 3 } });   // 100 + 50.25 paid; 10 pending
+    assert.equal(JSON.stringify(d), before);
+    // transfers to an old name are credited to the renamed account too
+    const tr = app.accountTotals({ fixed: [r('40', 'Paid', 'Savings', { transferTo: 'SBI CC' })] }, [{ name: 'SBI Card', aliases: ['SBI CC'] }]);
+    assert.equal(tr.accounts.find(g => g.name === 'SBI Card').receivedP, 4000);
+  });
+  test('an archived account is hidden at ₹0 but still shows (marked) when it has expenses; totals unchanged', () => {
+    const app = loadApp();
+    const L = [{ name: 'Old Axis', archived: true }, { name: 'HDFC Savings' }];
+    assert.deepEqual([...app.accountTotals({ fixed: [r('5', 'Paid', 'HDFC Savings')] }, L).accounts.map(g => g.name)], ['HDFC Savings']);
+    const res = app.accountTotals({ fixed: [r('70', 'Paid', 'Old Axis'), r('5', 'Paid', 'HDFC Savings')] }, L);
+    const g = res.accounts.find(x => x.name === 'Old Axis');
+    assert.equal(g.paidP, 7000); assert.equal(g.archived, true); assert.equal(g.listed, true);
+    assert.equal(res.paidP, 7500);                                                       // 70 + 5
+  });
+  test('an account literally named "Unassigned" never absorbs rows without an account', () => {
+    const app = loadApp();
+    const res = app.accountTotals({ fixed: [r('1', 'Paid', ''), r('2', 'Paid', 'Unassigned')] }, [{ name: 'Unassigned' }]);
+    assert.deepEqual([...res.accounts.map(g => [g.name, g.unassigned, g.paidP])], [['Unassigned', false, 200], ['Unassigned', true, 100]]);
+  });
+  test('dropdown: archived accounts and earlier names are not offered; a row still using one shows it, labelled', () => {
+    const app = loadApp();
+    app.__set('plan', PLAN([{ name: 'SBI Card', aliases: ['SBI CC'] }, { name: 'Old Axis', archived: true }, { name: 'HDFC Savings' }]));
+    app.__set('data', { fixed: [{ paymentAccount: 'SBI CC' }, { paymentAccount: 'old axis' }, { paymentAccount: 'Cash' }] });
+    assert.deepEqual([...app.colOpts({ key: 'paymentAccount', opts: [] })], ['SBI Card', 'HDFC Savings', 'Cash']);
+    const col = { key: 'paymentAccount', opts: [] };
+    assert.match(app.selectOptions(col, 'SBI CC'), /<option value="SBI CC" selected>SBI CC \(now SBI Card\)<\/option>/);
+    assert.match(app.selectOptions(col, 'old axis'), /<option value="old axis" selected>old axis \(archived\)<\/option>/);
+    assert.match(app.selectOptions(col, 'Cash'), /<option value="Cash" selected>Cash<\/option>/);
+  });
+  test('plan file: archived must be true/false and aliases a list of text; normalisePlan copies aliases', () => {
+    const app = loadApp();
+    const E = '"accounts" must be a list of { name, kind, archived?, aliases? }';
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', archived: 'yes' }] }), E);
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', aliases: 'B' }] }), E);
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', aliases: [1] }] }), E);
+    assert.equal(app.planShapeError({ accounts: [{ name: 'A', archived: true, aliases: ['B'] }] }), '');
+    const src = { accounts: [{ name: 'A', aliases: ['B'] }] };
+    const n = app.normalisePlan(src);
+    n.accounts[0].aliases.push('C');
+    assert.deepEqual(src.accounts[0].aliases, ['B']);
   });
 });
