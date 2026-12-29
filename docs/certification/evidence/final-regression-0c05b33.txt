@@ -1,0 +1,72 @@
+2026-12-29T12:50:15Z
+0c05b331f803ecb1d4209718afb35b3959346c8e
+lint ok — 44 inline handlers resolved, external resources pinned
+ℹ tests 348
+ℹ suites 71
+ℹ pass 345
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 3
+ℹ duration_ms 1367.697917
+--- e2e BROWSERS=all
+
+[desktop-webkit] › tests/e2e/cert-functional.spec.mjs:696:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-webkit] rows=2000 renderMs=3738 filterMs=142 editMs=98 deleteMs=5100
+
+[desktop-webkit] › tests/e2e/cert-ux.spec.mjs:191:1 › UX-KB-00 diagnostic: focus on open, after Tab x25, and after Escape, for every dialog
+settingsModal: opener="Settings" | focus on open -> inside dialog (cfgClientId) | Tab x25 left dialog 0 times | after Escape -> BUTTON "Settings"
+monthModal: opener="Change Month" | focus on open -> inside dialog () | Tab x25 left dialog 0 times | after Escape -> BUTTON "Change Month"
+addRowModal: opener="Add Entry" | focus on open -> inside dialog (add-source) | Tab x25 left dialog 0 times | after Escape -> BUTTON "Add Entry"
+budgetModal: opener="Edit budgets" | focus on open -> inside dialog (bud-fixed) | Tab x25 left dialog 0 times | after Escape -> BUTTON "Edit budgets"
+goalModal: opener="Add goal" | focus on open -> inside dialog (goalName) | Tab x25 left dialog 0 times | after Escape -> BUTTON "Add goal"
+accountsModal: opener="Manage accounts" | focus on open -> inside dialog (Account name) | Tab x25 left dialog 0 times | after Escape -> BUTTON "Manage accounts"
+confirmModal: opener="Delete row 2" | focus on open -> inside dialog (No) | Tab x25 left dialog 0 times | after Escape -> BUTTON "Delete row 2"
+
+  1) [mobile-webkit] › tests/e2e/cert-drive.spec.mjs:362:1 › CERT-DRIVE-3 carry-over auto-save fails → the user deletes the carried row and saves → after reload it must stay deleted (it comes back) 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      366 |   await expect.poll(() => page.evaluate(() => (data.variable || []).length)).toBe(1);
+      367 |   // fixed: the carried row whose automatic save failed is now shown as unsaved (it was silently not)
+    > 368 |   expect(await page.evaluate(() => hasChanges)).toBe(true);
+          |                                                 ^
+      369 |   const carriedId = await page.evaluate(() => data.variable[0]._id);
+      370 |   await app.tab('Variable');
+      371 |   await app.deleteRow(carriedId);
+        at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/cert-drive.spec.mjs:368:49
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../../../tmp/pw-final3/cert-drive-CERT-DRIVE-3-ca-bb11f-stay-deleted-it-comes-back--mobile-webkit/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../../../tmp/pw-final3/cert-drive-CERT-DRIVE-3-ca-bb11f-stay-deleted-it-comes-back--mobile-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/pw-final3/cert-drive-CERT-DRIVE-3-ca-bb11f-stay-deleted-it-comes-back--mobile-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../tmp/pw-final3/cert-drive-CERT-DRIVE-3-ca-bb11f-stay-deleted-it-comes-back--mobile-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:324:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[CERT-FUNC-03 mobile-webkit] master.json variable after double-click Add: []
+
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:806:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[CERT-FUNC-04 mobile-webkit] master.json uploads after one double-click: 1
+
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:696:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF mobile-webkit] rows=1000 renderMs=3396 filterMs=964 editMs=1281 deleteMs=4167
+
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:696:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF mobile-webkit] rows=2000 renderMs=9387 filterMs=1848 editMs=2673 deleteMs=7815
+
+  1 failed
+    [mobile-webkit] › tests/e2e/cert-drive.spec.mjs:362:1 › CERT-DRIVE-3 carry-over auto-save fails → the user deletes the carried row and saves → after reload it must stay deleted (it comes back) 
+  82 skipped
+  1297 passed (10.3m)

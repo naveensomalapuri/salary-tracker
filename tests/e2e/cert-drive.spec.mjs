@@ -365,7 +365,8 @@ test('CERT-DRIVE-3 carry-over auto-save fails → the user deletes the carried r
   await app.waitLoaded();
   await expect.poll(() => page.evaluate(() => (data.variable || []).length)).toBe(1);
   // fixed: the carried row whose automatic save failed is now shown as unsaved (it was silently not)
-  expect(await page.evaluate(() => hasChanges)).toBe(true);
+  // (wait for the failed automatic save to come back — the row is on screen while it is still in flight)
+  await expect.poll(() => page.evaluate(() => hasChanges)).toBe(true);
   const carriedId = await page.evaluate(() => data.variable[0]._id);
   await app.tab('Variable');
   await app.deleteRow(carriedId);
