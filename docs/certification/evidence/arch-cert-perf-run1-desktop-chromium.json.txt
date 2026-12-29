@@ -1,0 +1,105 @@
+{
+  "load_dcl_ms_median": 100.8,
+  "load_event_ms_median": 128.4,
+  "load_samples": {
+    "dcl": [
+      129,
+      94,
+      101
+    ],
+    "load": [
+      180,
+      102,
+      128
+    ],
+    "fcp": [
+      168,
+      132,
+      148
+    ]
+  },
+  "first_contentful_paint_ms_median": 148,
+  "signin_to_month_loaded_ms_median": 178.3,
+  "signin_samples": [
+    183,
+    52,
+    178
+  ],
+  "dashboard_render_ms_1500": 2.9,
+  "computeTotals_ms_1500": 0.6,
+  "accountTotals_ms_1500": 1.2,
+  "accounts_render_ms_1500": 25.5,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 1284.9,
+  "variable_sheet_ready_ms_1500": 4262.4,
+  "variable_sheet_ready_samples_1500": [
+    6055,
+    4262,
+    4175
+  ],
+  "filter_one_keystroke_ms_1500": 100.8,
+  "filter_samples_1500": [
+    116,
+    98,
+    101
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 28.2,
+  "js_heap_mb_after_screens_1500": 132.4,
+  "dashboard_render_ms_5000": 4.2,
+  "computeTotals_ms_5000": 2,
+  "accountTotals_ms_5000": 3.2,
+  "accounts_render_ms_5000": 83.4,
+  "mobile_layout_5000": false,
+  "variable_sheet_html_ms_5000": 10473.5,
+  "variable_sheet_ready_ms_5000": 57326.3,
+  "variable_sheet_ready_samples_5000": [
+    36971,
+    57608,
+    57326
+  ],
+  "filter_one_keystroke_ms_5000": 928.3,
+  "filter_samples_5000": [
+    1059,
+    903,
+    928
+  ],
+  "export_filename_5000": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_5000": 178.3,
+  "js_heap_mb_after_screens_5000": 244.3,
+  "insights_first_open_ms": 107.4,
+  "insights_rerender_cached_ms": 3.3,
+  "accounts_render_with_history_ms": 10.8,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 260.6,
+  "month_switch_to_1500_ms_median": 101.8,
+  "month_switch_samples": {
+    "to5000": [
+      261,
+      392,
+      217
+    ],
+    "to1500": [
+      84,
+      102,
+      119
+    ]
+  },
+  "heap_dashboard_month_switch_mb": [
+    7.8,
+    7.9,
+    7.9,
+    7.9
+  ],
+  "heap_variable_tab_visits_mb": [
+    110.9,
+    364.6,
+    618.4,
+    871.8
+  ],
+  "datatables_instances_before_after_15_visits": {
+    "before": 1,
+    "after": 1,
+    "connectedAfter": 0
+  }
+}

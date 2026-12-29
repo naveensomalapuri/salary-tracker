@@ -1,0 +1,393 @@
+== cert-perf-desktop-chromium.json
+{
+  "load_dcl_ms_median": 688.8,
+  "load_event_ms_median": 715.6,
+  "load_samples": {
+    "dcl": [
+      689,
+      330,
+      826
+    ],
+    "load": [
+      716,
+      369,
+      930
+    ],
+    "fcp": [
+      728,
+      344,
+      744
+    ]
+  },
+  "first_contentful_paint_ms_median": 728,
+  "signin_to_month_loaded_ms_median": 366.6,
+  "signin_samples": [
+    367,
+    182,
+    513
+  ],
+  "dashboard_render_ms_1500": 4.8,
+  "computeTotals_ms_1500": 0.6,
+  "accountTotals_ms_1500": 0.6,
+  "accounts_render_ms_1500": 24.4,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 1265.5,
+  "variable_sheet_ready_ms_1500": 7811.6,
+  "variable_sheet_ready_samples_1500": [
+    8934,
+    7647,
+    7812
+  ],
+  "filter_one_keystroke_ms_1500": 140.9,
+  "filter_samples_1500": [
+    148,
+    141,
+    134
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 33.6,
+  "js_heap_mb_after_screens_1500": 132.2,
+  "dashboard_render_ms_5000": 8.7,
+  "computeTotals_ms_5000": 4.8,
+  "accountTotals_ms_5000": 3.2,
+  "accounts_render_ms_5000": 91.2,
+  "mobile_layout_5000": false,
+  "variable_sheet_html_ms_5000": 10502.3,
+  "variable_sheet_ready_ms_5000": 40584.3,
+  "variable_sheet_ready_samples_5000": [
+    40584,
+    34986,
+    43718
+  ],
+  "filter_one_keystroke_ms_5000": 869,
+  "filter_samples_5000": [
+    907,
+    869,
+    834
+  ],
+  "export_filename_5000": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_5000": 112.6,
+  "js_heap_mb_after_screens_5000": 245.6,
+  "insights_first_open_ms": 144.7,
+  "insights_rerender_cached_ms": 2.8,
+  "accounts_render_with_history_ms": 7.2,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 242.6,
+  "month_switch_to_1500_ms_median": 38.4,
+  "month_switch_samples": {
+    "to5000": [
+      243,
+      418,
+      113
+    ],
+    "to1500": [
+      31,
+      200,
+      38
+    ]
+  },
+  "heap_dashboard_month_switch_mb": [
+    7.9,
+    8,
+    8,
+    8
+  ],
+  "leak_150_rows_heap_mb_after_1_11_21_visits": [
+    13.9,
+    66.6,
+    119.1
+  ],
+  "leak_150_rows_window_jquery_handlers": {
+    "after1": {
+      "resize": 2,
+      "scroll": 1
+    },
+    "after21": {
+      "resize": 42,
+      "scroll": 21
+    }
+  },
+  "leak_delete_5_rows_window_jquery_handlers": {
+    "before": {
+      "resize": 2,
+      "scroll": 1
+    },
+    "after": {
+      "resize": 12,
+      "scroll": 6
+    }
+  },
+  "filter_1500_find_predicate_calls": 1125750,
+  "filter_1500_keystroke_ms_instrumented": 103.2
+}== cert-perf-desktop-firefox.json
+{
+  "load_dcl_ms_median": 656,
+  "load_event_ms_median": 969,
+  "load_samples": {
+    "dcl": [
+      2530,
+      656,
+      483
+    ],
+    "load": [
+      2994,
+      969,
+      540
+    ],
+    "fcp": [
+      2984,
+      735,
+      509
+    ]
+  },
+  "first_contentful_paint_ms_median": 735,
+  "signin_to_month_loaded_ms_median": 191,
+  "signin_samples": [
+    161,
+    191,
+    282
+  ],
+  "dashboard_render_ms_1500": 15,
+  "computeTotals_ms_1500": 2,
+  "accountTotals_ms_1500": 2,
+  "accounts_render_ms_1500": 89,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 2290,
+  "variable_sheet_ready_ms_1500": 3988,
+  "variable_sheet_ready_samples_1500": [
+    3290,
+    3988,
+    8896
+  ],
+  "filter_one_keystroke_ms_1500": 390,
+  "filter_samples_1500": [
+    275,
+    390,
+    485
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 95,
+  "insights_first_open_ms": 300,
+  "insights_rerender_cached_ms": 10,
+  "accounts_render_with_history_ms": 35,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 83,
+  "month_switch_to_1500_ms_median": 44,
+  "month_switch_samples": {
+    "to5000": [
+      80,
+      83,
+      97
+    ],
+    "to1500": [
+      44,
+      39,
+      61
+    ]
+  }
+}== cert-perf-desktop-webkit.json
+{
+  "load_dcl_ms_median": 815,
+  "load_event_ms_median": 857,
+  "load_samples": {
+    "dcl": [
+      1804,
+      815,
+      775
+    ],
+    "load": [
+      1867,
+      857,
+      846
+    ],
+    "fcp": [
+      1836,
+      832,
+      791
+    ]
+  },
+  "first_contentful_paint_ms_median": 832,
+  "signin_to_month_loaded_ms_median": 123,
+  "signin_samples": [
+    191,
+    110,
+    123
+  ],
+  "dashboard_render_ms_1500": 9,
+  "computeTotals_ms_1500": 1,
+  "accountTotals_ms_1500": 1,
+  "accounts_render_ms_1500": 110,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 2329,
+  "variable_sheet_ready_ms_1500": 8546,
+  "variable_sheet_ready_samples_1500": [
+    10239,
+    8039,
+    8546
+  ],
+  "filter_one_keystroke_ms_1500": 171,
+  "filter_samples_1500": [
+    167,
+    171,
+    185
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 34,
+  "insights_first_open_ms": 224,
+  "insights_rerender_cached_ms": 7,
+  "accounts_render_with_history_ms": 22,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 477,
+  "month_switch_to_1500_ms_median": 55,
+  "month_switch_samples": {
+    "to5000": [
+      273,
+      477,
+      637
+    ],
+    "to1500": [
+      223,
+      55,
+      42
+    ]
+  }
+}== cert-perf-mobile-chromium.json
+{
+  "load_dcl_ms_median": 256.7,
+  "load_event_ms_median": 446,
+  "load_samples": {
+    "dcl": [
+      699,
+      257,
+      243
+    ],
+    "load": [
+      747,
+      263,
+      446
+    ],
+    "fcp": [
+      720,
+      268,
+      256
+    ]
+  },
+  "first_contentful_paint_ms_median": 268,
+  "signin_to_month_loaded_ms_median": 230,
+  "signin_samples": [
+    65,
+    290,
+    230
+  ],
+  "dashboard_render_ms_1500": 4.5,
+  "computeTotals_ms_1500": 0.6,
+  "accountTotals_ms_1500": 0.8,
+  "accounts_render_ms_1500": 29.2,
+  "mobile_layout_1500": true,
+  "variable_sheet_html_ms_1500": 2123.9,
+  "variable_sheet_ready_ms_1500": 1670.6,
+  "variable_sheet_ready_samples_1500": [
+    1670,
+    1911,
+    1671
+  ],
+  "filter_one_keystroke_ms_1500": 95.6,
+  "filter_samples_1500": [
+    700,
+    94,
+    96
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 38,
+  "js_heap_mb_after_screens_1500": 76.6,
+  "insights_first_open_ms": 580.1,
+  "insights_rerender_cached_ms": 3,
+  "accounts_render_with_history_ms": 8.6,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 363.6,
+  "month_switch_to_1500_ms_median": 38.1,
+  "month_switch_samples": {
+    "to5000": [
+      364,
+      369,
+      361
+    ],
+    "to1500": [
+      54,
+      25,
+      38
+    ]
+  },
+  "heap_dashboard_month_switch_mb": [
+    7.8,
+    7.9,
+    7.9,
+    7.9
+  ]
+}== cert-perf-mobile-webkit.json
+{
+  "load_dcl_ms_median": 138,
+  "load_event_ms_median": 147,
+  "load_samples": {
+    "dcl": [
+      191,
+      112,
+      138
+    ],
+    "load": [
+      225,
+      122,
+      147
+    ],
+    "fcp": [
+      221,
+      120,
+      146
+    ]
+  },
+  "first_contentful_paint_ms_median": 146,
+  "signin_to_month_loaded_ms_median": 82,
+  "signin_samples": [
+    82,
+    119,
+    62
+  ],
+  "dashboard_render_ms_1500": 5,
+  "computeTotals_ms_1500": 1,
+  "accountTotals_ms_1500": 0,
+  "accounts_render_ms_1500": 74,
+  "mobile_layout_1500": true,
+  "variable_sheet_html_ms_1500": 1539,
+  "variable_sheet_ready_ms_1500": 1602,
+  "variable_sheet_ready_samples_1500": [
+    1602,
+    1524,
+    1689
+  ],
+  "filter_one_keystroke_ms_1500": 121,
+  "filter_samples_1500": [
+    190,
+    117,
+    121
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 43,
+  "insights_first_open_ms": 836,
+  "insights_rerender_cached_ms": 5,
+  "accounts_render_with_history_ms": 28,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 1102,
+  "month_switch_to_1500_ms_median": 320,
+  "month_switch_samples": {
+    "to5000": [
+      1102,
+      1240,
+      844
+    ],
+    "to1500": [
+      459,
+      97,
+      320
+    ]
+  }
+}

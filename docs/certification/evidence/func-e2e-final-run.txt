@@ -1,0 +1,31 @@
+# Command: PLAYWRIGHT_JSON_OUTPUT_NAME=/tmp/func-final.json PORT=5401 BROWSERS=all npx playwright test tests/e2e/cert-functional.spec.mjs --workers=3 --output=/tmp/pw-func2 --reporter=line,json
+# Second (final) run, 2026-12-29, commit e2a2bd5, fake Google/Drive only
+# JSON stats: expected=123 (102 passed + 21 expected failures [test.fail]), skipped=7, unexpected=0, flaky=0
+
+[CERT-FUNC-03 desktop-chromium] master.json variable after double-click Add: []
+[CF-PERF desktop-chromium] rows=1000 renderMs=2249 filterMs=104 editMs=155 deleteMs=2952
+[CERT-FUNC-04 desktop-chromium] master.json uploads after one double-click: 2
+[CF-PERF desktop-chromium] rows=2000 renderMs=5406 filterMs=202 editMs=39 deleteMs=6028
+[CERT-FUNC-03 mobile-chromium] master.json variable after double-click Add: ["Coffee"]
+[CF-PERF desktop-chromium] rows=5000 renderMs=17229 filterMs=611 editMs=89 deleteMs=20878
+[CF-PERF mobile-chromium] rows=1000 renderMs=4672 filterMs=1034 editMs=1620 deleteMs=5260
+[CERT-FUNC-04 mobile-chromium] master.json uploads after one double-click: 2
+[CF-PERF mobile-chromium] rows=2000 renderMs=14563 filterMs=2395 editMs=3004 deleteMs=10993
+[CERT-FUNC-03 desktop-firefox] master.json variable after double-click Add: []
+[CERT-FUNC-04 desktop-firefox] master.json uploads after one double-click: 2
+[CF-PERF desktop-firefox] rows=1000 renderMs=21534 filterMs=242 editMs=208 deleteMs=6233
+[CERT-FUNC-03 desktop-webkit] master.json variable after double-click Add: []
+[CF-PERF desktop-firefox] rows=2000 renderMs=24783 filterMs=2737 editMs=717 deleteMs=18853
+[CF-PERF desktop-webkit] rows=1000 renderMs=3109 filterMs=236 editMs=204 deleteMs=3939
+[CERT-FUNC-04 desktop-webkit] master.json uploads after one double-click: 2
+[CF-PERF desktop-webkit] rows=2000 renderMs=6368 filterMs=425 editMs=105 deleteMs=7779
+[CERT-FUNC-03 mobile-webkit] master.json variable after double-click Add: []
+[CF-PERF mobile-webkit] rows=1000 renderMs=6296 filterMs=1589 editMs=2328 deleteMs=4671
+[CERT-FUNC-04 mobile-webkit] master.json uploads after one double-click: 2
+[CF-PERF mobile-webkit] rows=2000 renderMs=15440 filterMs=2109 editMs=3407 deleteMs=12697
+  7 skipped
+  123 passed (5.4m)
+
+# Re-run after renaming the titles of CF-11 and CF-20 (no logic change): PORT=5401 BROWSERS=all npx playwright test tests/e2e/cert-functional.spec.mjs -g "CF-11|CF-20" --workers=3
+[10/10] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:827:1 › CF-20 Settings: malformed IDs (quotes, URL, spaces, markup) refused and nothing stored; Escape closes without saving
+  10 passed (18.3s)

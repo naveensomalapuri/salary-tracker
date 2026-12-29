@@ -1,0 +1,62 @@
+# FINAL RUN (all 5 projects): BROWSERS=all PORT=5701 npx playwright test tests/e2e/cert-performance.spec.mjs --workers=2 --output=/tmp/pw-arch
+13:05  up 4 days,  4:38, 1 user, load averages: 25.59 27.92 37.87
+  ✓   1 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (795ms)
+  ✓   2 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (968ms)
+  ✓   3 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (1.7s)
+  ✓   4 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (2.0s)
+  ✓   5 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (35.8s)
+  ✓   6 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (1.2m)
+  ✓   9 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (1.2s)
+  ✓  10 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (2.0s)
+  ✓  11 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:288:1 › CPERF-06 heap after 30 month switches on the Dashboard stays bounded (3.0s)
+  ✘  14 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:362:6 › CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet) (2.8s)
+  ✘  15 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:386:6 › CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render) (2.8s)
+  ✓  16 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:406:1 › CPERF-07 historyCache, history and month data are released on sign-out (1.1s)
+  ✓  17 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (2.2s)
+  ✓  18 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (985ms)
+  ✓   7 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 5000-row month: Dashboard, Accounts, sheet, filter, export (3.8m)
+  ✓  20 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (3.0s)
+  ✓  21 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (4.7s)
+  ✓  22 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:288:1 › CPERF-06 heap after 30 month switches on the Dashboard stays bounded (8.2s)
+  ✘  23 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:312:6 › CERT-ARCH-1 leaving a desktop sheet never destroys its DataTables instance: window handlers and detached tables pile up (17.9s)
+  ✘  24 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:336:6 › CERT-ARCH-1 deleting rows on a desktop sheet adds window handlers on every re-render (3.2s)
+  ✘  25 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:362:6 › CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet) (2.5s)
+  ✘  26 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:386:6 › CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render) (2.2s)
+  ✓  27 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:406:1 › CPERF-07 historyCache, history and month data are released on sign-out (1.4s)
+  ✓  28 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (1.5s)
+  ✓  29 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (1.2s)
+  ✘  19 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (3.4m)
+  ✓  40 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (2.7s)
+  ✓  41 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (2.4s)
+  ✓  30 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (43.7s)
+  ✓  44 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (2.7s)
+  ✓  45 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (4.5s)
+  ✘  49 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:362:6 › CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet) (4.9s)
+  ✘  50 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:386:6 › CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render) (4.4s)
+  ✓  51 [desktop-webkit] › tests/e2e/cert-performance.spec.mjs:406:1 › CPERF-07 historyCache, history and month data are released on sign-out (1.8s)
+  ✓  42 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (1.5m)
+  ✓  53 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (1.5s)
+  ✓  54 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (2.6s)
+  ✘  58 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:362:6 › CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet) (5.6s)
+  ✘  59 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:386:6 › CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render) (3.5s)
+  ✓  60 [mobile-webkit] › tests/e2e/cert-performance.spec.mjs:406:1 › CPERF-07 historyCache, history and month data are released on sign-out (1.2s)
+  1 failed
+  11 skipped
+  39 passed (7.3m)
+exit=
+13:12  up 4 days,  4:46, 1 user, load averages: 36.12 32.80 35.69
+
+# desktop-firefox CPERF-03 (1,500 rows) timed out at 180 s under load -> timeout raised to 360 s; firefox re-run:
+# BROWSERS=all PORT=5701 npx playwright test tests/e2e/cert-performance.spec.mjs --project=desktop-firefox --workers=1
+13:15  up 4 days,  4:49, 1 user, load averages: 16.20 27.20 33.02
+  ✓   1 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (4.5s)
+  ✓   2 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (6.7s)
+  ✓   3 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (46.5s)
+  ✓   5 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (1.4s)
+  ✓   6 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (1.2s)
+  ✘  10 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:362:6 › CERT-ARCH-2 one section-filter keystroke does O(n^2) row look-ups (600-row sheet) (8.2s)
+  ✘  11 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:386:6 › CERT-ARCH-3 rendering a sheet re-scans every row once per Account Used cell (O(n^2) render) (4.3s)
+  ✓  12 [desktop-firefox] › tests/e2e/cert-performance.spec.mjs:406:1 › CPERF-07 historyCache, history and month data are released on sign-out (1.9s)
+  4 skipped
+  8 passed (1.3m)
+13:16  up 4 days,  4:50, 1 user, load averages: 15.19 24.44 31.43

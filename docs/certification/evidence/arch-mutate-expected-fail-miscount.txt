@@ -1,0 +1,5 @@
+# Unmodified script.js; one expected-failure test (test.fail) in the run. tests/support/mutate.py counts lines containing '✘' (line: ef = sum('✘' in l ...))
+  ✘  1 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:360:6 › CERT-ARCH-2 one section-filter keystroke on a 1,500-row sheet does O(n^2) row look-ups (6.3s)
+  1 passed (7.9s)
+playwright exit=0
+mutate.py logic on UNMUTATED script.js: e2e-fail(ef)= 1 -> would be reported as CAUGHT

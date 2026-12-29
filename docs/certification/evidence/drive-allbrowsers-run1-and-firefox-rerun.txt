@@ -1,0 +1,17 @@
+# command: BROWSERS=all PORT=5301 npx playwright test tests/e2e/cert-drive.spec.mjs --workers=4 (first all-browser run, while a second Playwright run used port 5311)
+  6 failed
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:68:6 › CERT-DRIVE-1 a 401 from Drive (token revoked/invalid before its expiry time) offers "Continue" to reconnect instead of a dead end 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:79:1 › D-03 renewal whose account check cannot be made (about endpoint fails) adopts the token, but no file of either account is written or created 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:105:3 › D-04/403 list fails (403) while opening a month that has no file: no file is created, nothing is bound; Load later creates exactly one 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:120:3 › D-05/403 download of an existing month file fails (403): file unlinked, no duplicate created, Drive unchanged; Load later recovers 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:120:3 › D-05/429 download of an existing month file fails (429): file unlinked, no duplicate created, Drive unchanged; Load later recovers 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:136:3 › D-06/429 upload fails (429) on Save: exactly one attempt (never retried), Drive unchanged, edit kept unsaved; Save again writes it once 
+  224 passed (8.4m)
+   1       - Test timeout of 30000ms exceeded.
+   3     Error: locator.click: Test timeout of 30000ms exceeded.
+   1     Error: Test timeout of 30000ms exceeded.
+   1     Test timeout of 30000ms exceeded while setting up "app".
+   5     Test timeout of 30000ms exceeded.
+
+# re-run of desktop-firefox alone: BROWSERS=all PORT=5301 npx playwright test tests/e2e/cert-drive.spec.mjs --project=desktop-firefox --workers=2
+  47 passed (1.5m)

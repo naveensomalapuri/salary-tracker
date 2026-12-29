@@ -1,0 +1,15 @@
+# Environment for CERT-ARCH measurements (2026-12-29T07:13:30Z)
+node v25.8.1
+Darwin Mac.lan 25.6.0 Darwin Kernel Version 25.6.0: Tue Aug 18 17:51:33 PDT 2026; root:xnu-12377.161.15.700.19~2/RELEASE_ARM64_T8132 arm64
+CPU: Apple M4, 10 cores, 24 GiB RAM
+Version 1.66.1
+Playwright browser builds installed:
+chromium_headless_shell-1255
+chromium_headless_shell-1260
+chromium-1255
+chromium-1260
+ffmpeg-1013
+firefox-1589
+webkit-2413
+load average at report time: 12:43  up 4 days,  4:17, 1 user, load averages: 53.07 95.02 67.18
+NOTE: other certification councils ran Playwright suites concurrently on this machine; load averages of 25-266 were observed during measurement (see arch-allbrowsers.txt).

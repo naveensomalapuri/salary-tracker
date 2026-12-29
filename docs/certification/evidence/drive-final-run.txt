@@ -1,0 +1,54 @@
+# Final all-browser run (load average ~135 on the machine from concurrent councils)
+# command: BROWSERS=all PORT=5301 npx playwright test tests/e2e/cert-drive.spec.mjs --workers=3 --output=/tmp/pw-drive-final
+  4 failed
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:105:3 › D-04/404 list fails (404) while opening a month that has no file: no file is created, nothing is bound; Load later creates exactly one 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:120:3 › D-05/429 download of an existing month file fails (429): file unlinked, no duplicate created, Drive unchanged; Load later recovers 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:105:3 › D-04/500 list fails (500) while opening a month that has no file: no file is created, nothing is bound; Load later creates exactly one 
+    [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:120:3 › D-05/500 download of an existing month file fails (500): file unlinked, no duplicate created, Drive unchanged; Load later recovers 
+  231 passed (9.9m)
+   1       - Test timeout of 30000ms exceeded.
+   1     Error: browserContext.newPage: Test timeout of 30000ms exceeded.
+   1     Error: expect(locator).toContainText(expected) failed
+   1     Error: expect(locator).toHaveClass(expected) failed
+   1     Test timeout of 30000ms exceeded while setting up "page".
+   3     Test timeout of 30000ms exceeded.
+12:42  up 4 days,  4:16, 1 user, load averages: 87.88 107.41 69.60
+
+# expected-failure reasons in the final run (all 5 projects)
+CERT-DRIVE-1 a desktop-chromium failed Error: expect(locator).toBeVisible() failed |  | Locator:  locator('#sessionBar') | Expected: visible
+CERT-DRIVE-1 a mobile-chromium failed Error: expect(locator).toBeVisible() failed |  | Locator:  locator('#sessionBar') | Expected: visible
+CERT-DRIVE-1 a desktop-firefox failed Error: expect(locator).toBeVisible() failed |  | Locator:  locator('#sessionBar') | Expected: visible
+CERT-DRIVE-1 a desktop-webkit failed Error: expect(locator).toBeVisible() failed |  | Locator:  locator('#sessionBar') | Expected: visible
+CERT-DRIVE-1 a mobile-webkit failed Error: expect(locator).toBeVisible() failed |  | Locator:  locator('#sessionBar') | Expected: visible
+CERT-DRIVE-2a  desktop-chromium failed Error: expect(locator).toContainText(expected) failed |  | Locator: locator('body') | Timeout: 3000ms
+CERT-DRIVE-2a  mobile-chromium failed Error: expect(locator).toContainText(expected) failed |  | Locator: locator('body') | Timeout: 3000ms
+CERT-DRIVE-2a  desktop-firefox failed Error: expect(locator).toContainText(expected) failed |  | Locator: locator('body') | Timeout: 3000ms
+CERT-DRIVE-2a  desktop-webkit failed Error: expect(locator).toContainText(expected) failed |  | Locator: locator('body') | Timeout: 3000ms
+CERT-DRIVE-2a  mobile-webkit failed Error: expect(locator).toContainText(expected) failed |  | Locator: locator('body') | Timeout: 3000ms
+CERT-DRIVE-2b  desktop-chromium failed Error: expect(received).toBe(expected) // Object.is equality |  | Expected: true | Received: false
+CERT-DRIVE-2b  mobile-chromium failed Error: expect(received).toBe(expected) // Object.is equality |  | Expected: true | Received: false
+CERT-DRIVE-2b  desktop-firefox failed Error: expect(received).toBe(expected) // Object.is equality |  | Expected: true | Received: false
+CERT-DRIVE-2b  desktop-webkit failed Error: expect(received).toBe(expected) // Object.is equality |  | Expected: true | Received: false
+CERT-DRIVE-2b  mobile-webkit failed Error: expect(received).toBe(expected) // Object.is equality |  | Expected: true | Received: false
+CERT-DRIVE-3 c desktop-chromium failed Error: expect(received).toHaveLength(expected) |  | Expected length: 0 | Received length: 1
+CERT-DRIVE-3 c mobile-chromium failed Error: expect(received).toHaveLength(expected) |  | Expected length: 0 | Received length: 1
+CERT-DRIVE-3 c desktop-firefox failed Error: expect(received).toHaveLength(expected) |  | Expected length: 0 | Received length: 1
+CERT-DRIVE-3 c desktop-webkit failed Error: expect(received).toHaveLength(expected) |  | Expected length: 0 | Received length: 1
+CERT-DRIVE-3 c mobile-webkit failed Error: expect(received).toHaveLength(expected) |  | Expected length: 0 | Received length: 1
+CERT-DRIVE-4 a desktop-chromium failed Error: expect(received).toHaveLength(expected) |  | Expected length: 1 | Received length: 2
+CERT-DRIVE-4 a mobile-chromium failed Error: expect(received).toHaveLength(expected) |  | Expected length: 1 | Received length: 2
+CERT-DRIVE-4 a desktop-firefox failed Error: expect(received).toHaveLength(expected) |  | Expected length: 1 | Received length: 2
+CERT-DRIVE-4 a desktop-webkit failed Error: expect(received).toHaveLength(expected) |  | Expected length: 1 | Received length: 2
+CERT-DRIVE-4 a mobile-webkit failed Error: expect(received).toHaveLength(expected) |  | Expected length: 1 | Received length: 2
+CERT-DRIVE-5 t desktop-chromium failed Error: expect(received).toEqual(expected) // deep equality |  | - Expected  - 1 | + Received  + 0
+CERT-DRIVE-5 t mobile-chromium failed Error: expect(received).toEqual(expected) // deep equality |  | - Expected  - 1 | + Received  + 0
+CERT-DRIVE-5 t desktop-firefox failed Error: expect(received).toEqual(expected) // deep equality |  | - Expected  - 1 | + Received  + 0
+CERT-DRIVE-5 t desktop-webkit failed Error: expect(received).toEqual(expected) // deep equality |  | - Expected  - 1 | + Received  + 0
+CERT-DRIVE-5 t mobile-webkit failed Error: expect(received).toEqual(expected) // deep equality |  | - Expected  - 1 | + Received  + 0
+
+# re-run of the 4 Firefox timeouts alone: BROWSERS=all PORT=5301 npx playwright test tests/e2e/cert-drive.spec.mjs --project=desktop-firefox --workers=1 -g 'D-04/404|D-04/500|D-05/429|D-05/500'
+✓  1 [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:105:3 › D-04/404 list fails (404) while opening a month that has 
+✓  2 [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:120:3 › D-05/429 download of an existing month file fails (429): 
+✓  3 [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:105:3 › D-04/500 list fails (500) while opening a month that has 
+✓  4 [desktop-firefox] › tests/e2e/cert-drive.spec.mjs:120:3 › D-05/500 download of an existing month file fails (500): 
+4 passed (10.9s)

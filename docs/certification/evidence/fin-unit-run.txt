@@ -1,0 +1,109 @@
+# Command: node --test tests/unit/cert-financial.test.mjs   (commit e2a2bd5, v25.8.1); 3 consecutive runs gave the same counts
+▶ CERT-FIN M: money parsing (toPaise / round2 / isMoneyText / MAX_AMOUNT)
+  ✔ M-01 hand vectors: rounding half away from zero on the written decimal (32.306708ms)
+  ✔ M-02 property: toPaise(decimal string) equals BigInt oracle (≤ 13 integer digits, any fraction) (742.262542ms)
+  ✔ M-03 property: Indian and Western grouping, ₹ and spaces parse to the same paise and pass isMoneyText (90.771458ms)
+  ✔ M-04 isMoneyText rejects text that would be mis-read (105.654458ms)
+  ✔ M-05 lenient legacy reads of hand-edited files (documented): "12abc" → ₹12, "1e3" → ₹1000 (0.265958ms)
+  ✔ M-06 property: round2(p/100) is the identity on whole paise; round2 of 3-dp values = oracle (595.562333ms)
+  ✔ M-07 MAX_AMOUNT = ₹1,00,000 crore enforced by validateEdit and moneyFieldError; negatives and < ₹0.01 rejected (42.545667ms)
+  ✔ M-08 normalizeValue stores amounts as plain rupee strings rounded to paise (1.98075ms)
+  ✔ M-09 lending: Returned > Amount rejected after rounding to paise (3.175208ms)
+✔ CERT-FIN M: money parsing (toPaise / round2 / isMoneyText / MAX_AMOUNT) (1626.570083ms)
+▶ CERT-FIN D: display formatting (fmt, pctText)
+  ✔ D-01 property: fmt(p/100) = "₹" + Indian grouping + 2 dp, "−₹" for negatives (1544.924292ms)
+  ✔ D-02 fmt hand vectors: no "−₹0.00", ties away from zero, ₹1,00,000 crore (5.747ms)
+  ✔ D-03 property: pctText([n, d], dp) = exact ratio × 100, half away from zero (BigInt oracle) (53.546375ms)
+  ✔ D-04 pctText ties, null, zero divisor, string ratios, mult = 1 (interest) (0.307084ms)
+✔ CERT-FIN D: display formatting (fmt, pctText) (1604.948625ms)
+▶ CERT-FIN T: computeTotals
+  ✔ T-01 hand vector: every headline figure (13.381292ms)
+  ✔ T-02 property: every total equals the BigInt oracle (status case/space-insensitive, grouped amounts) (2815.493834ms)
+  ✔ T-03 property: per section Paid + Pending + Delayed = committed rows; sections sum to totals (994.141125ms)
+  ✔ T-04 property: totals invariant under row order (reversal and rotation) (2623.452208ms)
+  ✔ T-05 property: Σ categories = expPaid when amounts are positive; category totals order-independent (1208.082666ms)
+  ✔ T-06 empty / missing sections and missing amounts → zeros and null percentages (1.812208ms)
+  ✔ T-07 negative net savings (withdrawn > saved) gives negative savings rate and larger net balance (1.203542ms)
+  ✔ T-08 duplicate rows are each counted (no de-duplication by content) (2.916167ms)
+  ✔ T-09 DEFECT-01 boundary still exact: 70 rows × ₹9,99,99,99,99,999.99 = ₹6,99,99,99,99,99,999.30 (paise below 2^46) (1.139958ms)
+  ⚠ T-10 CERT-FIN-3 (known DEFECT-01): 71 rows at the per-row max → expPaid off by one paisa (5.92975ms) # CERT-FIN-3 (= DEFECT-01, open)
+  ⚠ T-11 CERT-FIN-3: MAX_AMOUNT is not applied to restored / hand-edited files — one row of ₹9,00,71,99,25,47,409.93 is silently mis-summed (4.854709ms) # CERT-FIN-3
+✔ CERT-FIN T: computeTotals (7698.11475ms)
+▶ CERT-FIN L: loans / EMI
+  ✔ L-01 hand vector: EMI, principal remaining, % repaid, weighted interest, EMI burden (2.149541ms)
+  ✔ L-02 property: emiAboveGuideline ⇔ EMI × 100 > expected income × 40 (exact, BigInt oracle) (1532.231458ms)
+  ✔ L-03 property: weighted average rate = Σ rate × pending ÷ Σ pending (BigInt oracle, 2 dp) (884.156292ms)
+  ✔ L-04 observation (documented F-22): a loan with an explicit "0%" rate is left out of the average (0.778125ms)
+  ✔ L-05 repaid % clamps to 0 when pending exceeds total; loan detection uses paise (0.001 is not a loan) (0.386625ms)
+✔ CERT-FIN L: loans / EMI (2420.216084ms)
+▶ CERT-FIN B: lending
+  ✔ B-01 hand vector: lent / borrowed / to receive / to pay / open / settled (0.7905ms)
+  ✔ B-02 property: toReceive = Σ (amount − returned) over open Lent rows (BigInt oracle) (941.639375ms)
+  ✔ B-03 monthDataFrom recomputes a stale stored balance from amount − returned (3.151541ms)
+✔ CERT-FIN B: lending (946.248791ms)
+▶ CERT-FIN G: budgets (budgetState / budgetRows)
+  ✔ G-01 property: budgetState vs oracle (over: spent > limit; near: committed > limit or spent ≥ 80 %) (9.3655ms)
+  ✔ G-02 hand vectors: sections and categories; 80 % boundary exact (0.778792ms)
+  ⚠ G-03 CERT-FIN-4: a budget for "Uncategorized" never matches the rows the dashboard shows as "Uncategorized" (0.834833ms) # CERT-FIN-4
+✔ CERT-FIN G: budgets (budgetState / budgetRows) (11.142375ms)
+▶ CERT-FIN S: savings goals (goalStatus)
+  ✔ S-01 hand vectors: months left, per-month needed (rounded up), progress, states (1.7955ms)
+  ✔ S-02 year boundary and leap-year / invalid target dates (0.286959ms)
+  ✔ S-03 property: perMonth × monthsLeft ≥ remaining > (perMonth − ₹0.01) × monthsLeft; monthsLeft oracle (511.5305ms)
+✔ CERT-FIN S: savings goals (goalStatus) (514.472959ms)
+▶ CERT-FIN I: insights thresholds (V2_ANALYTICS_SPEC rules 3, 4, 6, 8)
+  ✔ I-01 rule 3 (paid expenses ±10 % and ±₹500) fires for clear cases and not for 9.99 % (29.622041ms)
+  ⚠ I-02 CERT-FIN-1: an exactly-10 % change in paid expenses is not reported for some amounts (float pctOf) (0.343875ms) # CERT-FIN-1
+  ⚠ I-03 CERT-FIN-1: an exactly-25 % category rise (≥ ₹1,000) is not reported for some amounts (20.321084ms) # CERT-FIN-1
+  ⚠ I-04 CERT-FIN-2: savings rate up exactly 2.0 points (7.0 % → 9.0 %) is not reported (0.979667ms) # CERT-FIN-2
+  ✔ I-05 savings rate +2 points fires when the float happens to be exact (12 % → 14 %); +1.9 does not (0.3385ms)
+  ✔ I-06 rule 8 (3-month average, exact integer test): +15 % and ≥ ₹1,000 fires at exactly 15 %, not at 14.99 % (0.985959ms)
+  ✔ I-07 rule 5 income lower by ≥ ₹500 and rule 7 recurring change (92.256209ms)
+✔ CERT-FIN I: insights thresholds (V2_ANALYTICS_SPEC rules 3, 4, 6, 8) (145.409916ms)
+▶ CERT-FIN C: other dashboard figures
+  ✔ C-01 category chart: >8 categories → 7 + "Other (n)" whose amount is the exact sum (157.706542ms)
+  ✔ C-02 month comparison: exact change and %, "No change" at zero (35.824208ms)
+  ✔ C-03 accounts reconciliation property: Σ account paid + transfers = expPaid (paise) (2044.610709ms)
+✔ CERT-FIN C: other dashboard figures (2247.490875ms)
+▶ CERT-FIN E: Excel export and JSON backup values
+  ✔ E-01 Dashboard sheet figures match the hand-computed totals (T-01 month) (5.85725ms)
+  ✔ E-02 section sheets: amounts paise-rounded numbers, blank stays blank, lending balance computed (11.147458ms)
+  ✔ E-03 JSON backup keeps amount strings verbatim and round-trips to identical totals (3736.747708ms)
+✔ CERT-FIN E: Excel export and JSON backup values (3760.68475ms)
+▶ CERT-FIN H: dates — due alerts, leap years, history months
+  ✔ H-01 parseDueDate: Feb 29 valid only in leap years; "31st" clamps to the month end (8.067875ms)
+  ✔ H-02 computeDueAlerts: day counts across Feb end in leap / non-leap years; amounts (8.61ms)
+  ✔ H-03 loadHistory: the 11 earlier months cross the year boundary; totals per month; bad files skipped (74.31575ms)
+✔ CERT-FIN H: dates — due alerts, leap years, history months (91.336708ms)
+ℹ tests 54
+ℹ suites 11
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 6
+ℹ duration_ms 26565.838917
+✖ failing tests:
+⚠ T-10 CERT-FIN-3 (known DEFECT-01): 71 rows at the per-row max → expPaid off by one paisa (5.92975ms) # CERT-FIN-3 (= DEFECT-01, open)
+⚠ T-11 CERT-FIN-3: MAX_AMOUNT is not applied to restored / hand-edited files — one row of ₹9,00,71,99,25,47,409.93 is silently mis-summed (4.854709ms) # CERT-FIN-3
+⚠ G-03 CERT-FIN-4: a budget for "Uncategorized" never matches the rows the dashboard shows as "Uncategorized" (0.834833ms) # CERT-FIN-4
+⚠ I-02 CERT-FIN-1: an exactly-10 % change in paid expenses is not reported for some amounts (float pctOf) (0.343875ms) # CERT-FIN-1
+⚠ I-03 CERT-FIN-1: an exactly-25 % category rise (≥ ₹1,000) is not reported for some amounts (20.321084ms) # CERT-FIN-1
+⚠ I-04 CERT-FIN-2: savings rate up exactly 2.0 points (7.0 % → 9.0 %) is not reported (0.979667ms) # CERT-FIN-2
+
+# Expected-failure (todo) assertion messages (each todo fails for the documented reason):
+⚠ T-10 CERT-FIN-3 (known DEFECT-01): 71 rows at the per-row max → expPaid off by one paisa (5.92975ms) # CERT-FIN-3 (= DEFECT-01, open)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: '₹7,09,99,99,99,99,999.30',
+    expected: '₹7,09,99,99,99,99,999.29',
+⚠ T-11 CERT-FIN-3: MAX_AMOUNT is not applied to restored / hand-edited files — one row of ₹9,00,71,99,25,47,409.93 is silently mis-summed (4.854709ms) # CERT-FIN-3
+  AssertionError [ERR_ASSERTION]: neither warned nor exact: ₹9,00,71,99,25,47,409.92
+⚠ G-03 CERT-FIN-4: a budget for "Uncategorized" never matches the rows the dashboard shows as "Uncategorized" (0.834833ms) # CERT-FIN-4
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  0 !== 1200
+⚠ I-02 CERT-FIN-1: an exactly-10 % change in paid expenses is not reported for some amounts (float pctOf) (0.343875ms) # CERT-FIN-1
+  AssertionError [ERR_ASSERTION]: exact −10 % not reported
+⚠ I-03 CERT-FIN-1: an exactly-25 % category rise (≥ ₹1,000) is not reported for some amounts (20.321084ms) # CERT-FIN-1
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+⚠ I-04 CERT-FIN-2: savings rate up exactly 2.0 points (7.0 % → 9.0 %) is not reported (0.979667ms) # CERT-FIN-2
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:

@@ -1,0 +1,33 @@
+320px Dashboard: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=4
+320px Insights: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=1
+320px Accounts: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=1
+320px Income: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+320px Savings: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+320px Fixed Exp: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+320px Semi Fixed: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+320px Variable: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=5
+320px Unexpected: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+320px Next Month: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=2
+320px Lending: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=2
+375px Dashboard: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=4
+375px Insights: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=1
+375px Accounts: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=1
+375px Income: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+375px Savings: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+375px Fixed Exp: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+375px Semi Fixed: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+375px Variable: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=5
+375px Unexpected: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=3
+375px Next Month: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=2
+375px Lending: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=2
+390px Dashboard: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=4
+390px Insights: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=1
+390px Accounts: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[] ellipsisNames=1
+390px Income: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":125,"needs":153}] ellipsisNames=3
+390px Savings: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":125,"needs":153}] ellipsisNames=3
+390px Fixed Exp: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":147,"needs":153},{"value":"₹99,99,99,999.99","label":"","width":147,"needs":153}] ellipsisNames=3
+390px Semi Fixed: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":147,"needs":153}] ellipsisNames=3
+390px Variable: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":125,"needs":153},{"value":"₹99,99,99,999.99","label":"","width":125,"needs":153}] ellipsisNames=5
+390px Unexpected: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":125,"needs":153}] ellipsisNames=3
+390px Next Month: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":125,"needs":153}] ellipsisNames=2
+390px Lending: pageOverflow=0 clippedAmountText=[] amountInputsTooNarrow=[{"value":"₹99,99,99,999.99","label":"","width":148,"needs":153}] ellipsisNames=2

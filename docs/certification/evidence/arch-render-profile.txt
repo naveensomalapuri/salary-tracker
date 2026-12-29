@@ -1,0 +1,9 @@
+# Temporary PROBE test (run once, then removed), desktop-chromium, real clock, fake Drive, 1,500-row Variable month.
+# renderSheet('variable') with data.variable truncated to n rows; innerHTML setter on #content wrapped to time the DOM parse.
+# total = whole renderSheet call; innerHTML = DOM parse/replace; build = total - innerHTML (template string building), ms.
+{"150":{"total":39,"innerHTML":20,"build":19,"chars":837690,"nodes":14735},
+ "750":{"total":459,"innerHTML":141,"build":319,"chars":4190052,"nodes":73535},
+ "1500":{"total":1427,"innerHTML":241,"build":1186,"chars":8389532,"nodes":147035},
+ "rerender1500":{"total":1658,"innerHTML":408}}
+# build grows ~4x per 2x rows (quadratic): accountOptionList() (script.js:2829) scans all expense+nextmonth rows and is
+# called per Account Used / Transfer To cell via selectOptions() -> colOpts() (script.js:2016, 2841). See CERT-ARCH-3.

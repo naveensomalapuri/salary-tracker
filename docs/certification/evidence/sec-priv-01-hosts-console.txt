@@ -1,0 +1,11 @@
+SEC-PRIV-01 (desktop-chromium, fake Drive)
+hosts contacted: 127.0.0.1:5551, accounts.google.com, cdn.datatables.net, cdnjs.cloudflare.com, code.jquery.com, www.googleapis.com
+storage: {"local":{"st_master_id":"master-file-id","st_folder_id":"folder-id","st_client_id":"test-client.apps.googleusercontent.com"},"session":{},"cookie":""}
+console lines (5):
+error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+error: Error: Download failed: injected failure
+    at driveDownloadText (http://127.0.0.1:5551/script.js?v=20261229acct3:631:9)
+    at async loadJsonData (http://127.0.0.1:5551/script.js?v=20261229ac

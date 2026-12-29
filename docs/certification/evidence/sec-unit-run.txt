@@ -1,0 +1,82 @@
+Command: node --test --test-reporter=spec tests/unit/cert-security.test.mjs (2026-12-29, commit e2a2bd5, node v25.8.1)
+▶ CERT-SEC output encoding
+  ✔ escHtml encodes & < > " for every string (property test) (677.399708ms)
+  ✔ escHtml does NOT encode the single quote — so no escaped value may be placed in a single-quoted context (7.736ms)
+  ✔ inline event handlers interpolate only internal identifiers (static scan of script.js) (1.07025ms)
+  ✔ row _id from Drive is always reduced to a plain token before it reaches inline handlers (property test) (7.393083ms)
+✔ CERT-SEC output encoding (695.251292ms)
+▶ CERT-SEC JSON import safety (prototype pollution)
+  ✔ month object with __proto__/constructor keys: no pollution, unsafe extras dropped, rows keep plain data (1.267209ms)
+  ✔ plan with __proto__/constructor keys: normalisePlan drops them and pollutes nothing (1.020917ms)
+  ✔ restore file limits: >5,000 rows and nested values are refused (1.524666ms)
+  ⚠ CERT-SEC-1 account named "constructor" keeps its paid total in the per-month account summary (2.909167ms) # CERT-SEC-1: accountMonthSummary/resolveMonthSummary use plain {} maps keyed by account name
+  ⚠ CERT-SEC-1 (variant) account named "__proto__" keeps its paid total (2.86125ms) # CERT-SEC-1
+✔ CERT-SEC JSON import safety (prototype pollution) (10.067334ms)
+▶ CERT-SEC OAuth token handling
+  ✔ requested scope is the full Drive scope (documented open risk SEC-V2-01 — recorded, not a new defect) (1.889208ms)
+  ✔ access token lives only in memory: adoptToken writes nothing to localStorage (2.257541ms)
+  ✔ token is treated as expired 5 minutes early (3600 s → 3300 s) (1.894875ms)
+  ✔ an expired token is never used: Drive calls fail with the session-expired message instead (3.074167ms)
+  ✔ sign-out revokes the token and clears it from memory (4.400375ms)
+  ✔ a renewal for a different Google account is not adopted (459.747417ms)
+✔ CERT-SEC OAuth token handling (474.0415ms)
+▶ CERT-SEC input validation
+  ✔ qStr escapes backslash and quote for Drive query literals (2.3885ms)
+  ✔ Settings refuse IDs that could break a Drive query or URL (41.706ms)
+  ✔ account names with < > or control characters are refused when saving accounts (validation code path) (0.163167ms)
+✔ CERT-SEC input validation (44.436208ms)
+▶ CERT-SEC privacy: storage and logging (static scan)
+  ✔ localStorage only ever holds the 4 settings keys; no sessionStorage, cookies or IndexedDB (4.586ms)
+  ✔ console output is limited to console.error of caught errors (no data objects logged) (1.180541ms)
+  ✔ every third-party script and stylesheet is pinned to a version and has a sha384 SRI + crossorigin (0.627083ms)
+  ✔ CSP meta is present but has no script-src / connect-src (documented open risk SEC-V2-01) (0.188125ms)
+  ✔ devDependencies only, no runtime dependencies in package.json (0.422458ms)
+✔ CERT-SEC privacy: storage and logging (static scan) (7.213042ms)
+ℹ tests 23
+ℹ suites 5
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 1866.223083
+
+✖ failing tests:
+
+test at tests/unit/cert-security.test.mjs:100:3
+⚠ CERT-SEC-1 account named "constructor" keeps its paid total in the per-month account summary (2.909167ms) # CERT-SEC-1: accountMonthSummary/resolveMonthSummary use plain {} maps keyed by account name
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'function Object() { [native code] }50000'
+  - 50000
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'function Object() { [native code] }50000',
+    expected: 50000,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/unit/cert-security.test.mjs:112:3
+⚠ CERT-SEC-1 (variant) account named "__proto__" keeps its paid total (2.86125ms) # CERT-SEC-1
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   [
+  -     '__proto__',
+  -     25000
+  -   ]
+  - ]
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ [ '__proto__', 25000 ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit=0

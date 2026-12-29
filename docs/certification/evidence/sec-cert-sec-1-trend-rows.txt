@@ -1,0 +1,3 @@
+CERT-SEC-1 Accounts "Month by month" rows (desktop-chromium, fake Drive):
+Plain Bank	—	₹50.00
+Expenses paid	₹100.00	₹550.00

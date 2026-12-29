@@ -1,0 +1,41 @@
+# BROWSERS=all PORT=5201 npx playwright test tests/e2e/cert-reconciliation.spec.mjs --workers=3 --output=/tmp/pw-rec   (commit e2a2bd5, 2026-12-29)
+  ✓   2 [desktop-chromium] › tests/e2e/cert-reconciliation.spec.mjs:346:1 › CERT-REC-E3 rename (alias) applies to every month, archive keeps totals, month files never rewritten (8.0s)
+  ✓   3 [desktop-chromium] › tests/e2e/cert-reconciliation.spec.mjs:166:1 › CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/month-by-month → Dashboard → Insights → Drive JSON → Exc
+  ✓   1 [desktop-chromium] › tests/e2e/cert-reconciliation.spec.mjs:271:1 › CERT-REC-E2 edits, reassignment, status change and delete before and after Save; reload; the saved month in the next month's
+  ✓   5 [mobile-chromium] › tests/e2e/cert-reconciliation.spec.mjs:346:1 › CERT-REC-E3 rename (alias) applies to every month, archive keeps totals, month files never rewritten (10.3s)
+  ✓   4 [mobile-chromium] › tests/e2e/cert-reconciliation.spec.mjs:166:1 › CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/month-by-month → Dashboard → Insights → Drive JSON → Exce
+  ✓   6 [mobile-chromium] › tests/e2e/cert-reconciliation.spec.mjs:271:1 › CERT-REC-E2 edits, reassignment, status change and delete before and after Save; reload; the saved month in the next month's 
+  ✘   7 [desktop-firefox] › tests/e2e/cert-reconciliation.spec.mjs:271:1 › CERT-REC-E2 edits, reassignment, status change and delete before and after Save; reload; the saved month in the next month's 
+  ✘   8 [desktop-firefox] › tests/e2e/cert-reconciliation.spec.mjs:166:1 › CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/month-by-month → Dashboard → Insights → Drive JSON → Exce
+  ✘   9 [desktop-firefox] › tests/e2e/cert-reconciliation.spec.mjs:346:1 › CERT-REC-E3 rename (alias) applies to every month, archive keeps totals, month files never rewritten (34.5s)
+  ✓  10 [desktop-webkit] › tests/e2e/cert-reconciliation.spec.mjs:166:1 › CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/month-by-month → Dashboard → Insights → Drive JSON → Excel
+  ✓  12 [desktop-webkit] › tests/e2e/cert-reconciliation.spec.mjs:346:1 › CERT-REC-E3 rename (alias) applies to every month, archive keeps totals, month files never rewritten (4.8s)
+  ✓  11 [desktop-webkit] › tests/e2e/cert-reconciliation.spec.mjs:271:1 › CERT-REC-E2 edits, reassignment, status change and delete before and after Save; reload; the saved month in the next month's h
+  ✓  13 [mobile-webkit] › tests/e2e/cert-reconciliation.spec.mjs:166:1 › CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/month-by-month → Dashboard → Insights → Drive JSON → Excel 
+  ✓  15 [mobile-webkit] › tests/e2e/cert-reconciliation.spec.mjs:346:1 › CERT-REC-E3 rename (alias) applies to every month, archive keeps totals, month files never rewritten (3.7s)
+  ✓  14 [mobile-webkit] › tests/e2e/cert-reconciliation.spec.mjs:271:1 › CERT-REC-E2 edits, reassignment, status change and delete before and after Save; reload; the saved month in the next month's hi
+    Test timeout of 30000ms exceeded.
+    Error: expect(locator).toHaveClass(expected) failed
+    Received string:  "file-status"
+      - Test timeout of 30000ms exceeded.
+    ../../../../../tmp/pw-rec/cert-reconciliation-CERT-R-7005d--JSON-→-Excel-→-JSON-backup-desktop-firefox/test-failed-1.png
+    Test timeout of 30000ms exceeded.
+    Error: expect(locator).toHaveClass(expected) failed
+    Error: Test timeout of 30000ms exceeded.
+      - Test timeout of 30000ms exceeded.
+    ../../../../../tmp/pw-rec/cert-reconciliation-CERT-R-6630c-in-the-next-month-s-history-desktop-firefox/test-failed-1.png
+    Test timeout of 30000ms exceeded.
+    Error: expect(locator).toHaveClass(expected) failed
+    Received string:  "file-status"
+      - Test timeout of 30000ms exceeded.
+    ../../../../../tmp/pw-rec/cert-reconciliation-CERT-R-b3811-month-files-never-rewritten-desktop-firefox/test-failed-1.png
+  3 failed
+  12 passed (2.6m)
+
+# The 3 desktop-firefox failures above all time out in the fixture's waitLoaded (#fileStatus never 'linked') before any test step;
+# re-run of the same spec on desktop-firefox alone (port 5211) passes 3/3 — environmental (concurrent browser load), not an app result:
+# BROWSERS=all PORT=5211 npx playwright test tests/e2e/cert-reconciliation.spec.mjs --project=desktop-firefox --workers=2 --output=/tmp/pw-rec2
+  ✓  1 [desktop-firefox] › tests/e2e/cert-reconciliation.spec.mjs:166:1 › CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/month-by-month → Dashboard → Insights → Drive JSON → Excel
+  ✓  3 [desktop-firefox] › tests/e2e/cert-reconciliation.spec.mjs:346:1 › CERT-REC-E3 rename (alias) applies to every month, archive keeps totals, month files never rewritten (6.1s)
+  ✓  2 [desktop-firefox] › tests/e2e/cert-reconciliation.spec.mjs:271:1 › CERT-REC-E2 edits, reassignment, status change and delete before and after Save; reload; the saved month in the next month's h
+  3 passed (31.1s)

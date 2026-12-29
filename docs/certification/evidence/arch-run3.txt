@@ -1,0 +1,22 @@
+12:44  up 4 days,  4:17, 1 user, load averages: 34.44 84.87 64.73
+  ✓   1 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (2.9s)
+  ✓   2 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:120:1 › CPERF-01 initial page load (navigation timing, median of 3 loads) (3.1s)
+  ✓   3 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (3.4s)
+  ✓   4 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:142:1 › CPERF-02 sign-in to month loaded (in-page timing, 3 fresh sign-ins, 1,500 rows) (3.8s)
+  ✓   5 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (43.9s)
+  ✓   6 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 1500-row month: Dashboard, Accounts, sheet, filter, export (2.1m)
+  ✓   9 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (2.7s)
+  ✓  10 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (3.4s)
+  ✓  11 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:288:1 › CPERF-06 heap after 30 month switches on the Dashboard stays bounded (9.6s)
+  ✓  15 [mobile-chromium] › tests/e2e/cert-performance.spec.mjs:380:1 › CPERF-07 historyCache, history and month data are released on sign-out (3.7s)
+  ✓   7 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:167:3 › CPERF-03 core screens with a 5000-row month: Dashboard, Accounts, sheet, filter, export (4.5m)
+  ✓  16 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:240:1 › CPERF-04 Insights with 11 earlier months (300 rows each): first open and cached re-render (2.6s)
+  ✓  17 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:266:1 › CPERF-05 month switching 1,500-row month <-> 5,000-row month: median of 3 each way (2.7s)
+  ✓  18 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:288:1 › CPERF-06 heap after 30 month switches on the Dashboard stays bounded (9.7s)
+  ✘  19 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:312:6 › CERT-ARCH-1 leaving a desktop sheet never destroys its DataTables instance: window handlers and detached tables pile up (19.1s)
+  ✘  20 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:336:6 › CERT-ARCH-1 deleting rows on a desktop sheet adds window handlers on every re-render (4.9s)
+  ✘  21 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:360:6 › CERT-ARCH-2 one section-filter keystroke on a 1,500-row sheet does O(n^2) row look-ups (7.6s)
+  ✓  22 [desktop-chromium] › tests/e2e/cert-performance.spec.mjs:380:1 › CPERF-07 historyCache, history and month data are released on sign-out (2.5s)
+  4 skipped
+  18 passed (6.3m)
+12:50  up 4 days,  4:24, 1 user, load averages: 36.51 54.53 57.35

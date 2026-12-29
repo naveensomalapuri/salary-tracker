@@ -1,0 +1,411 @@
+== desktop-chromium
+{
+  "browser": "chromium 161.0.8219.4",
+  "load_dcl_ms_median": 100.4,
+  "load_event_ms_median": 118.9,
+  "load_samples": {
+    "dcl": [
+      115,
+      100,
+      89
+    ],
+    "load": [
+      132,
+      104,
+      119
+    ],
+    "fcp": [
+      156,
+      136,
+      136
+    ]
+  },
+  "first_contentful_paint_ms_median": 136,
+  "signin_to_month_loaded_ms_median": 79.9,
+  "signin_samples": [
+    69,
+    80,
+    198
+  ],
+  "dashboard_render_ms_1500": 2.8,
+  "computeTotals_ms_1500": 1.3,
+  "accountTotals_ms_1500": 0.6,
+  "accounts_render_ms_1500": 22.1,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 1042.5,
+  "variable_sheet_ready_ms_1500": 4283.2,
+  "variable_sheet_ready_samples_1500": [
+    4004,
+    4283,
+    5234
+  ],
+  "filter_one_keystroke_ms_1500": 90.9,
+  "filter_samples_1500": [
+    91,
+    90,
+    99
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 24.9,
+  "js_heap_mb_after_screens_1500": 131.7,
+  "dashboard_render_ms_5000": 4.1,
+  "computeTotals_ms_5000": 3.2,
+  "accountTotals_ms_5000": 1.8,
+  "accounts_render_ms_5000": 82.6,
+  "mobile_layout_5000": false,
+  "variable_sheet_html_ms_5000": 8720,
+  "variable_sheet_ready_ms_5000": 38610.5,
+  "variable_sheet_ready_samples_5000": [
+    25285,
+    38611,
+    48062
+  ],
+  "filter_one_keystroke_ms_5000": 748.5,
+  "filter_samples_5000": [
+    833,
+    749,
+    713
+  ],
+  "export_filename_5000": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_5000": 107.6,
+  "js_heap_mb_after_screens_5000": 415.7,
+  "insights_first_open_ms": 190,
+  "insights_rerender_cached_ms": 3.2,
+  "accounts_render_with_history_ms": 7.1,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 402.4,
+  "month_switch_to_1500_ms_median": 116.1,
+  "month_switch_samples": {
+    "to5000": [
+      346,
+      410,
+      402
+    ],
+    "to1500": [
+      24,
+      116,
+      328
+    ]
+  },
+  "heap_dashboard_month_switch_mb": [
+    7.8,
+    7.9,
+    7.9,
+    7.9
+  ],
+  "leak_150_rows_heap_mb_after_1_11_21_visits": [
+    13.9,
+    66.7,
+    119.3
+  ],
+  "leak_150_rows_window_jquery_handlers": {
+    "after1": {
+      "resize": 2,
+      "scroll": 1
+    },
+    "after21": {
+      "resize": 42,
+      "scroll": 21
+    }
+  },
+  "leak_delete_5_rows_window_jquery_handlers": {
+    "before": {
+      "resize": 2,
+      "scroll": 1
+    },
+    "after": {
+      "resize": 12,
+      "scroll": 6
+    }
+  },
+  "filter_600_find_predicate_calls": 180300,
+  "filter_600_keystroke_ms_instrumented": 36.3,
+  "render_300_variable_full_scans": 600
+}== mobile-chromium
+{
+  "browser": "chromium 161.0.8219.4",
+  "load_dcl_ms_median": 113.7,
+  "load_event_ms_median": 123,
+  "load_samples": {
+    "dcl": [
+      114,
+      107,
+      119
+    ],
+    "load": [
+      123,
+      117,
+      131
+    ],
+    "fcp": [
+      128,
+      120,
+      104
+    ]
+  },
+  "first_contentful_paint_ms_median": 120,
+  "signin_to_month_loaded_ms_median": 65,
+  "signin_samples": [
+    60,
+    65,
+    88
+  ],
+  "dashboard_render_ms_1500": 5.1,
+  "computeTotals_ms_1500": 1.3,
+  "accountTotals_ms_1500": 1.2,
+  "accounts_render_ms_1500": 28.1,
+  "mobile_layout_1500": true,
+  "variable_sheet_html_ms_1500": 1128.4,
+  "variable_sheet_ready_ms_1500": 1469.3,
+  "variable_sheet_ready_samples_1500": [
+    1718,
+    1469,
+    1384
+  ],
+  "filter_one_keystroke_ms_1500": 90.9,
+  "filter_samples_1500": [
+    91,
+    85,
+    95
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 24.7,
+  "js_heap_mb_after_screens_1500": 76.5,
+  "insights_first_open_ms": 120.1,
+  "insights_rerender_cached_ms": 2.9,
+  "accounts_render_with_history_ms": 7.2,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 152.1,
+  "month_switch_to_1500_ms_median": 47.4,
+  "month_switch_samples": {
+    "to5000": [
+      258,
+      93,
+      152
+    ],
+    "to1500": [
+      35,
+      47,
+      75
+    ]
+  },
+  "heap_dashboard_month_switch_mb": [
+    7.8,
+    7.9,
+    7.9,
+    7.9
+  ],
+  "filter_600_find_predicate_calls": 180300,
+  "filter_600_keystroke_ms_instrumented": 19.8,
+  "render_300_variable_full_scans": 600
+}== desktop-firefox
+{
+  "browser": "firefox 162.0.1",
+  "load_dcl_ms_median": 260,
+  "load_event_ms_median": 305,
+  "load_samples": {
+    "dcl": [
+      260,
+      395,
+      216
+    ],
+    "load": [
+      305,
+      414,
+      239
+    ],
+    "fcp": [
+      287,
+      414,
+      234
+    ]
+  },
+  "first_contentful_paint_ms_median": 287,
+  "signin_to_month_loaded_ms_median": 243,
+  "signin_samples": [
+    233,
+    535,
+    243
+  ],
+  "dashboard_render_ms_1500": 10,
+  "computeTotals_ms_1500": 2,
+  "accountTotals_ms_1500": 2,
+  "accounts_render_ms_1500": 70,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 2219,
+  "variable_sheet_ready_ms_1500": 3206,
+  "variable_sheet_ready_samples_1500": [
+    3124,
+    3206,
+    7767
+  ],
+  "filter_one_keystroke_ms_1500": 243,
+  "filter_samples_1500": [
+    155,
+    277,
+    243
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 137,
+  "insights_first_open_ms": 126,
+  "insights_rerender_cached_ms": 8,
+  "accounts_render_with_history_ms": 19,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 50,
+  "month_switch_to_1500_ms_median": 16,
+  "month_switch_samples": {
+    "to5000": [
+      52,
+      50,
+      48
+    ],
+    "to1500": [
+      16,
+      22,
+      15
+    ]
+  },
+  "filter_600_find_predicate_calls": 180300,
+  "filter_600_keystroke_ms_instrumented": 285,
+  "render_300_variable_full_scans": 600
+}== desktop-webkit
+{
+  "browser": "webkit 27.2",
+  "load_dcl_ms_median": 155,
+  "load_event_ms_median": 165,
+  "load_samples": {
+    "dcl": [
+      282,
+      77,
+      155
+    ],
+    "load": [
+      350,
+      88,
+      165
+    ],
+    "fcp": [
+      311,
+      85,
+      163
+    ]
+  },
+  "first_contentful_paint_ms_median": 163,
+  "signin_to_month_loaded_ms_median": 67,
+  "signin_samples": [
+    67,
+    71,
+    48
+  ],
+  "dashboard_render_ms_1500": 11,
+  "computeTotals_ms_1500": 1,
+  "accountTotals_ms_1500": 1,
+  "accounts_render_ms_1500": 78,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 947,
+  "variable_sheet_ready_ms_1500": 6672,
+  "variable_sheet_ready_samples_1500": [
+    5515,
+    6672,
+    7139
+  ],
+  "filter_one_keystroke_ms_1500": 212,
+  "filter_samples_1500": [
+    230,
+    185,
+    212
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 49,
+  "insights_first_open_ms": 589,
+  "insights_rerender_cached_ms": 7,
+  "accounts_render_with_history_ms": 30,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 529,
+  "month_switch_to_1500_ms_median": 70,
+  "month_switch_samples": {
+    "to5000": [
+      399,
+      730,
+      529
+    ],
+    "to1500": [
+      70,
+      63,
+      173
+    ]
+  },
+  "filter_600_find_predicate_calls": 180300,
+  "filter_600_keystroke_ms_instrumented": 70,
+  "render_300_variable_full_scans": 600
+}== mobile-webkit
+{
+  "browser": "webkit 27.2",
+  "load_dcl_ms_median": 135,
+  "load_event_ms_median": 370,
+  "load_samples": {
+    "dcl": [
+      485,
+      135,
+      84
+    ],
+    "load": [
+      524,
+      370,
+      95
+    ],
+    "fcp": [
+      520,
+      146,
+      92
+    ]
+  },
+  "first_contentful_paint_ms_median": 146,
+  "signin_to_month_loaded_ms_median": 111,
+  "signin_samples": [
+    242,
+    111,
+    61
+  ],
+  "dashboard_render_ms_1500": 7,
+  "computeTotals_ms_1500": 2,
+  "accountTotals_ms_1500": 1,
+  "accounts_render_ms_1500": 69,
+  "mobile_layout_1500": true,
+  "variable_sheet_html_ms_1500": 1646,
+  "variable_sheet_ready_ms_1500": 1680,
+  "variable_sheet_ready_samples_1500": [
+    1979,
+    1577,
+    1680
+  ],
+  "filter_one_keystroke_ms_1500": 132,
+  "filter_samples_1500": [
+    178,
+    132,
+    117
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 33,
+  "insights_first_open_ms": 262,
+  "insights_rerender_cached_ms": 5,
+  "accounts_render_with_history_ms": 23,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 182,
+  "month_switch_to_1500_ms_median": 169,
+  "month_switch_samples": {
+    "to5000": [
+      182,
+      150,
+      281
+    ],
+    "to1500": [
+      169,
+      70,
+      176
+    ]
+  },
+  "filter_600_find_predicate_calls": 180300,
+  "filter_600_keystroke_ms_instrumented": 26,
+  "render_300_variable_full_scans": 600
+}

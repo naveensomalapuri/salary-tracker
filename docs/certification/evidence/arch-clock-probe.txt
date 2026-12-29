@@ -1,0 +1,12 @@
+# Temporary PROBE test (appended to tests/e2e/cert-performance.spec.mjs, run once, then removed), desktop-chromium,
+# using the shared `app` fixture (page.clock.setFixedTime). Raw console output:
+# probe 1: performance.now before/after a 50 ms timer and a 1e7 loop; navigation entry; performance.now source
+{ "a": 86, "b": 137, "c": 145, "pn": "() => clock.performanceNow()", "timeOrigin": 1772598600000 }
+#   -> performance.now is Playwright's fake (integer ms); "nav" key absent = getEntriesByType('navigation')[0] is undefined;
+#      timeOrigin is the fixed fake time (2026-03-04).
+# probe 2: Performance.prototype.now.call(performance)
+{ "err": "TypeError: Illegal invocation", "same": false, "memory": true }
+#   -> window.performance is replaced by a non-Performance object.
+# Consequence for the EXISTING tests/e2e/perf.spec.mjs (unmodified) — see arch-perfspec-run.txt:
+#   dom_content_loaded_ms / load_event_ms are never recorded (guarded by "> 0"), js_heap_mb_1500_rows is null.
+#   The committed docs/engineering/evidence/perf-v1-baseline.json and perf-v2.json show the same gaps (js_heap_mb_1500_rows: null, no DCL/load keys).

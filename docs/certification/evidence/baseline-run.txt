@@ -1,0 +1,14 @@
+2026-12-29T06:36Z
+v25.8.1
+Version 1.66.1
+lint ok — 44 inline handlers resolved, external resources pinned
+ℹ tests 254
+ℹ pass 252
+ℹ fail 0
+ℹ skipped 0
+ℹ todo 2
+e2e exit 0
+  ✓  678 [mobile-webkit] › tests/e2e/v2-data.spec.mjs:48:1 › RST-02 invalid files are refused with a reason and change nothing (16.4s)
+
+  33 skipped
+  667 passed (4.2m)

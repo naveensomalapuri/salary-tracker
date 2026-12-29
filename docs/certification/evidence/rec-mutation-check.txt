@@ -1,0 +1,7 @@
+# Mutation check: copies of script.js in /tmp with one injected fault each; tests/unit/cert-reconciliation.test.mjs run against each copy (the real script.js is unchanged)
+# mut1: accountUsedOf precedence swapped (accountUsed before legacy paymentAccount)
+# mut2: generic-mode filter removed from rowAccount and modeLinkMap
+# mut3: accountMonthSummary counts small/pending transfer rows as account spending
+ℹ pass 12 ℹ fail 1  mut1
+ℹ pass 12 ℹ fail 1  mut2
+ℹ pass 13 ℹ fail 1  mut3
