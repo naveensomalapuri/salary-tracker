@@ -567,3 +567,27 @@ test('UX-SHOT-01 screenshots: every dialog open (light), dashboard dark, Variabl
   await page.getByRole('button', { name: /Toggle day/ }).click();
   await app.tab('Dashboard'); await shot(page, `ux-dashboard-dark-${p}.png`);
 });
+
+// CERT-UX gap (P2): while a dialog is open the page behind it must not be operable — it is inert
+// (no clicks, no focus, out of the accessibility tree) and becomes usable again when it closes.
+test('CERT-UX-10 the page behind an open dialog is inert, and usable again after it closes', async ({ page, drive, app }) => {
+  await ready(page, drive, app);
+  await app.tab('Variable');
+  await page.locator('.add-entry-btn').click();
+  await expect(page.locator('#addRowModal')).toHaveClass(/open/);
+  const behind = await page.evaluate(() => {
+    const tab = document.querySelector('.tab-btn');
+    tab.focus();
+    return { appInert: document.getElementById('app').inert, focusedBehind: document.activeElement === tab,
+      inDialog: !!document.activeElement.closest('#addRowModal') };
+  });
+  expect(behind).toEqual({ appInert: true, focusedBehind: false, inDialog: true });
+  // a click on a tab behind the dialog changes nothing
+  await page.locator('.tab-btn', { hasText: 'Income' }).first().click({ force: true, trial: false }).catch(() => {});
+  expect(await page.evaluate(() => currentTab)).toBe('variable');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#addRowModal')).not.toHaveClass(/open/);
+  expect(await page.evaluate(() => document.getElementById('app').inert)).toBe(false);
+  await app.tab('Income');
+  expect(await page.evaluate(() => currentTab)).toBe('income');
+});

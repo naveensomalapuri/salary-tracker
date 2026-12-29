@@ -295,7 +295,7 @@ describe('CERT-FIN T: computeTotals', () => {
     // (a double cannot hold that many paise as rupees: the nearest value prints as …999.30)
     assert.equal(app.fmt(t.expPaid), '₹7,09,99,99,99,99,999.29');
   });
-  test('T-11 CERT-FIN-3: MAX_AMOUNT is not applied to restored / hand-edited files — one row of ₹9,00,71,99,25,47,409.93 is silently mis-summed', { todo: 'CERT-FIN-3' }, () => {
+  test('T-11 CERT-FIN-3: MAX_AMOUNT is not applied to restored / hand-edited files — one row of ₹9,00,71,99,25,47,409.93 is silently mis-summed (fixed: now warned)', () => {
     const a = loadApp();
     a.__set('SCHEMAS', plain(a.__get('CANONICAL_SCHEMAS')));
     a.__set('currentMonth', { month: 2, year: 2026 });
@@ -665,5 +665,16 @@ describe('CERT-FIN H: dates — due alerts, leap years, history months', () => {
     assert.equal(names[0], 'March-2026_Salary_Tracker.json');
     assert.equal(names[10], 'January-2027_Salary_Tracker.json');
     assert.deepEqual(plain(h.months.map(m => [m.label, m.totals.incomePaid, m.totals.expPaid])), [['March 2026', 100, 0], ['December 2026', 0, 250.26]]);
+  });
+});
+
+describe('CERT-FIN-3 fix: amounts above the app limit are pointed out', () => {
+  test('oversizedAmountRows counts rows with a money value above ₹1,00,000 crore (boundary: exactly the limit is fine)', () => {
+    const a = loadApp();
+    // MAX_AMOUNT = ₹1,000,000,000,000 (1e12 rupees) — hand-picked values either side of it
+    const d = { income: [{ amount: '1000000000000', status: 'Paid' }, { amount: '1000000000000.01', status: 'Paid' }],
+      fixed: [{ amount: '5', totalLoanAmount: '2000000000000' }], variable: [{ amount: 'abc' }, { amount: '' }] };
+    assert.equal(a.oversizedAmountRows(d), 2);
+    assert.equal(a.oversizedAmountRows({ variable: [{ amount: '999999999999.99' }] }), 0);
   });
 });

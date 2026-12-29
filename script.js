@@ -996,6 +996,16 @@ function extrasOf(obj) {
 function loadDataFromObject(obj) {
   data = monthDataFrom(obj);
   monthExtras = extrasOf(obj);
+  const big = oversizedAmountRows(data);
+  if (big) showToast(`${plural(big, 'row')} in this month ${big === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off. Check ${big === 1 ? 'it' : 'them'}.`, 'error', 12000);
+}
+// Rows (edited outside the app) holding a money value above what the app accepts: totals of such
+// amounts are not guaranteed to the paisa, so they are pointed out instead of summed silently (CERT-FIN-3)
+function oversizedAmountRows(d) {
+  return DATA_SECTIONS.reduce((n, k) => {
+    const money = (CANONICAL_SCHEMAS[k] || []).filter(c => c.type === 'number').map(c => c.key);
+    return n + (d[k] || []).filter(r => money.some(m => isMoneyText(r[m]) && toPaise(r[m]) > MAX_AMOUNT * 100)).length;
+  }, 0);
 }
 // The rows of a month object, normalised the way the app holds them (no side effects)
 function monthDataFrom(obj) {
@@ -1382,6 +1392,8 @@ function restorePreviewHtml(obj, fileName) {
   if (fileMonth && fileMonth !== month) warnings.push(`This backup is from <strong>${escHtml(fileMonth)}</strong>, but the open month is <strong>${escHtml(month)}</strong>.`);
   if (!fileMonth) warnings.push('The backup does not say which month it is from.');
   const badAmounts = DATA_SECTIONS.reduce((n, k) => n + (backup[k] || []).filter(r => String(r.amount ?? '').trim() !== '' && !isMoneyText(r.amount)).length, 0);
+  const bigAmounts = oversizedAmountRows(backup);
+  if (bigAmounts) warnings.push(`${plural(bigAmounts, 'row')} ${bigAmounts === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off; check ${bigAmounts === 1 ? 'it' : 'them'} after restoring.`);
   if (badAmounts) warnings.push(`${plural(badAmounts, 'row')} ${badAmounts === 1 ? 'has an amount' : 'have amounts'} that can't be read as money — check them after restoring.`);
   if (hasChanges) warnings.push('Your current <strong>unsaved changes</strong> will be replaced by the backup.');
   const rows = diff.filter(d => d.now || d.after).map(d => `<tr>
