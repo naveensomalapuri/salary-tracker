@@ -1,0 +1,9 @@
+# Temporary PROBE test (run once, then removed), desktop-chromium, real clock, 150-row Variable month.
+# visit = switchTab('variable') + wait for DataTables wrapper + switchTab('dashboard'). Heap via CDP after 3x HeapProfiler.collectGarbage.
+# jQuery handlers on window/document ($._data), DataTables settings count, ext.search length:
+after 1 visit  : heap 13.7 MB  window {resize:2, scroll:1}   doc {plugin-init:1, init:1}  dt.settings=1 ext.search=1
+after 11 visits: heap 66.4 MB  window {resize:22, scroll:11} doc {plugin-init:1, init:1}  dt.settings=1 ext.search=1
+after 21 visits: heap 118.4 MB window {resize:42, scroll:21} doc {plugin-init:1, init:1}  dt.settings=1 ext.search=1
+# -> ~5.2 MB and +2 resize/+1 scroll window handler retained per visit; with 1,500 rows ~50 MB per visit
+#    (heap 110.9 -> 364.6 -> 618.4 -> 871.8 MB after 2/7/12/17 visits; arch-cert-perf-run1-desktop-chromium.json.txt key heap_variable_tab_visits_mb).
+# The same numbers are asserted by test.fail 'CERT-ARCH-1 ...' in tests/e2e/cert-performance.spec.mjs (records leak_150_rows_*).

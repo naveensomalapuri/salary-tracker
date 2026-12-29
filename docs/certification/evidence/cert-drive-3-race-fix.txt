@@ -1,0 +1,3 @@
+CERT-DRIVE-3 test-race fix (test only; script.js unchanged at 0c05b33), 2026-12-29T13:09:38Z
+Cause: the test read hasChanges once while the failing automatic save was still in flight (mobile-webkit, 1 of 1298 in final-regression-0c05b33.txt). Now waits for it with expect.poll.
+BROWSERS=all --repeat-each=10 --retries=0: 50 passed (3.4m)

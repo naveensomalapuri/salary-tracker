@@ -1,0 +1,29 @@
+settingsModal: opener="Settings" | focus on open -> OUTSIDE (BUTTON Settings) | Tab x25 left dialog 14 times e.g. 0:BUTTON:Sign Out, 1:BUTTON:Dashboard, 2:BUTTON:Insights | after Escape -> BODY "Salary Tracker
+  Naveen Somalapuri
+  Mon"
+monthModal: opener="Change Month" | focus on open -> OUTSIDE (BUTTON Change Month) | Tab x25 left dialog 15 times e.g. 0:BUTTON:Toggle day / night theme, 1:BUTTON:Settings, 2:BUTTON:Sign Out | after Escape -> BUTTON "Aug"
+addRowModal: opener="Add Entry" | focus on open -> OUTSIDE (BUTTON Add Entry) | Tab x25 left dialog 25 times e.g. 0:INPUT:sectionFilter, 1:SELECT:102550100, 2:DIV:#SourceDateCategorySubcategoryPayment Mo | after Escape -> INPUT "Category"
+budgetModal: opener="Edit budgets" | focus on open -> OUTSIDE (BUTTON Edit budgets) | Tab x25 left dialog 4 times e.g. 0:BUTTON:Update, 1:BUTTON:Add goal, 12:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon | after Escape -> BUTTON "Save budgets"
+goalModal: opener="Add goal" | focus on open -> OUTSIDE (BUTTON Add goal) | Tab x25 left dialog 5 times e.g. 7:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon, 12:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon, 16:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon | after Escape -> BODY "Salary Tracker
+  Naveen Somalapuri
+  Mon"
+accountsModal: opener="Manage accounts" | focus on open -> OUTSIDE (BUTTON Manage accounts) | Tab x25 left dialog 2 times e.g. 11:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon, 20:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon | after Escape -> BUTTON "Remove account"
+confirmModal: opener="Delete row 2" | focus on open -> inside dialog (No) | Tab x25 left dialog 8 times e.g. 1:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon, 5:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon, 8:BODY:Salary Tracker
+  Naveen Somalapuri
+  Mon | after Escape -> BUTTON "No"

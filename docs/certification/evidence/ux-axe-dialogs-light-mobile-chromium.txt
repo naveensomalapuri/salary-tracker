@@ -1,0 +1,4 @@
+[mobile-chromium] light/dialog:budgetModal: serious label-content-name-mismatch (wcag21a,wcag253) x1
+    .trend-refresh | Text inside the element is not included in the accessible name
+[mobile-chromium] light/dialog:goalModal: serious label-content-name-mismatch (wcag21a,wcag253) x1
+    .trend-refresh | Text inside the element is not included in the accessible name

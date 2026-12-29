@@ -1,0 +1,52 @@
+# cmd: cd /tmp/arch-mut (clean 'git archive e2a2bd5' export, node_modules symlinked) && MUT_PORT=5751 python3 tests/support/mutate.py
+# run concurrently with other councils' suites (high load); started ~06:55Z, wall time below
+CAUGHT   loadJsonData stale           unit-fail=0 e2e-fail=2
+CAUGHT   after-search stale           unit-fail=0 e2e-fail=1
+CAUGHT   createFromMaster stale       unit-fail=0 e2e-fail=1
+CAUGHT   create lock                  unit-fail=0 e2e-fail=1
+CAUGHT   same-month no-op             unit-fail=0 e2e-fail=1
+CAUGHT   single-flight                unit-fail=0 e2e-fail=2
+CAUGHT   applyMonth loadSeq++         unit-fail=0 e2e-fail=4
+CAUGHT   signOut loadSeq++            unit-fail=0 e2e-fail=2
+CAUGHT   discard loadSeq++            unit-fail=0 e2e-fail=2
+CAUGHT   save stale guard             unit-fail=1 e2e-fail=0
+CAUGHT   upload stale                 unit-fail=1 e2e-fail=0
+CAUGHT   changeSeq guard              unit-fail=1 e2e-fail=1
+CAUGHT   carry-over unsaved path      unit-fail=2 e2e-fail=5
+CAUGHT   backdrop -> No               unit-fail=0 e2e-fail=2
+CAUGHT   strict amount regex          unit-fail=2 e2e-fail=1
+CAUGHT   exact toPaise                unit-fail=9 e2e-fail=8
+CAUGHT   calendar date check          unit-fail=3 e2e-fail=0
+CAUGHT   max amount                   unit-fail=2 e2e-fail=0
+CAUGHT   loan in paise                unit-fail=2 e2e-fail=0
+CAUGHT   null section tolerated       unit-fail=1 e2e-fail=0
+CAUGHT   discard unlinks first        unit-fail=0 e2e-fail=1
+CAUGHT   carry captured pre-upload    unit-fail=0 e2e-fail=1
+CAUGHT   deferred carry marking       unit-fail=1 e2e-fail=3
+CAUGHT   id for id-less staged rows   unit-fail=1 e2e-fail=0
+CAUGHT   inline sub-paisa reject      unit-fail=2 e2e-fail=0
+CAUGHT   DataTables element binding   unit-fail=0 e2e-fail=1
+CAUGHT   V2 save conflict check       unit-fail=0 e2e-fail=4
+CAUGHT   V2 plan conflict check       unit-fail=0 e2e-fail=4
+CAUGHT   V2 plan never duplicated     unit-fail=0 e2e-fail=1
+CAUGHT   V2 carry source check        unit-fail=1 e2e-fail=2
+CAUGHT   V2 carry no blind write      unit-fail=1 e2e-fail=0
+CAUGHT   V2 carry version first       unit-fail=0 e2e-fail=2
+CAUGHT   V2 carry month moved         unit-fail=1 e2e-fail=0
+CAUGHT   V2 plan editor outdated      unit-fail=0 e2e-fail=3
+CAUGHT   V2 sign-out clears plan      unit-fail=0 e2e-fail=2
+CAUGHT   V2 newest plan load wins     unit-fail=0 e2e-fail=1
+CAUGHT   V2 plan write base check     unit-fail=1 e2e-fail=1
+CAUGHT   V2 plan write epoch          unit-fail=1 e2e-fail=0
+CAUGHT   V2 history newest wins       unit-fail=0 e2e-fail=1
+CAUGHT   V2 stable goal ids           unit-fail=2 e2e-fail=0
+CAUGHT   V2 carry check first         unit-fail=2 e2e-fail=0
+CAUGHT   A-1 ties half away           unit-fail=4 e2e-fail=0
+CAUGHT   A-2 exactly 40 is Within     unit-fail=2 e2e-fail=0
+CAUGHT   V2 restore stale guard       unit-fail=0 e2e-fail=1
+CAUGHT   V2 month extras kept         unit-fail=0 e2e-fail=24
+CAUGHT   V2 master queue              unit-fail=0 e2e-fail=1
+CAUGHT   V2 account mismatch          unit-fail=2 e2e-fail=1
+CAUGHT   V2 headRevision compare      unit-fail=1 e2e-fail=0
+MUT_PORT=5751 python3 tests/support/mutate.py  11862.97s user 2647.23s system 190% cpu 2:06:40.83 total
+exit=0

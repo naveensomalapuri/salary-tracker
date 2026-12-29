@@ -1,0 +1,179 @@
+# Command: PORT=5401 RESULTS_JSON=/tmp/pw-func/results.json BROWSERS=all npx playwright test tests/e2e/cert-functional.spec.mjs --workers=3 --output=/tmp/pw-func --reporter=line
+# Run date: 2026-12-29, audited commit e2a2bd5, fake Google/Drive only (no real Google services)
+# Excerpt: per-test progress lines, console lines emitted by the tests, and the final summary
+
+Running 130 tests using 3 workers
+[1/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:57:1 › CF-01 add-entry amount matrix: Indian/Western grouping, ₹, spaces accepted; 1e5, -0, -5, 12abc, 1,5, 0x10, Infinity, 0.004, Arabic digits, > max refused
+[2/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:155:1 › CF-03 HTML/script payloads in a hand-edited month and plan file are shown as text on every screen and never run
+[3/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:118:1 › CF-02 inline amount edit matrix: valid forms are normalised, invalid ones refused and the old value restored
+[4/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:212:1 › CF-04 emoji, Arabic RTL, bidi override, zero-width and 3,000-char text added via the UI round-trip unchanged through Save + reload
+[5/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:251:1 › CF-05 double-clicks: Add adds one row; a double-click on a row Delete button deletes nothing (2nd click dismisses); Save uploads once; Apply + Load/Create creates one file
+[6/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:307:1 › CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also delete from Master?" with Yes — the row is removed from master.json without being asked
+[7/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[8/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:345:1 › CF-06 rapid tab switching (all 11 tabs, twice, no waits) and rapid theme toggling leave no errors and a consistent screen
+[9/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:365:1 › CF-07 edit one row, delete another, rename a third → Save → reload: Drive and screen match, sno renumbered, totals exact
+[desktop-chromium] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[CERT-FUNC-03 desktop-chromium] master.json variable after double-click Add: []
+[10/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:399:1 › CF-08 repeated deletion: delete every row of a section one by one, then add one → headers kept, sno 1, stored correctly
+[11/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:425:1 › CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting or editing the SECOND row acts on the FIRST
+[12/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:450:1 › CF-09 month round trip: saved March edits survive a switch to April and back; "No" on the unsaved prompt keeps April edits
+[13/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:486:1 › CF-10 closing / reloading the tab with unsaved changes triggers the browser "leave page?" prompt; without changes it does not
+[14/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:503:1 › CF-11 error recovery: Save fails (503, then 401-free success on retry) → edits kept, then saved once; failed Load can be retried
+[15/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:532:1 › CF-12 rapid Account Used changes (10 in a row) end on the last choice; Accounts tab reconciles with the Dashboard
+[16/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:556:1 › CF-13 account manager: markup refused, 40-char limit, whitespace-collapsed duplicates refused, emoji/RTL accepted, archive + rename round-trip
+[17/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:593:1 › CF-14 budget and goal editors: 1e5, -5, abc refused with a reason; ₹ / Indian grouping accepted and shown exactly
+[18/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:636:1 › CF-15 section filter treats regex / markup / emoji / RTL literally and never changes data
+[19/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[20/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[21/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:707:1 › CERT-FUNC-05 a 5,000-row section (the restore limit) takes > 10 s to open and > 10 s per delete on desktop Chromium
+[desktop-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-chromium] rows=1000 renderMs=2695 filterMs=259 editMs=342 deleteMs=3316
+[22/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:719:1 › CF-17 mobile cards: editing amount/status/name updates the collapsed summary at once; lending balance recalculates
+[23/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:750:1 › CF-18 Discard: "No" keeps edits; a double-click discards nothing; "Yes" restores the Drive copy with one download
+[24/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:778:1 › CF-19 Master JSON editor: invalid JSON / wrong shape refused (nothing written); Cancel discards edits; a valid edit is saved once
+[desktop-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-chromium] rows=2000 renderMs=5904 filterMs=433 editMs=244 deleteMs=6661
+[25/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[desktop-chromium] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[CERT-FUNC-04 desktop-chromium] master.json uploads after one double-click: 2
+[26/130] [desktop-chromium] › tests/e2e/cert-functional.spec.mjs:827:1 › CF-20 Settings: Cancel keeps old IDs; malformed IDs (spaces, quotes, URL) refused; Escape and backdrop close without saving
+[27/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:57:1 › CF-01 add-entry amount matrix: Indian/Western grouping, ₹, spaces accepted; 1e5, -0, -5, 12abc, 1,5, 0x10, Infinity, 0.004, Arabic digits, > max refused
+[28/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:118:1 › CF-02 inline amount edit matrix: valid forms are normalised, invalid ones refused and the old value restored
+[29/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:155:1 › CF-03 HTML/script payloads in a hand-edited month and plan file are shown as text on every screen and never run
+[30/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:212:1 › CF-04 emoji, Arabic RTL, bidi override, zero-width and 3,000-char text added via the UI round-trip unchanged through Save + reload
+[31/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:251:1 › CF-05 double-clicks: Add adds one row; a double-click on a row Delete button deletes nothing (2nd click dismisses); Save uploads once; Apply + Load/Create creates one file
+[32/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:307:1 › CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also delete from Master?" with Yes — the row is removed from master.json without being asked
+[desktop-chromium] › tests/e2e/cert-functional.spec.mjs:707:1 › CERT-FUNC-05 a 5,000-row section (the restore limit) takes > 10 s to open and > 10 s per delete on desktop Chromium
+[CF-PERF desktop-chromium] rows=5000 renderMs=18746 filterMs=674 editMs=105 deleteMs=19904
+[33/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:345:1 › CF-06 rapid tab switching (all 11 tabs, twice, no waits) and rapid theme toggling leave no errors and a consistent screen
+[34/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[35/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:365:1 › CF-07 edit one row, delete another, rename a third → Save → reload: Drive and screen match, sno renumbered, totals exact
+[mobile-chromium] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[CERT-FUNC-03 mobile-chromium] master.json variable after double-click Add: ["Coffee"]
+[36/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:399:1 › CF-08 repeated deletion: delete every row of a section one by one, then add one → headers kept, sno 1, stored correctly
+[37/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:425:1 › CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting or editing the SECOND row acts on the FIRST
+[38/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:450:1 › CF-09 month round trip: saved March edits survive a switch to April and back; "No" on the unsaved prompt keeps April edits
+[39/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:486:1 › CF-10 closing / reloading the tab with unsaved changes triggers the browser "leave page?" prompt; without changes it does not
+[40/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:503:1 › CF-11 error recovery: Save fails (503, then 401-free success on retry) → edits kept, then saved once; failed Load can be retried
+[41/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:532:1 › CF-12 rapid Account Used changes (10 in a row) end on the last choice; Accounts tab reconciles with the Dashboard
+[42/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:556:1 › CF-13 account manager: markup refused, 40-char limit, whitespace-collapsed duplicates refused, emoji/RTL accepted, archive + rename round-trip
+[43/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:593:1 › CF-14 budget and goal editors: 1e5, -5, abc refused with a reason; ₹ / Indian grouping accepted and shown exactly
+[44/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:636:1 › CF-15 section filter treats regex / markup / emoji / RTL literally and never changes data
+[45/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[46/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[47/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:707:1 › CERT-FUNC-05 a 5,000-row section (the restore limit) takes > 10 s to open and > 10 s per delete on desktop Chromium
+[48/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:719:1 › CF-17 mobile cards: editing amount/status/name updates the collapsed summary at once; lending balance recalculates
+[49/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:750:1 › CF-18 Discard: "No" keeps edits; a double-click discards nothing; "Yes" restores the Drive copy with one download
+[50/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:778:1 › CF-19 Master JSON editor: invalid JSON / wrong shape refused (nothing written); Cancel discards edits; a valid edit is saved once
+[mobile-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF mobile-chromium] rows=1000 renderMs=5910 filterMs=1034 editMs=1489 deleteMs=4399
+[51/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[mobile-chromium] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[CERT-FUNC-04 mobile-chromium] master.json uploads after one double-click: 2
+[52/130] [mobile-chromium] › tests/e2e/cert-functional.spec.mjs:827:1 › CF-20 Settings: Cancel keeps old IDs; malformed IDs (spaces, quotes, URL) refused; Escape and backdrop close without saving
+[53/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:57:1 › CF-01 add-entry amount matrix: Indian/Western grouping, ₹, spaces accepted; 1e5, -0, -5, 12abc, 1,5, 0x10, Infinity, 0.004, Arabic digits, > max refused
+[54/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:118:1 › CF-02 inline amount edit matrix: valid forms are normalised, invalid ones refused and the old value restored
+[mobile-chromium] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF mobile-chromium] rows=2000 renderMs=13071 filterMs=2352 editMs=2961 deleteMs=10719
+[55/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:155:1 › CF-03 HTML/script payloads in a hand-edited month and plan file are shown as text on every screen and never run
+[56/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:212:1 › CF-04 emoji, Arabic RTL, bidi override, zero-width and 3,000-char text added via the UI round-trip unchanged through Save + reload
+[57/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:251:1 › CF-05 double-clicks: Add adds one row; a double-click on a row Delete button deletes nothing (2nd click dismisses); Save uploads once; Apply + Load/Create creates one file
+[58/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:307:1 › CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also delete from Master?" with Yes — the row is removed from master.json without being asked
+[59/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[60/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:345:1 › CF-06 rapid tab switching (all 11 tabs, twice, no waits) and rapid theme toggling leave no errors and a consistent screen
+[61/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:365:1 › CF-07 edit one row, delete another, rename a third → Save → reload: Drive and screen match, sno renumbered, totals exact
+[desktop-firefox] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[CERT-FUNC-03 desktop-firefox] master.json variable after double-click Add: []
+[62/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:399:1 › CF-08 repeated deletion: delete every row of a section one by one, then add one → headers kept, sno 1, stored correctly
+[63/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:425:1 › CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting or editing the SECOND row acts on the FIRST
+[64/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:450:1 › CF-09 month round trip: saved March edits survive a switch to April and back; "No" on the unsaved prompt keeps April edits
+[65/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:486:1 › CF-10 closing / reloading the tab with unsaved changes triggers the browser "leave page?" prompt; without changes it does not
+[66/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:503:1 › CF-11 error recovery: Save fails (503, then 401-free success on retry) → edits kept, then saved once; failed Load can be retried
+[67/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:532:1 › CF-12 rapid Account Used changes (10 in a row) end on the last choice; Accounts tab reconciles with the Dashboard
+[68/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:556:1 › CF-13 account manager: markup refused, 40-char limit, whitespace-collapsed duplicates refused, emoji/RTL accepted, archive + rename round-trip
+[69/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:593:1 › CF-14 budget and goal editors: 1e5, -5, abc refused with a reason; ₹ / Indian grouping accepted and shown exactly
+[70/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:636:1 › CF-15 section filter treats regex / markup / emoji / RTL literally and never changes data
+[71/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[72/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[73/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:707:1 › CERT-FUNC-05 a 5,000-row section (the restore limit) takes > 10 s to open and > 10 s per delete on desktop Chromium
+[74/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:719:1 › CF-17 mobile cards: editing amount/status/name updates the collapsed summary at once; lending balance recalculates
+[75/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:750:1 › CF-18 Discard: "No" keeps edits; a double-click discards nothing; "Yes" restores the Drive copy with one download
+[76/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:778:1 › CF-19 Master JSON editor: invalid JSON / wrong shape refused (nothing written); Cancel discards edits; a valid edit is saved once
+[77/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[desktop-firefox] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[CERT-FUNC-04 desktop-firefox] master.json uploads after one double-click: 2
+[78/130] [desktop-firefox] › tests/e2e/cert-functional.spec.mjs:827:1 › CF-20 Settings: Cancel keeps old IDs; malformed IDs (spaces, quotes, URL) refused; Escape and backdrop close without saving
+[79/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:57:1 › CF-01 add-entry amount matrix: Indian/Western grouping, ₹, spaces accepted; 1e5, -0, -5, 12abc, 1,5, 0x10, Infinity, 0.004, Arabic digits, > max refused
+[80/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:118:1 › CF-02 inline amount edit matrix: valid forms are normalised, invalid ones refused and the old value restored
+[81/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:155:1 › CF-03 HTML/script payloads in a hand-edited month and plan file are shown as text on every screen and never run
+[desktop-firefox] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-firefox] rows=1000 renderMs=23518 filterMs=3917 editMs=1921 deleteMs=41152
+[82/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:212:1 › CF-04 emoji, Arabic RTL, bidi override, zero-width and 3,000-char text added via the UI round-trip unchanged through Save + reload
+[83/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:251:1 › CF-05 double-clicks: Add adds one row; a double-click on a row Delete button deletes nothing (2nd click dismisses); Save uploads once; Apply + Load/Create creates one file
+[84/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:307:1 › CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also delete from Master?" with Yes — the row is removed from master.json without being asked
+[85/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[86/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:345:1 › CF-06 rapid tab switching (all 11 tabs, twice, no waits) and rapid theme toggling leave no errors and a consistent screen
+[desktop-webkit] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[CERT-FUNC-03 desktop-webkit] master.json variable after double-click Add: []
+[87/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:365:1 › CF-07 edit one row, delete another, rename a third → Save → reload: Drive and screen match, sno renumbered, totals exact
+[88/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:399:1 › CF-08 repeated deletion: delete every row of a section one by one, then add one → headers kept, sno 1, stored correctly
+[89/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:425:1 › CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting or editing the SECOND row acts on the FIRST
+[90/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:450:1 › CF-09 month round trip: saved March edits survive a switch to April and back; "No" on the unsaved prompt keeps April edits
+[91/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:486:1 › CF-10 closing / reloading the tab with unsaved changes triggers the browser "leave page?" prompt; without changes it does not
+[92/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:503:1 › CF-11 error recovery: Save fails (503, then 401-free success on retry) → edits kept, then saved once; failed Load can be retried
+[93/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:532:1 › CF-12 rapid Account Used changes (10 in a row) end on the last choice; Accounts tab reconciles with the Dashboard
+[94/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:556:1 › CF-13 account manager: markup refused, 40-char limit, whitespace-collapsed duplicates refused, emoji/RTL accepted, archive + rename round-trip
+[95/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:593:1 › CF-14 budget and goal editors: 1e5, -5, abc refused with a reason; ₹ / Indian grouping accepted and shown exactly
+[96/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:636:1 › CF-15 section filter treats regex / markup / emoji / RTL literally and never changes data
+[desktop-firefox] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-firefox] rows=2000 renderMs=64854 filterMs=2948 editMs=294 deleteMs=24317
+[97/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[98/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:707:1 › CERT-FUNC-05 a 5,000-row section (the restore limit) takes > 10 s to open and > 10 s per delete on desktop Chromium
+[99/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:719:1 › CF-17 mobile cards: editing amount/status/name updates the collapsed summary at once; lending balance recalculates
+[100/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:750:1 › CF-18 Discard: "No" keeps edits; a double-click discards nothing; "Yes" restores the Drive copy with one download
+[101/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[102/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:778:1 › CF-19 Master JSON editor: invalid JSON / wrong shape refused (nothing written); Cancel discards edits; a valid edit is saved once
+[103/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[desktop-webkit] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[CERT-FUNC-04 desktop-webkit] master.json uploads after one double-click: 2
+[104/130] [desktop-webkit] › tests/e2e/cert-functional.spec.mjs:827:1 › CF-20 Settings: Cancel keeps old IDs; malformed IDs (spaces, quotes, URL) refused; Escape and backdrop close without saving
+[desktop-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-webkit] rows=1000 renderMs=3303 filterMs=339 editMs=490 deleteMs=4152
+[desktop-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF desktop-webkit] rows=2000 renderMs=6923 filterMs=447 editMs=183 deleteMs=8724
+[105/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:57:1 › CF-01 add-entry amount matrix: Indian/Western grouping, ₹, spaces accepted; 1e5, -0, -5, 12abc, 1,5, 0x10, Infinity, 0.004, Arabic digits, > max refused
+[106/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:118:1 › CF-02 inline amount edit matrix: valid forms are normalised, invalid ones refused and the old value restored
+[107/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:155:1 › CF-03 HTML/script payloads in a hand-edited month and plan file are shown as text on every screen and never run
+[108/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:212:1 › CF-04 emoji, Arabic RTL, bidi override, zero-width and 3,000-char text added via the UI round-trip unchanged through Save + reload
+[109/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:251:1 › CF-05 double-clicks: Add adds one row; a double-click on a row Delete button deletes nothing (2nd click dismisses); Save uploads once; Apply + Load/Create creates one file
+[110/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:307:1 › CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also delete from Master?" with Yes — the row is removed from master.json without being asked
+[111/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[112/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:345:1 › CF-06 rapid tab switching (all 11 tabs, twice, no waits) and rapid theme toggling leave no errors and a consistent screen
+[113/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:365:1 › CF-07 edit one row, delete another, rename a third → Save → reload: Drive and screen match, sno renumbered, totals exact
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:325:1 › CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)
+[CERT-FUNC-03 mobile-webkit] master.json variable after double-click Add: []
+[114/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:399:1 › CF-08 repeated deletion: delete every row of a section one by one, then add one → headers kept, sno 1, stored correctly
+[115/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:425:1 › CERT-FUNC-01 two rows sharing an _id (hand-edited / copied file): deleting or editing the SECOND row acts on the FIRST
+[116/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:450:1 › CF-09 month round trip: saved March edits survive a switch to April and back; "No" on the unsaved prompt keeps April edits
+[117/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:486:1 › CF-10 closing / reloading the tab with unsaved changes triggers the browser "leave page?" prompt; without changes it does not
+[118/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:503:1 › CF-11 error recovery: Save fails (503, then 401-free success on retry) → edits kept, then saved once; failed Load can be retried
+[119/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:532:1 › CF-12 rapid Account Used changes (10 in a row) end on the last choice; Accounts tab reconciles with the Dashboard
+[120/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:556:1 › CF-13 account manager: markup refused, 40-char limit, whitespace-collapsed duplicates refused, emoji/RTL accepted, archive + rename round-trip
+[121/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:593:1 › CF-14 budget and goal editors: 1e5, -5, abc refused with a reason; ₹ / Indian grouping accepted and shown exactly
+[122/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:636:1 › CF-15 section filter treats regex / markup / emoji / RTL literally and never changes data
+[123/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[124/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[125/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:707:1 › CERT-FUNC-05 a 5,000-row section (the restore limit) takes > 10 s to open and > 10 s per delete on desktop Chromium
+[126/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:719:1 › CF-17 mobile cards: editing amount/status/name updates the collapsed summary at once; lending balance recalculates
+[127/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:750:1 › CF-18 Discard: "No" keeps edits; a double-click discards nothing; "Yes" restores the Drive copy with one download
+[128/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:778:1 › CF-19 Master JSON editor: invalid JSON / wrong shape refused (nothing written); Cancel discards edits; a valid edit is saved once
+[129/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:808:1 › CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice
+[CERT-FUNC-04 mobile-webkit] master.json uploads after one double-click: 2
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 1000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF mobile-webkit] rows=1000 renderMs=5939 filterMs=1592 editMs=1432 deleteMs=5226
+[130/130] [mobile-webkit] › tests/e2e/cert-functional.spec.mjs:827:1 › CF-20 Settings: Cancel keeps old IDs; malformed IDs (spaces, quotes, URL) refused; Escape and backdrop close without saving
+[mobile-webkit] › tests/e2e/cert-functional.spec.mjs:698:3 › CF-16 2000-row Variable sheet: renders, filters, edits and deletes; totals stay exact (gross-slowness budgets)
+[CF-PERF mobile-webkit] rows=2000 renderMs=12920 filterMs=2489 editMs=3235 deleteMs=8040
+  7 skipped
+  123 passed (6.8m)

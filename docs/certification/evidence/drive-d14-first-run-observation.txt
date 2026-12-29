@@ -1,0 +1,21 @@
+# First version of D-14 (edit made right after tapping Save, while the version check was still running; then Discard).
+# The edit (300) was included in the save that was already started and landed on Drive although the user then discarded it.
+# The test was then changed to edit only after the upload had reached Drive (current D-14, passes). Observation OBS-DRIVE-3.
+  1) [desktop-chromium] › tests/e2e/cert-drive.spec.mjs:316:1 › D-14 Discard during an in-flight Save: the save that was started lands, the reload shows it and nothing discarded is written twice 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "250"
+    Received: "300"
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      325 |   await app.confirm(true, 'Discard Changes?');
+      326 |   release(); drive.beforeUpdate = null;
+    > 327 |   await expect.poll(() => drive.content(MARCH).income[0].amount).toBe('250');
+          |                                                                  ^
+      328 |   await app.waitLoaded();
+      329 |   await page.waitForTimeout(300);
+      330 |   expect(updates(drive, MARCH)).toBe(1);
+        at /Users/somalapurinaveen/Desktop/Salary Tracker/salary-tracker/tests/e2e/cert-drive.spec.mjs:327:66

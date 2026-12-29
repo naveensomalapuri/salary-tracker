@@ -508,8 +508,9 @@ function showSessionExpired() {
   bar.hidden = false;
   if (wasHidden && bar.scrollIntoView) {                     // it may be above the visible area
     bar.scrollIntoView({ block: 'nearest' });
-    const btn = bar.querySelector('button');
-    if (btn) btn.focus({ preventScroll: true });
+    const btn = bar.querySelector('button'), active = document.activeElement;
+    // only take focus if nothing has it (a background check must not pull focus from what you're typing in)
+    if (btn && (!active || active === document.body)) btn.focus({ preventScroll: true });
   }
 }
 function reconnectGoogle() {
@@ -541,6 +542,7 @@ async function signOut() {
   document.getElementById('syncBar').classList.remove('visible');
   resetData();
   resetPlanState();
+  clearSessionDom();
   document.getElementById('splash').style.display='flex';
   document.getElementById('app').classList.remove('visible');
 }
@@ -573,6 +575,8 @@ async function driveFetch(url, opts = {}) {
     let r;
     try { r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...H() } }); }
     catch (e) { if (attempt >= DRIVE_RETRIES) throw e; }          // network error
+    // 401: the token was revoked or is invalid before its expiry time — offer "Continue" (CERT-DRIVE-1)
+    if (r && r.status === 401) { showSessionExpired(); return r; }
     if (r && (r.ok || attempt >= DRIVE_RETRIES || !(await isTransientDriveError(r)))) return r;
     await new Promise(res => setTimeout(res, driveRetryBaseMs * 2 ** attempt + Math.random() * 250));
     await ensureFreshToken();
@@ -584,7 +588,7 @@ function qStr(v) { return String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "
 const DRIVE_ID_RE = /^[A-Za-z0-9_-]{6,}$/;
 async function driveList(q) {
   await ensureFreshToken();
-  const p = new URLSearchParams({ q, fields:'files(id,name,mimeType)', pageSize:'10' });
+  const p = new URLSearchParams({ q, fields:'files(id,name,mimeType,modifiedTime)', pageSize:'10' });
   const r = await driveFetch('https://www.googleapis.com/drive/v3/files?'+p);
   if (!r.ok) throw new Error('List failed: '+r.status);
   return (await r.json()).files || [];
@@ -704,6 +708,14 @@ function loadOrCreateCurrentMonth() {
   return promise;
 }
 
+// Two files with the same month name (e.g. created on two devices) — never picked silently
+// (CERT-DRIVE-2): the most recently changed copy is used everywhere, and you are told.
+function newestFirst(files) {
+  return [...files].sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
+}
+function warnDuplicateFiles(name, n, using = 'Showing the most recently changed one') {
+  showToast(`Your Drive folder has ${n} files named ${name} (duplicate). ${using} — the other copy is not changed. Please open Drive and keep only one.`, 'error', 12000, true);
+}
 async function loadOrCreateMonth(seq) {
   const name = getFileName();
   showToast('Looking for '+name+'...','info');
@@ -714,7 +726,7 @@ async function loadOrCreateMonth(seq) {
     }
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
-    const files = await driveList(q);
+    const files = newestFirst(await driveList(q));
     if (isStale(seq)) return false;
 
     prevMonth = null;
@@ -722,8 +734,14 @@ async function loadOrCreateMonth(seq) {
     if (files.length > 0) {
       showToast('File found! Loading...','success');
       ok = await loadJsonData(files[0].id, seq);
+      if (ok && !isStale(seq) && files.length > 1) warnDuplicateFiles(name, files.length);
     } else {
       ok = await createFromMaster(name, seq);
+      // another device may have created the same month at the same moment (CERT-DRIVE-2b)
+      if (ok && !isStale(seq)) {
+        const again = await driveList(q).catch(() => []);
+        if (!isStale(seq) && again.length > 1) warnDuplicateFiles(name, again.length, 'Another device created this month at the same time; showing the copy made here');
+      }
     }
     // Read the previous month once: it feeds the dashboard comparison and the
     // "Next Month" carry-over — only when this month's file is actually loaded,
@@ -750,8 +768,9 @@ async function loadPreviousMonth(seq = loadSeq) {
   try {
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
-    const files = await driveList(q);
+    const files = newestFirst(await driveList(q));   // same copy every time if there are duplicates
     if (files.length === 0) return null;   // no previous month file — silent no-op
+    if (files.length > 1) warnDuplicateFiles(name, files.length, 'Using the most recently changed one for the comparison and carry-over');   // audit A-8
     // Version BEFORE content (like loadJsonData): a save from another device that lands in
     // between makes the carry-over write skip, instead of overwriting it with older content
     const meta = await driveGetFileMeta(files[0].id, name);
@@ -774,12 +793,35 @@ async function loadPreviousMonth(seq = loadSeq) {
 // The current month is saved FIRST, then source entries are flipped to "Migrated",
 // so an interruption can never lose entries. Each carried row remembers its source
 // _id, so a retry after a partial failure won't duplicate it.
+// Next Month row ids, decided in ONE place for both the page (monthDataFrom) and carry-over, so a
+// staged row has the same id however it is read (final review): rows already carried/settled keep
+// their ids first; a staged row without a usable id gets one from its content (not its position);
+// a repeated id gets the first free suffix _2, _3 …
+function canonicalNextmonthIds(rows) {
+  const ok = id => typeof id === 'string' && /^[\w-]+$/.test(id);
+  const taken = new Set(rows.filter(r => r && ok(r._id)).map(r => r._id)), used = new Set();
+  const staged = r => sameText(r.status, 'Staged');
+  [...rows.filter(r => r && !staged(r)), ...rows.filter(r => r && staged(r))].forEach(r => {
+    let id = ok(r._id) ? r._id : 'nextmonth_h' + stableRowHash([r.source, r.amount, r.date, r.targetSection, r.category]);
+    if (used.has(id)) { let m = 2; while (taken.has(`${id}_${m}`) || used.has(`${id}_${m}`)) m++; id = `${id}_${m}`; }
+    used.add(id); r._id = id;
+  });
+  return rows;
+}
+// Short, stable id fragment for a row (FNV-1a over its JSON) — the same input always gives the same id
+function stableRowHash(parts) {
+  let h = 0x811c9dc5;
+  for (const ch of JSON.stringify(parts)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
 async function migrateFromPreviousMonth(prev) {
   const { id: prevId, name: prevName, data: prevData } = prev;
   const prevLabel = prev.label;
   const targetMonth = MONTHS[currentMonth.month];   // captured: the toast must name where rows went
   const seq = loadSeq;
+  let carriedNotSaved = false;   // rows added to this month whose automatic save has not succeeded
   try {
+    canonicalNextmonthIds(prevData.nextmonth || []);   // the same ids the page gives these rows
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
     // Auto-saving below writes this month without asking — only if nobody else saved it since
@@ -794,17 +836,23 @@ async function migrateFromPreviousMonth(prev) {
     }
 
     let migrated = 0;
+    // The month remembers which staged rows it already received (saved with the month as
+    // _carriedSourceIds), so a carried row you delete stays deleted even if the previous month
+    // could not be marked Migrated (CERT-DRIVE-3).
+    const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
+    let alreadyReceived = 0;
     staged.forEach(src => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
       const targetKey = NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
-      // Hand-edited staged rows may lack an _id — give them one (saved with the source
-      // file) so a retry can always recognise rows it already carried
-      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+      // ids are canonical (canonicalNextmonthIds): unique, stable, the same as on the page
 
       // Already carried over by an earlier run that failed before updating the previous file
-      if (src._id && data[targetKey].some(r => r._carriedFromId === src._id)) return;
+      if (data[targetKey].some(r => r._carriedFromId === src._id)) return;
+      if (received.has(src._id)) { alreadyReceived++; return; }   // carried before, then deleted here
+      received.add(src._id);
+      monthExtras._carriedSourceIds = [...received];
 
       const row = {
         _id:            targetKey + '_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
@@ -836,11 +884,17 @@ async function migrateFromPreviousMonth(prev) {
     // _carriedFromId check above prevents duplicates on the next load.
     // The source is marked Migrated right after the user's next successful save of this
     // month — so a carried row they delete before saving stays deleted (it isn't re-carried).
+    // a row set back to Staged after it was carried (and deleted here) is not carried twice —
+    // say so instead of skipping it silently (audit A-2)
+    const one = alreadyReceived === 1;
+    const receivedNote = alreadyReceived
+      ? ` ${alreadyReceived} staged ${one ? 'entry was' : 'entries were'} already carried into this month earlier and not added again — add ${one ? 'it' : 'them'} here directly if needed.` : '';
+    if (receivedNote && migrated === 0) showToast(receivedNote.trim(), 'info', 8000);
     if (hasChanges || monthMoved) {
       pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
-        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep`, 'info');
+        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep.` + receivedNote, 'info', receivedNote ? 8000 : 3500);
       }
       return;
     }
@@ -848,18 +902,28 @@ async function migrateFromPreviousMonth(prev) {
     let sourceMarked = true;
     carrySourceSaving++;
     try {
+      carriedNotSaved = migrated > 0;
       if (migrated > 0) await uploadCurrentMonth();
-      sourceMarked = await uploadCarrySource({ id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified });
+      carriedNotSaved = false;
+      try { sourceMarked = await uploadCarrySource({ id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified }); }
+      catch (e) { sourceMarked = false; console.error('Carry-over source update failed:', e); }
+      // not marked yet: try again after your next successful save of this month (never blind)
+      if (!sourceMarked) pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
     } finally { carrySourceSaving--; }
 
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
       showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved` +
-        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`), sourceMarked ? 'success' : 'info');
+        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`) + receivedNote, sourceMarked ? 'success' : 'info', receivedNote ? 8000 : 3500);
     }
   } catch (e) {
     console.error('Migration error:', e);
-    if (!isStale(seq)) showToast('Migration check failed: ' + e.message, 'error');
+    if (!isStale(seq)) {
+      // the carried rows are on screen but their automatic save failed: show them as unsaved,
+      // and mark the previous month only after your own successful save
+      if (carriedNotSaved) { pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified }; markDirty(); switchTab(currentTab); }
+      showToast('Migration check failed: ' + e.message + (carriedNotSaved ? ' — the carried entries are shown as unsaved; tap Save to keep them' : ''), 'error');
+    }
   }
 }
 
@@ -951,16 +1015,41 @@ function extrasOf(obj) {
 function loadDataFromObject(obj) {
   data = monthDataFrom(obj);
   monthExtras = extrasOf(obj);
+  const big = oversizedAmountRows(data);
+  if (big) showToast(`${plural(big, 'row')} in this month ${big === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off. Check ${big === 1 ? 'it' : 'them'}.`, 'error', 12000, true);
+}
+// Rows (edited outside the app) holding a money value above what the app accepts: totals of such
+// amounts are not guaranteed to the paisa, so they are pointed out instead of summed silently (CERT-FIN-3)
+function oversizedAmountRows(d) {
+  return DATA_SECTIONS.reduce((n, k) => {
+    const money = (CANONICAL_SCHEMAS[k] || []).filter(c => c.type === 'number').map(c => c.key);
+    return n + (d[k] || []).filter(r => money.some(m => isMoneyText(r[m]) && Math.abs(toPaise(r[m])) > MAX_AMOUNT * 100)).length;
+  }, 0);
 }
 // The rows of a month object, normalised the way the app holds them (no side effects)
 function monthDataFrom(obj) {
   const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
   const out = {};
+  // rows are edited and deleted by _id: a copied row that repeats an _id gets the same suffix a
+  // carried-over duplicate gets (id_2, id_3 …), so each row can be addressed on its own (CERT-FUNC-01)
+  const taken = new Set();
+  const nextRows = canonicalNextmonthIds((obj.nextmonth || []).map(r => ({ ...r })));
+  sections.forEach(k => (k === 'nextmonth' ? nextRows : obj[k] || []).forEach(row => { if (row && typeof row._id === 'string') taken.add(row._id); }));
+  const seen = new Map();
+  const uniqueId = id => {
+    const n = seen.get(id) || 0;
+    seen.set(id, n + 1);
+    if (n === 0) return id;
+    let m = n + 1;
+    while (taken.has(`${id}_${m}`)) m++;
+    taken.add(`${id}_${m}`);
+    return `${id}_${m}`;
+  };
   sections.forEach(k => {
-    out[k] = (obj[k] || []).map((row, i) => ({
+    out[k] = (k === 'nextmonth' ? nextRows : obj[k] || []).map((row, i) => ({
       ...row,
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
-      _id: (typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now()),
+      _id: uniqueId((typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now())),
       ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {})
     }));
   });
@@ -1203,9 +1292,12 @@ function validateMasterJson() {
   showToast(`Valid JSON — ${plural(present.length, 'section')}, ${plural(rows, 'row')}`,'success');
 }
 
+let masterSaveBusy = false;   // a double-click must not upload master.json twice (CERT-FUNC-04)
 async function saveMasterJson() {
+  if (masterSaveBusy) return;
   const json = parseMasterEditor();
   if (!json) return;
+  masterSaveBusy = true;
   try {
     showToast('Saving...','info');
     const ed = masterEditor;
@@ -1225,7 +1317,7 @@ async function saveMasterJson() {
   } catch(e) {
     showToast(e.message,'error');
     console.error(e);
-  }
+  } finally { masterSaveBusy = false; }
 }
 
 // ── EXPORT TO EXCEL ───────────────────────────────────────────────────────
@@ -1320,6 +1412,8 @@ function restorePreviewHtml(obj, fileName) {
   if (fileMonth && fileMonth !== month) warnings.push(`This backup is from <strong>${escHtml(fileMonth)}</strong>, but the open month is <strong>${escHtml(month)}</strong>.`);
   if (!fileMonth) warnings.push('The backup does not say which month it is from.');
   const badAmounts = DATA_SECTIONS.reduce((n, k) => n + (backup[k] || []).filter(r => String(r.amount ?? '').trim() !== '' && !isMoneyText(r.amount)).length, 0);
+  const bigAmounts = oversizedAmountRows(backup);
+  if (bigAmounts) warnings.push(`${plural(bigAmounts, 'row')} ${bigAmounts === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off; check ${bigAmounts === 1 ? 'it' : 'them'} after restoring.`);
   if (badAmounts) warnings.push(`${plural(badAmounts, 'row')} ${badAmounts === 1 ? 'has an amount' : 'have amounts'} that can't be read as money — check them after restoring.`);
   if (hasChanges) warnings.push('Your current <strong>unsaved changes</strong> will be replaced by the backup.');
   const rows = diff.filter(d => d.now || d.after).map(d => `<tr>
@@ -1500,12 +1594,20 @@ function revealActiveTab() {
   const padStart = parseFloat(getComputedStyle(nav).scrollPaddingInlineStart) || 0;
   nav.scrollLeft = Math.max(0, left - padStart);
 }
+// DataTables binds window resize/scroll handlers that keep a table (and every row) alive after
+// #content is replaced, so release it first (CERT-ARCH-1)
+function releaseTables(c) {
+  if (!c || typeof $ === 'undefined' || !$.fn.DataTable) return;
+  c.querySelectorAll('table').forEach(t => { if ($.fn.DataTable.isDataTable(t)) $(t).DataTable().destroy(); });
+}
 function switchTab(tab) {
   currentTab = tab;
   const tabs = ['dashboard','insights','accounts','income','savings','fixed','semifixed','variable','unexpected','nextmonth','lending'];
-  document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active',tabs[i]===tab));
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{ b.classList.toggle('active',tabs[i]===tab);
+    if (tabs[i]===tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });   // CERT-UX-8
   revealActiveTab();
   const c = document.getElementById('content');
+  releaseTables(c);
   const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
                   nextmonth:'Next Month'};
@@ -2068,6 +2170,19 @@ function sectionFilterHtml(key, title, total) {
       <span id="filterCount" class="filter-count" aria-live="polite"></span>
     </div>`;
 }
+// id → row for one section, built once per synchronous pass (a filter keystroke or a table draw)
+// instead of a data[key].find(...) per row, which made one keystroke O(n²) (CERT-ARCH-2)
+let rowIndexMemo = null;
+function rowById(key) {
+  const rows = data[key] || [];
+  if (!rowIndexMemo || rowIndexMemo.rows !== rows) {
+    const map = new Map();
+    rows.forEach(r => { if (!map.has(r._id)) map.set(r._id, r); });
+    rowIndexMemo = { rows, map };
+    queueMicrotask(() => { rowIndexMemo = null; });
+  }
+  return rowIndexMemo.map;
+}
 function applySectionFilter(key, q) {
   sectionFilters[key] = q;
   if (currentTab !== key) return;
@@ -2081,12 +2196,12 @@ function applySectionFilter(key, q) {
   }
   else if (table) {   // table not enhanced yet (first 50 ms): filter the plain rows
     table.querySelectorAll('tr[data-id]').forEach(tr => {
-      const row = rows.find(r => r._id === tr.dataset.id);
+      const row = rowById(key).get(tr.dataset.id);
       tr.hidden = !!row && !rowMatchesFilter(row, tokens, schema);
     });
   }
   document.querySelectorAll('#content .row-card[data-id]').forEach(card => {
-    const row = rows.find(r => r._id === card.dataset.id);
+    const row = rowById(key).get(card.dataset.id);
     card.hidden = !!row && !rowMatchesFilter(row, tokens, schema);
   });
   const count = document.getElementById('filterCount');
@@ -2104,12 +2219,13 @@ function registerTableFilter() {
     const tokens = filterTokens(sectionFilters[currentTab]);
     if (!tokens.length) return true;
     const tr = settings.aoData[index] && settings.aoData[index].nTr;
-    const row = tr && (data[currentTab] || []).find(r => r._id === tr.dataset.id);
+    const row = tr && rowById(currentTab).get(tr.dataset.id);
     return !row || rowMatchesFilter(row, tokens, SCHEMAS[currentTab] || []);
   });
 }
 
 function renderSheet(c, key, title) {
+  releaseTables(c);
   if (!currentFileId) { c.innerHTML = noFileCardHtml(); return; }
   const rows    = data[key]    || [];
   // If all rows have been deleted, restore schema from master cache so new rows get correct headers
@@ -2118,8 +2234,11 @@ function renderSheet(c, key, title) {
   }
   const schema = SCHEMAS[key] || [];
 
-  if (isMobileView()) { renderSheetCards(c, key, title, rows, schema); return; }
-  renderSheetTable(c, key, title, rows, schema);
+  accountOptsMemo = new Map();
+  try {
+    if (isMobileView()) renderSheetCards(c, key, title, rows, schema);
+    else renderSheetTable(c, key, title, rows, schema);
+  } finally { accountOptsMemo = null; }
 }
 
 function renderSheetTable(c, key, title, rows, schema) {
@@ -2503,6 +2622,7 @@ function showAddRow(key, title) {
     schema.map(col => {
       const isRequired = requiredKeys.includes(col.key);
       const reqMark = isRequired ? ' <span class="req" aria-hidden="true">*</span>' : '';
+      const req = isRequired ? ' required aria-required="true"' : '';
       let input = '';
       if      (col.type==='select')   {
         // Pre-select sensible defaults for the Next Month tab
@@ -2512,12 +2632,12 @@ function showAddRow(key, title) {
         input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${colOpts(col).map(o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
       }
       else if (col.type==='date')     input = `<input type="date" class="form-input" name="${col.key}">`;
-      else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off">`;
+      else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off"${req}>`;
       else if (col.type==='textarea') input = `<textarea class="form-input" name="${col.key}" rows="2" placeholder="${col.label}"></textarea>`;
-      else                            input = `<input type="text" class="form-input" name="${col.key}" placeholder="${col.label}">`;
+      else                            input = `<input type="text" class="form-input" name="${col.key}" placeholder="${col.label}"${req}>`;
       input = withId(input, `add-${col.key}`);
       return `<div class="form-group"><label class="form-label" for="add-${col.key}">${col.label}${reqMark}</label>${input}</div>`;
-    }).join('') + '</div><p class="form-req-note"><span class="req">*</span> Required</p>';
+    }).join('') + '</div><p id="addRowError" class="form-error" role="alert" hidden></p><p class="form-req-note"><span class="req">*</span> Required</p>';
   openModal('addRowModal');
 }
 async function submitAddRow() {
@@ -2525,13 +2645,22 @@ async function submitAddRow() {
   const key=addRowContext, schema=SCHEMAS[key]||[], form=document.getElementById('addRowForm');
 
   // ── Validation ────────────────────────────────────────────────────────
-  form.querySelectorAll('.form-input,.form-select').forEach(el => el.classList.remove('input-error'));
+  // an invalid field is marked for assistive technology too, and the message stays on screen
+  // under the form after the toast has gone (CERT-UX-9)
+  const errBox = document.getElementById('addRowError');
+  form.querySelectorAll('.form-input,.form-select').forEach(el => {
+    el.classList.remove('input-error'); el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
+  if (errBox) { errBox.textContent = ''; errBox.hidden = true; }
+  const flag = (el, msg) => {
+    el.classList.add('input-error'); el.setAttribute('aria-invalid', 'true');
+    if (msg && errBox) { el.setAttribute('aria-describedby', 'addRowError'); errBox.textContent = msg; errBox.hidden = false; }
+  };
 
   let hasError = false;
 
   const nameField = form.querySelector('[name="source"],[name="personName"],[name="name"]');
   if (nameField && !nameField.value.trim()) {
-    nameField.classList.add('input-error');
+    flag(nameField, 'Please enter a name / source');
     nameField.focus();
     showToast('Please enter a name / source', 'error');
     hasError = true;
@@ -2539,7 +2668,7 @@ async function submitAddRow() {
 
   const amountField = form.querySelector('[name="amount"]');
   if (amountField && toPaise(amountField.value) <= 0) {   // "0.001" would be stored as 0
-    amountField.classList.add('input-error');
+    flag(amountField, hasError ? '' : 'Amount must be greater than 0');
     if (!hasError) { amountField.focus(); showToast('Amount must be greater than 0', 'error'); }
     hasError = true;
   }
@@ -2551,7 +2680,7 @@ async function submitAddRow() {
       const err = col.type === 'number' ? validateEdit(key, draft, col.key, draft[col.key]) : '';
       if (err) {
         const el = form.querySelector('[name="' + col.key + '"]');
-        if (el) { el.classList.add('input-error'); el.focus(); }
+        if (el) { flag(el, err); el.focus(); }
         showToast(err, 'error');
         hasError = true;
         break;
@@ -2706,8 +2835,9 @@ async function loadPlan(force = false) {
   planState = 'loading'; planError = '';
   const folder = DEST_FOLDER_ID;
   try {
-    const files = await driveList(planQuery());
+    const files = newestFirst(await driveList(planQuery()));   // duplicates: always the same, newest copy (audit A-8)
     if (my !== planLoadSeq) return;
+    if (files.length > 1) warnDuplicateFiles(PLAN_FILE, files.length);
     if (files.length === 0) { plan = emptyPlan(); planFile = null; planGen++; }
     else {
       const id = files[0].id;
@@ -2787,7 +2917,9 @@ function accountKey(v) { return String(v ?? '').trim().replace(/\s+/g, ' ').toLo
 // Returns the listed account a name (or earlier name) belongs to, or null.
 function accountResolver(list = plan.accounts || []) {
   const m = new Map();
-  list.forEach(a => [a.name, ...(a.aliases || [])].forEach(n => { const k = accountKey(n); if (k && !m.has(k)) m.set(k, a); }));
+  // current names first: an earlier name never takes over another account's current name (CERT-REC-2)
+  list.forEach(a => { const k = accountKey(a.name); if (k && !m.has(k)) m.set(k, a); });
+  list.forEach(a => (a.aliases || []).forEach(n => { const k = accountKey(n); if (k && !m.has(k)) m.set(k, a); }));
   return name => m.get(accountKey(name)) || null;
 }
 // Which account paid an expense row — one source of truth, decided here and nowhere else:
@@ -2826,7 +2958,15 @@ function modeLinkMap(list = plan.accounts || []) {
 }
 // Account names for the dropdowns: your active accounts first, then names already used in this
 // month's expenses (so an older or hand-typed name is never lost from the list), then defaults
+let accountOptsMemo = null;   // set while one sheet renders: the list is the same for every cell (CERT-ARCH-3)
 function accountOptionList(extra = []) {
+  const memoKey = extra.join('\u0000');
+  if (accountOptsMemo && accountOptsMemo.has(memoKey)) return accountOptsMemo.get(memoKey).slice();
+  const out = buildAccountOptionList(extra);
+  if (accountOptsMemo) accountOptsMemo.set(memoKey, out.slice());
+  return out;
+}
+function buildAccountOptionList(extra) {
   const seen = new Set(), out = [];
   const list = plan.accounts || [], resolve = accountResolver(list);
   const add = n => { const v = String(n ?? '').trim(), k = accountKey(v); if (k && !seen.has(k)) { seen.add(k); out.push(v); } };
@@ -2883,7 +3023,8 @@ function accountTotals(d = data, list = plan.accounts || []) {
 // renaming, archiving or linking a Payment Mode also updates earlier months without re-reading
 // Drive): own accounts by name; rows with no account by Payment Mode.
 function accountMonthSummary(d) {
-  const out = { byName: {}, byMode: {}, unassignedP: 0, transfersP: 0, paidP: 0 };
+  // null-prototype maps: an account named "constructor" or "__proto__" is just a name (CERT-SEC-1)
+  const out = { byName: Object.create(null), byMode: Object.create(null), unassignedP: 0, transfersP: 0, paidP: 0 };
   EXPENSE_SECTIONS.forEach(section => (d[section] || []).forEach(row => {
     if (!sameText(row.status, 'Paid')) return;
     const p = toPaise(row.amount);
@@ -2898,11 +3039,13 @@ function accountMonthSummary(d) {
 }
 // → { byKey, names } for one month under the current account list
 function resolveMonthSummary(s, list = plan.accounts || []) {
-  const resolve = accountResolver(list), links = modeLinkMap(list), byKey = {}, names = {};
+  const resolve = accountResolver(list), links = modeLinkMap(list), byKey = Object.create(null), names = Object.create(null);
   const add = (name, p) => {
     const a = name ? resolve(name) : null, k = a ? accountKey(a.name) : accountKey(name);
     byKey[k] = (byKey[k] || 0) + p;
-    if (!(k in names)) names[k] = k ? (a ? a.name : String(name).trim()) : 'Unassigned';
+    // a typed account called "Unassigned" must not look like the real Unassigned row (CERT-REC-1)
+    const typed = k === 'unassigned' && !a ? `“${String(name).trim()}” (not in your list)` : null;
+    if (!(k in names)) names[k] = k ? (a ? a.name : typed || String(name).trim()) : 'Unassigned';
   };
   Object.entries(s.byName).forEach(([n, p]) => add(n, p));
   Object.entries(s.byMode).forEach(([m, p]) => { const a = links.get(accountKey(m)); add(a ? a.name : '', p); });
@@ -2935,7 +3078,8 @@ function budgetRows(d = data, p = plan) {
   (p.budgets.categories || []).forEach(c => {
     const name = String(c.name || '').trim();
     if (!name) return;
-    const all = EXPENSE_SECTIONS.flatMap(k => (d[k] || []).filter(r => sameText(r.category, name)));
+    const catOf = r => String(r.category ?? '').trim() || 'Uncategorized';   // as on the dashboard (CERT-FIN-4)
+    const all = EXPENSE_SECTIONS.flatMap(k => (d[k] || []).filter(r => sameText(catOf(r), name)));
     const spent = all.filter(r => sameText(r.status, 'Paid')).reduce((s, r) => s + toPaise(r.amount), 0);
     const committed = all.filter(isOpen).reduce((s, r) => s + toPaise(r.amount), 0);
     add('category', name.toLowerCase(), name, toPaise(c.limit), spent, committed);
@@ -3008,7 +3152,7 @@ async function loadHistory(force = false) {
     // suffix like "_Salary_Tracker.json" would not reliably match (security/correctness review SEC-V2-02)
     let q = `(${want.map(w => `name='${MONTHS[w.month]}-${w.year}_Salary_Tracker.json'`).join(' or ')}) and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
-    const files = await driveListAll(q);
+    const files = newestFirst(await driveListAll(q));   // a duplicated month: the same copy as the month view uses
     if (stale()) return;
     const byMonth = new Map();
     files.forEach(f => { const info = monthFileInfo(f.name); if (info && !byMonth.has(`${info.year}-${info.month}`)) byMonth.set(`${info.year}-${info.month}`, f); });
@@ -3043,7 +3187,14 @@ async function loadHistory(force = false) {
 // Thresholds keep noise out: a change is mentioned only when it is large in % AND in rupees.
 function buildInsights(t, prev, budgets, past = []) {
   const out = [];
-  const pctOf = (a, b) => (b !== 0 ? (a - b) / Math.abs(b) * 100 : null);
+  // thresholds compare whole paise (integers), so an exact 10 % / 25 % / 2-point change is never
+  // missed by floating-point error (CERT-FIN-1/2): |a − b| ≥ pct % of |b|
+  const changeAtLeast = (a, b, pct) => b !== 0 && Math.abs(paiseOf(a) - paiseOf(b)) * 100 >= Math.abs(paiseOf(b)) * pct;
+  const rateDiffAtLeast = (x, y, points) => {   // x, y = [n, d] ratios; |x − y| ≥ points / 100
+    const [a, b] = x.map(BigInt), [c, e] = y.map(BigInt);
+    const diff = a * e - c * b, abs = diff < 0n ? -diff : diff;
+    return abs * 100n >= BigInt(points) * (b * e < 0n ? -(b * e) : b * e);
+  };
   const say = (tone, ic, html) => out.push({ tone, icon: ic, html });
   budgets.filter(b => b.state === 'over').forEach(b => say('bad', 'alertCircle',
     `<strong>${escHtml(b.label)}</strong> is over budget by <strong>${fmt(-b.remaining)}</strong> (${pctText(b.q ?? b.pct)} of ${fmt(b.limit)} used).`));
@@ -3053,11 +3204,13 @@ function buildInsights(t, prev, budgets, past = []) {
       : `<strong>${escHtml(b.label)}</strong> has <strong>${fmt(b.remaining)}</strong> left (${pctText(b.q ?? b.pct)} used).`));
   if (prev) {
     const p = prev.totals, lbl = escHtml(prev.label);
-    const dExp = addMoney(t.expPaid, -p.expPaid), pExp = pctOf(t.expPaid, p.expPaid);
-    if (p.expPaid > 0 && Math.abs(dExp) >= 500 && Math.abs(pExp) >= 10)
+    const dExp = addMoney(t.expPaid, -p.expPaid);
+    if (p.expPaid > 0 && Math.abs(dExp) >= 500 && changeAtLeast(t.expPaid, p.expPaid, 10))
       say(dExp > 0 ? 'warn' : 'good', dExp > 0 ? 'trendingUp' : 'trendingDown',
         `Paid expenses so far are <strong>${dExp > 0 ? 'up' : 'down'} ${pctText([Math.abs(paiseOf(dExp)), paiseOf(p.expPaid)])}</strong> (${fmt(Math.abs(dExp))}) compared with ${lbl}.`);
-    if (t.savingsRate !== null && p.savingsRate !== null && Math.abs(t.savingsRate - p.savingsRate) >= 2)
+    const rateMoved = (t.q && t.q.savingsRate && p.q && p.q.savingsRate)
+      ? rateDiffAtLeast(t.q.savingsRate, p.q.savingsRate, 2) : Math.abs(t.savingsRate - p.savingsRate) >= 2;
+    if (t.savingsRate !== null && p.savingsRate !== null && rateMoved)
       say(t.savingsRate > p.savingsRate ? 'good' : 'warn', t.savingsRate > p.savingsRate ? 'trendingUp' : 'trendingDown',
         `Savings rate ${t.savingsRate > p.savingsRate ? 'improved' : 'fell'} from <strong>${pctText(p.q ? p.q.savingsRate : p.savingsRate)}</strong> in ${lbl} to <strong>${pctText(t.q ? t.q.savingsRate : t.savingsRate)}</strong>.`);
     const dInc = addMoney(t.incomePaid, -p.incomePaid);
@@ -3065,7 +3218,7 @@ function buildInsights(t, prev, budgets, past = []) {
       say('info', 'arrowDown', `Income received so far is <strong>${fmt(-dInc)}</strong> lower than in ${lbl}.`);
     const prevCat = new Map((p.categories || []).map(c => [c.name.toLowerCase(), c.amount]));
     (t.categories || []).map(c => ({ c, before: prevCat.get(c.name.toLowerCase()) || 0 }))
-      .filter(x => x.before > 0 && addMoney(x.c.amount, -x.before) >= 1000 && pctOf(x.c.amount, x.before) >= 25)
+      .filter(x => x.before > 0 && addMoney(x.c.amount, -x.before) >= 1000 && changeAtLeast(x.c.amount, x.before, 25))
       .sort((a, b) => addMoney(b.c.amount, -b.before) - addMoney(a.c.amount, -a.before)).slice(0, 3)
       .forEach(x => say('warn', 'chartBar', `<strong>${escHtml(x.c.name)}</strong> spending is up ${pctText([paiseOf(addMoney(x.c.amount, -x.before)), paiseOf(x.before)])} (${fmt(addMoney(x.c.amount, -x.before))}) compared with ${lbl}.`));
     const key = r => String(r.source ?? '').trim().toLowerCase();
@@ -3150,7 +3303,7 @@ function renderInsights(c) {
   const trendHtml = `${sectionHead('chartBar', 'Monthly trend', months.length > 1 ? `${months.length} months` : '')}
     <div class="dash-panel">
       <div class="seg" role="group" aria-label="Trend range">${[6, 12].map(n => `<button type="button" class="seg-btn${trendRange === n ? ' active' : ''}" aria-pressed="${trendRange === n}" onclick="setTrendRange(${n})">${n} months</button>`).join('')}
-        <button type="button" class="btn btn-secondary btn-sm trend-refresh" onclick="loadHistory(true)" aria-label="Re-read earlier months from Drive">${icon('history')} Refresh</button></div>
+        <button type="button" class="btn btn-secondary btn-sm trend-refresh" onclick="loadHistory(true)" aria-label="Refresh: re-read earlier months from Drive">${icon('history')} Refresh</button></div>
       ${loadingNote(history.state, history.error, 'earlier months')}
       ${months.length > 1 ? trendChartHtml(months) : `<p class="panel-note">Trends appear once there is more than one month file in your Drive folder.</p>`}
       <details class="trend-details"${months.length > 1 ? '' : ' open'}><summary>Monthly figures</summary>${trendTableHtml(months)}</details>
@@ -3294,7 +3447,7 @@ function accountTrendHtml() {
   const head = sectionHead('chartBar', 'Month by month', 'paid, per account');
   if (months.length < 2) return `${head}<div class="dash-panel"><p class="panel-note">${history.state === 'loading' ? `${icon('clock')} Reading earlier months from Drive…` : 'Earlier months appear here once there is more than one month file.'}</p></div>`;
   // your current list (renames, archive, Payment Mode links) is applied to every month alike
-  const names = {};
+  const names = Object.create(null);
   (plan.accounts || []).forEach(a => { names[accountKey(a.name)] = a.name; });
   months.forEach(m => {
     const r = resolveMonthSummary(m.s);
@@ -3663,23 +3816,133 @@ function setFileStatus(linked) {
   el.className='file-status'+(linked?' linked':'');
   el.innerHTML=`<div class="dot"></div><span>${linked?getFileName():'No file'}</span>`;
 }
+// Sign-out leaves nothing of the last session in the page: rendered tables, dialog fields, the
+// master.json editor and the cached master columns (CERT-SEC-2)
+function clearSessionDom() {
+  const c = document.getElementById('content');
+  releaseTables(c);
+  if (c) c.innerHTML = '';
+  [...modalStack].reverse().forEach(m => closeModal(m.id));
+  ['restoreBody', 'accountsForm', 'budgetForm', 'goalForm', 'confirmModalBody'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.innerHTML = '';   // built from your figures (audit A-5)
+  });
+  restoreCandidate = null;
+  document.querySelectorAll('.modal-overlay input, .modal-overlay textarea').forEach(el => {
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = el.defaultChecked; else el.value = '';
+  });
+  masterEditor = null; SCHEMAS_MASTER = {}; historyCache.clear();
+}
 function resetData() { hideRemoteBar(); data={}; monthExtras={}; SCHEMAS={}; prevMonth=null; pendingCarrySource=null; sectionFilters={}; }
 // Closed dialogs are `inert` (out of keyboard focus and the accessibility tree). This is set on the
 // dialog itself rather than inherited through CSS visibility: WebKit could leave a just-opened
 // dialog's text inputs with a stale inherited `visibility:hidden` (unreachable by keyboard).
-function openModal(id)  { const el = document.getElementById(id); el.inert = false; el.classList.add('open'); }
-function closeModal(id) { const el = document.getElementById(id); el.classList.remove('open'); el.inert = true; }
+// An open dialog is modal for keyboard and assistive-technology users too (CERT-UX-4/5/6, CERT-UX gap):
+// the page behind it and any dialog below it are inert, focus moves into it, Tab stays inside it,
+// and closing it returns focus to the control that opened it.
+const modalStack = [];   // [{ id, opener }] — last = the dialog in front
+const modalOpeners = {};  // id → the control that last opened it (outlives the stack entry)
+let lastFocusReturn = null;   // where the last closed dialog sent focus (a follow-up dialog returns there too)
+function syncModalInert() {
+  const top = modalStack.length ? modalStack[modalStack.length - 1].id : null;
+  const splash = document.getElementById('splash'), app = document.getElementById('app');
+  if (splash) splash.inert = !!top;
+  // everything behind the dialog is inert except the "session expired" bar, which is shown above
+  // the dialog so you can reconnect without closing it (and losing what you typed) — audit A-1
+  if (app) { app.inert = false; [...app.children].forEach(ch => { ch.inert = !!top && ch.id !== 'sessionBar'; }); }
+  document.body.classList.toggle('modal-open', !!top);
+  document.querySelectorAll('.modal-overlay').forEach(el => { el.inert = el.id !== top; });
+}
+function sessionBarButton() {
+  const bar = document.getElementById('sessionBar');
+  return bar && !bar.hidden ? bar.querySelector('button') : null;
+}
+function modalFocusables(el) {
+  return [...el.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(x => !x.disabled && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+}
+function openModal(id) {
+  const el = document.getElementById(id);
+  const at = modalStack.findIndex(m => m.id === id);
+  const kept = at >= 0 ? modalStack.splice(at, 1)[0].opener : null;   // re-opened: move it to the front, keep its opener
+  const active = document.activeElement;
+  // focus fell to <body> because the page re-rendered right after a dialog closed (Add Entry →
+  // "Also add to Master?"): this follow-up dialog returns focus where the first one did (audit A-7)
+  const opener = kept || (el.contains(active) ? null : (!active || active === document.body) ? lastFocusReturn : active);
+  modalStack.push({ id, opener });
+  if (opener && opener !== document.body) modalOpeners[id] = opener;
+  el.classList.add('open');
+  syncModalInert();
+  const title = el.querySelector('.modal-title');      // dialogs are named by their visible title
+  if (title) { if (!title.id) title.id = id + 'Heading'; el.querySelector('.modal')?.setAttribute('aria-labelledby', title.id); el.setAttribute('aria-labelledby', title.id); }
+  requestAnimationFrame(() => {                        // after the caller's own focus() (e.g. "No" on confirms)
+    if (!el.classList.contains('open') || el.contains(document.activeElement)) return;
+    const f = modalFocusables(el), field = f.find(x => x.matches('input, select, textarea'));
+    (field || f[0])?.focus();
+  });
+}
+function liveOpener(el) {
+  if (!el || el.isConnected) return el;
+  const handler = el.getAttribute && el.getAttribute('onclick');   // same control, redrawn: same handler
+  return (el.id && document.getElementById(el.id))
+    || (handler && [...document.querySelectorAll('[onclick]')].find(x => x.getAttribute('onclick') === handler)) || null;
+}
+function closeModal(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('open');
+  const at = modalStack.findIndex(m => m.id === id);
+  const entry = at >= 0 ? modalStack.splice(at, 1)[0] : null;
+  syncModalInert();
+  el.inert = true;
+  // focus back to what opened the dialog (if it still exists and can take focus)
+  let back = entry && entry.opener;
+  // the opener was inside a dialog that has closed meanwhile (Add Entry → "Also add to Master?"):
+  // go back to what opened THAT dialog
+  for (let hop = 0; back && hop < 5; hop++) {
+    const host = back.closest && back.closest('.modal-overlay');
+    if (!host || host.classList.contains('open')) break;
+    back = modalOpeners[host.id] || null;
+  }
+  // the opener was re-rendered meanwhile (e.g. adding a row redraws the sheet): use its replacement
+  back = liveOpener(back);
+  const target = back && back !== document.body ? back : null;
+  if (target && target.isConnected && !target.closest('[inert]')) target.focus();
+  else if (modalStack.length) { const top = document.getElementById(modalStack[modalStack.length - 1].id); modalFocusables(top)[0]?.focus(); }
+  // the caller may redraw the page right after closing (Add Entry): if focus then fell to <body>,
+  // put it on the redrawn control (audit A-7). lastFocusReturn only serves a dialog opened in this
+  // same step, so it is cleared right after (re-review N-3)
+  lastFocusReturn = target;
+  if (target) setTimeout(() => {
+    const keep = lastFocusReturn === target;
+    if (keep) lastFocusReturn = null;
+    if (modalStack.length || (document.activeElement && document.activeElement !== document.body)) return;
+    const again = liveOpener(target);
+    if (again && again.isConnected && !again.closest('[inert]')) again.focus();
+  }, 0);
+}
 // Closing without choosing — the confirm dialog counts that as "No"
 function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }
 
 let toastTimer;
-function showToast(msg, type='info') {
+// A warning shown with sticky=true stays up for its full time: a routine message that follows it
+// ("Data loaded!", carry-over results) waits until it has gone instead of replacing it; a new error
+// still shows at once (final review: the oversized-amount / duplicate-file warnings were overwritten)
+let stickyUntil = 0, afterSticky = null, afterStickyTimer;
+function showToast(msg, type='info', ms = 3500, sticky = false) {
+  const now = Date.now();
+  if (!sticky && type !== 'error' && now < stickyUntil) {
+    afterSticky = [msg, type, ms];
+    clearTimeout(afterStickyTimer);
+    afterStickyTimer = setTimeout(() => { const a = afterSticky; afterSticky = null; if (a) showToast(...a); }, stickyUntil - now + 50);
+    return;
+  }
+  if (sticky) stickyUntil = now + ms;
+  else if (type === 'error') { stickyUntil = 0; afterSticky = null; clearTimeout(afterStickyTimer); }
   const t=document.getElementById('toast');
   const ico = { success:'checkCircle', error:'alertCircle', info:'info' }[type] || 'info';
   t.innerHTML = icon(ico) + `<span>${escHtml(msg)}</span>`;
   t.className = `toast ${type} show`;
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>t.classList.remove('show'), 3500);
+  toastTimer=setTimeout(()=>t.classList.remove('show'), ms);
 }
 
 // ── INIT ──────────────────────────────────────────────────────────────────
@@ -3698,10 +3961,23 @@ document.addEventListener('DOMContentLoaded', function() {
   renderMonthGrid();
   document.querySelectorAll('.modal-overlay').forEach(el=>{
     el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
-    el.addEventListener('click', e=>{ if(e.target===el) dismissModal(el.id); });
+    el.addEventListener('click', e=>{ if(e.target===el && e.detail <= 1) dismissModal(el.id); });   // not the 2nd click of a double-click
   });
-  document.getElementById('confirmModalYes').addEventListener('click', () => answerConfirm(true));
-  document.getElementById('confirmModalNo') .addEventListener('click', () => answerConfirm(false));
+  // The 2nd click of a double-click must not answer the NEXT question that appears under the pointer
+  // (e.g. "Delete row?" → Yes, Yes would also say Yes to "Also delete from Master?") — CERT-FUNC-02/03
+  document.getElementById('confirmModalYes').addEventListener('click', e => { if (e.detail > 1) return; answerConfirm(true); });
+  document.getElementById('confirmModalNo') .addEventListener('click', e => { if (e.detail > 1) return; answerConfirm(false); });
+  // Tab and Shift+Tab cycle inside the dialog in front
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !modalStack.length) return;
+    const top = document.getElementById(modalStack[modalStack.length - 1].id), f = modalFocusables(top);
+    const reconnect = sessionBarButton();
+    if (reconnect) f.unshift(reconnect);   // the reconnect bar is reachable from an open dialog
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
   // WCAG 2.2 2.4.11: keep the focused control clear of the sticky header and the unsaved bar.
   // CSS scroll-padding covers Chromium; Firefox/Safari don't scroll a partly visible element.
   // Keyboard focus only (a click/tap already targets something visible), and after the

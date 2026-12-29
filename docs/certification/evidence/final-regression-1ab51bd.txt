@@ -1,0 +1,73 @@
+2026-12-29T11:20:41Z
+1ab51bd76de46842978714452cf461f7b28229d2
+lint ok — 44 inline handlers resolved, external resources pinned
+ℹ tests 347
+ℹ suites 70
+ℹ pass 344
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 3
+ℹ duration_ms 2052.489667
+--- e2e BROWSERS=all
+[1268/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:65:1 › FT-28 live resize switches table ↔ cards and keeps the data
+[1269/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:82:1 › FT-26 settings: Save persists ids, Cancel does not; FT-27 theme is remembered
+[1270/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:103:1 › UI-02 destructive confirms are red, others blue; unsaved bar appears on edit and clears on discard
+[1271/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:131:3 › UI-03 huge amounts stay on one line and unclipped at 320px
+[1272/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:131:3 › UI-03 huge amounts stay on one line and unclipped at 375px
+[1273/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:131:3 › UI-03 huge amounts stay on one line and unclipped at 412px
+[1274/1325] [mobile-webkit] › tests/e2e/ui-regression.spec.mjs:153:1 › UI-04 month picker is keyboard operable (chips are buttons; focus stays on the chosen month)
+[1275/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:50:1 › ACC-01 one total per account across Fixed, Semi Fixed, Variable and Unexpected; reconciles with the Dashboard
+[1276/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:74:1 › ACC-02 editing an amount, changing an account and deleting an expense update the totals at once
+[1277/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:99:1 › ACC-03 totals follow the selected month
+[1278/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:116:1 › ACC-04 assignments are saved to the month file in Drive (backward-compatible) and survive a reload
+[1279/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:134:1 › ACC-05 create accounts: saved to the plan file in Drive and offered in every expense table
+[1280/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:164:1 › ACC-06 master.json sync: an entry added to master keeps its account, and a new month created from master inherits it
+[1281/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:190:1 › ACC-07 a credit-card bill paid from a bank account is not counted twice
+[1282/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:206:1 › ACC-08 Next Month entries keep their account when carried into the month
+[1283/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:217:1 › ACC-10 rename an account: earlier expenses keep counting under the new name; no month file is rewritten
+[1284/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:262:1 › ACC-11 archive an account: hidden from the dropdowns, its expenses and totals kept; restore brings it back
+[1285/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:307:1 › ACC-12 the owner's example: SBI ₹17,000 · RBL ₹6,000 · ICICI ₹4,000 straight from Account Used — then edits move money between accounts
+[1286/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:349:1 › ACC-13 Payment Mode "RBL Credit Card" counts for RBL only after you link it — this month and earlier months — and unlinking undoes it; no month file changes
+[1287/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:391:1 › ACC-14 an account picked in the old "Payment Account" column still counts and shows as Account Used; choosing a new one replaces it on that row only
+[1288/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:413:1 › ACC-15 Drive failure while saving accounts: nothing changes, nothing is retried, your input stays
+[1289/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:434:3 › ACC-09 Accounts tab fits a 320px phone: no sideways scrolling, long names wrap
+[1290/1325] [mobile-webkit] › tests/e2e/v2-accounts.spec.mjs:434:3 › ACC-09 Accounts tab fits a 390px phone: no sideways scrolling, long names wrap
+[1291/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:19:1 › AUD-V2-01 carry-over: previous month saved elsewhere just before its version is read → that save is kept
+[1292/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:35:1 › AUD-V2-01b carry-over: previous month saved elsewhere between version read and download → not overwritten
+[1293/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:54:1 › AUD-V2-02 goal re-saved after a conflict updates the right goal, by id
+[1294/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:80:1 › AUD-V2-02b budgets: after a conflict the form is refilled; the other device's budgets are not replaced
+[1295/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:101:1 › AUD-V2-03 sign out → sign in as another account: no budgets, goals or history of the first account are shown
+[1296/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:123:1 › MUT-after-search: a stale month search finishing late does not wipe the new month's comparison
+[1297/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:146:1 › MUT-signOut: a month download finishing after sign-out binds nothing
+[1298/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:159:1 › MUT-plan-create: a plan created on another device after we looked is never duplicated or replaced
+[1299/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:175:1 › MUT-plan-load-order: an older plan load finishing last does not replace the newer plan on screen
+[1300/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:201:1 › REAUD-1 Save pressed again while the conflict reload is still running is refused; the other device's plan survives
+[1301/1325] [mobile-webkit] › tests/e2e/v2-audit.spec.mjs:236:1 › REAUD-2 an earlier-months load of the first account finishing after another account signed in shows nothing of it
+[1302/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:26:1 › RST-01 restore previews exact changes, applies only as unsaved changes, and Discard brings Drive data back
+[1303/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:48:1 › RST-02 invalid files are refused with a reason and change nothing
+[1304/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:64:1 › RST-03 a backup from another month or with unreadable amounts is flagged; Cancel keeps everything
+[1305/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:77:1 › RST-04 restore then Save writes the backup rows; unknown top-level keys survive load → edit → save
+[1306/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:93:1 › RST-05 switching month while the preview is open restores nothing
+[1307/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:106:1 › CNF-01 a version saved from another device is never silently replaced: Save asks, No keeps it, the Drive copy can be downloaded
+[1308/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:126:1 › CNF-02 no false alarms: our own consecutive saves and a metadata-only change (rename/share) do not ask
+[1309/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:140:1 › CNF-03 a save from another device landing while this month loads is detected (version read before content)
+[1310/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:156:1 › CNF-04 coming back to the tab: an outside change is reported; Load latest only without unsaved edits
+[1311/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:179:1 › CNF-05 carry-over never overwrites a previous month that was saved elsewhere meanwhile
+[1312/1325] [mobile-webkit] › tests/e2e/v2-data.spec.mjs:197:1 › SET-01 Settings refuse IDs that are not Drive IDs (no query/URL injection); valid ones save
+[1313/1325] [mobile-webkit] › tests/e2e/v2-insights.spec.mjs:27:1 › INS-01 trend table shows exact totals per month; month files are only read; no plan file is created by looking
+[1314/1325] [mobile-webkit] › tests/e2e/v2-insights.spec.mjs:51:1 › INS-02 budgets: validated, saved once to the plan file, shown against actual paid, kept after reload
+[1315/1325] [mobile-webkit] › tests/e2e/v2-insights.spec.mjs:81:1 › INS-03 goals: add, update, on-track state, delete with confirmation
+[1316/1325] [mobile-webkit] › tests/e2e/v2-insights.spec.mjs:111:1 › INS-04 a plan changed on another device is never overwritten; the edit is refused and the plan reloaded
+[1317/1325] [mobile-webkit] › tests/e2e/v2-insights.spec.mjs:128:1 › INS-05 a broken plan file is reported, never replaced or duplicated
+[1318/1325] [mobile-webkit] › tests/e2e/v2-insights.spec.mjs:139:1 › INS-06 Insights for a month with no earlier files; switching month re-reads history
+[1319/1325] [mobile-webkit] › tests/e2e/v2-ui.spec.mjs:4:1 › UI-V2-01 phone tab strip: a tapped tab is scrolled fully into view, and the page itself never scrolls
+[1320/1325] [mobile-webkit] › tests/e2e/v2-ui.spec.mjs:18:1 › UI-V2-02 dashboard reads in the same order it is shown: key figures, then Due Soon
+[1321/1325] [mobile-webkit] › tests/e2e/v2-ui.spec.mjs:34:1 › UI-V2-03 dialogs: closed ones are inert; an opened dialog's fields are visible and keyboard-focusable
+[1322/1325] [mobile-webkit] › tests/e2e/visual.spec.mjs:60:5 › visual phone-390 › screens at phone-390
+[1323/1325] [mobile-webkit] › tests/e2e/visual.spec.mjs:60:5 › visual tablet-820 › screens at tablet-820
+[1324/1325] [mobile-webkit] › tests/e2e/visual.spec.mjs:60:5 › visual desktop-1600 › screens at desktop-1600
+[1325/1325] [mobile-webkit] › tests/e2e/visual.spec.mjs:60:5 › visual laptop-1280 › screens at laptop-1280
+  76 skipped
+  1249 passed (10.4m)
+exit=0

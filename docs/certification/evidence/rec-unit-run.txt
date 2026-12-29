@@ -1,0 +1,35 @@
+# node --test tests/unit/cert-reconciliation.test.mjs  (2026-12-29T06:54:12Z, commit e2a2bd5)
+▶ CERT-REC owner month: account totals, transfers, Dashboard and month-by-month agree
+  ✔ SBI = Fixed EMI 12,000 + Semi Fixed Electricity 3,000 + Unexpected Shopping 2,000 = 17,000; RBL, ICICI, HDFC, Unassigned by hand (419.379042ms)
+  ✔ Σ accounts (incl. Unassigned) + transfers = Dashboard Expenses Paid 33,869.74; to-pay 2,099 (4.202125ms)
+  ✔ month-by-month (live column) = account cards for every account, under the same plan (161.935791ms)
+  ✔ Excel/Drive: the exported Account Used cell = the counted account for own-account rows (fieldValue) (102.4685ms)
+✔ CERT-REC owner month: account totals, transfers, Dashboard and month-by-month agree (689.259416ms)
+▶ CERT-REC account precedence (rowAccount) and generic modes
+  ✔ legacy paymentAccount > accountUsed > owner-linked non-generic paymentMode > Unassigned (135.067958ms)
+  ✔ generic modes are never linked, even when a hand-edited plan lists them (5.912792ms)
+  ✔ reassignment / amount edit / status change / delete are reflected (derived, never stored) (11.178625ms)
+  ✔ income, savings, lending and next month rows are never counted, whatever account they name (84.448209ms)
+✔ CERT-REC account precedence (rowAccount) and generic modes (236.969375ms)
+▶ CERT-REC property-based reconciliation (fast-check, 600 random months each)
+  ✔ Σ account paid (incl. Unassigned) + transfers paid = computeTotals expPaid = oracle, exactly in paise (3914.273083ms)
+  ✔ every account card (paid, to pay) = oracle per account (precedence, aliases, links, archive) (1206.830709ms)
+  ✔ month-by-month table (accountMonthSummary → resolveMonthSummary) = account cards, per account, and Σ = Expenses paid (4195.959666ms)
+  ✔ non-expense sections never change any account total (929.790541ms)
+✔ CERT-REC property-based reconciliation (fast-check, 600 random months each) (10324.468625ms)
+▶ CERT-REC defects and edge observations
+  ⚠ CERT-REC-1 month-by-month labels a row named "Unassigned" the same as real Unassigned rows (40.182542ms) # CERT-REC-1
+  ⚠ CERT-REC-2 an alias that equals another listed account's name silently merges that account (9.640709ms) # CERT-REC-2
+  ✔ observation: reconciliation still holds in both edge cases above (no money is lost) (3.097833ms)
+✔ CERT-REC defects and edge observations (62.278542ms)
+ℹ tests 15
+ℹ suites 4
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 14826.226667
+✖ failing tests:
+  AssertionError [ERR_ASSERTION]: labels: ["Unassigned","Unassigned"]
+  false !== true

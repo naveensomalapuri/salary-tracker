@@ -788,6 +788,10 @@ td.td-empty { text-align:center; padding:var(--sp-10) var(--sp-4); color:var(--m
 .delete-btn:hover { color:var(--danger); background:var(--danger-bg); border-color:color-mix(in srgb,var(--danger-fill) 25%,transparent); }
 
 .money-input { font-family:var(--font-mono); text-align:right; }
+/* room for the largest amount the app accepts (₹99,99,99,999.99) without clipping (CERT-UX-2/3) */
+.inline-input.w-fixed.money-input { width:140px; }
+/* cards: the app font with tabular digits — monospace gives each , and . a full digit width */
+.row-card-body .money-input { font-family:var(--font); padding-left:.5rem; padding-right:.5rem; }
 
 /* DataTables chrome, re-skinned to the system. The library stylesheet loads
    after this file, so selectors are prefixed with body to win on specificity. */
@@ -1043,6 +1047,11 @@ html { scroll-padding-top:164px; scroll-padding-bottom:88px; }
   border:1px solid var(--warning-fill); border-left-width:4px; border-radius:var(--radius-md);
 }
 .session-bar[hidden] { display:none; }
+/* while a dialog is open the bar floats above it, so you can reconnect without closing the dialog */
+body.modal-open #sessionBar:not([hidden]) {   /* only the reconnect bar (re-review N-1) */
+  position:fixed; top:var(--sp-3); left:50%; transform:translateX(-50%); z-index:400; margin:0;
+  width:min(1200px, calc(100% - 2 * var(--sp-3))); box-shadow:0 8px 24px rgba(15,23,42,.18);
+}
 .session-bar > i { color:var(--warning); flex:none; }
 .session-bar .session-text { flex:1 1 14rem; font-size:var(--fs-sm); }
 .session-bar .btn { flex:0 0 auto; min-height:var(--control-h); }

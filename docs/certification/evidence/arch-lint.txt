@@ -1,0 +1,5 @@
+
+> salary-tracker@1.0.0 lint
+> node --check script.js && node tests/support/lint.mjs
+
+lint ok — 44 inline handlers resolved, external resources pinned

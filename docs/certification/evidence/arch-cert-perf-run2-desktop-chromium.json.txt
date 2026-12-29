@@ -1,0 +1,121 @@
+{
+  "load_dcl_ms_median": 688.8,
+  "load_event_ms_median": 715.6,
+  "load_samples": {
+    "dcl": [
+      689,
+      330,
+      826
+    ],
+    "load": [
+      716,
+      369,
+      930
+    ],
+    "fcp": [
+      728,
+      344,
+      744
+    ]
+  },
+  "first_contentful_paint_ms_median": 728,
+  "signin_to_month_loaded_ms_median": 366.6,
+  "signin_samples": [
+    367,
+    182,
+    513
+  ],
+  "dashboard_render_ms_1500": 4.8,
+  "computeTotals_ms_1500": 0.6,
+  "accountTotals_ms_1500": 0.6,
+  "accounts_render_ms_1500": 24.4,
+  "mobile_layout_1500": false,
+  "variable_sheet_html_ms_1500": 1265.5,
+  "variable_sheet_ready_ms_1500": 7811.6,
+  "variable_sheet_ready_samples_1500": [
+    8934,
+    7647,
+    7812
+  ],
+  "filter_one_keystroke_ms_1500": 140.9,
+  "filter_samples_1500": [
+    148,
+    141,
+    134
+  ],
+  "export_filename_1500": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_1500": 33.6,
+  "js_heap_mb_after_screens_1500": 132.2,
+  "dashboard_render_ms_5000": 8.7,
+  "computeTotals_ms_5000": 4.8,
+  "accountTotals_ms_5000": 3.2,
+  "accounts_render_ms_5000": 91.2,
+  "mobile_layout_5000": false,
+  "variable_sheet_html_ms_5000": 10502.3,
+  "variable_sheet_ready_ms_5000": 40584.3,
+  "variable_sheet_ready_samples_5000": [
+    40584,
+    34986,
+    43718
+  ],
+  "filter_one_keystroke_ms_5000": 869,
+  "filter_samples_5000": [
+    907,
+    869,
+    834
+  ],
+  "export_filename_5000": "December-2026_Salary_Tracker.xlsx",
+  "excel_export_ms_5000": 112.6,
+  "js_heap_mb_after_screens_5000": 245.6,
+  "insights_first_open_ms": 144.7,
+  "insights_rerender_cached_ms": 2.8,
+  "accounts_render_with_history_ms": 7.2,
+  "insights_drive_downloads": 14,
+  "month_switch_to_5000_ms_median": 242.6,
+  "month_switch_to_1500_ms_median": 38.4,
+  "month_switch_samples": {
+    "to5000": [
+      243,
+      418,
+      113
+    ],
+    "to1500": [
+      31,
+      200,
+      38
+    ]
+  },
+  "heap_dashboard_month_switch_mb": [
+    7.9,
+    8,
+    8,
+    8
+  ],
+  "leak_150_rows_heap_mb_after_1_11_21_visits": [
+    13.9,
+    66.6,
+    119.1
+  ],
+  "leak_150_rows_window_jquery_handlers": {
+    "after1": {
+      "resize": 2,
+      "scroll": 1
+    },
+    "after21": {
+      "resize": 42,
+      "scroll": 21
+    }
+  },
+  "leak_delete_5_rows_window_jquery_handlers": {
+    "before": {
+      "resize": 2,
+      "scroll": 1
+    },
+    "after": {
+      "resize": 12,
+      "scroll": 6
+    }
+  },
+  "filter_1500_find_predicate_calls": 1125750,
+  "filter_1500_keystroke_ms_instrumented": 103.2
+}
