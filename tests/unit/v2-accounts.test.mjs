@@ -316,7 +316,7 @@ describe('dropdowns: A→Z, and each value in the list its definition says', () 
     app.buildSchemasFromData(MASTER);
     const S = app.__get('SCHEMAS'), opts = (sec, key) => [...S[sec].find(c => c.key === key).opts];
     for (const sec of ['income', 'savings', 'fixed', 'semifixed', 'variable', 'unexpected', 'lending', 'nextmonth'])
-      for (const c of S[sec].filter(c => c.type === 'select' && !['status', 'type', 'targetSection'].includes(c.key)))
+      for (const c of S[sec].filter(c => c.type === 'select'))          // every dropdown, incl. Status, Type, Apply To
         assert.equal(sorted([...c.opts]), true, `${sec}.${c.key}`);
     assert.ok(opts('fixed', 'paymentMode').includes('Zeta Pay'));                     // your own value kept
     assert.ok(opts('variable', 'paymentMode').includes('RBL Credit Card'));           // used before: still offered, nothing lost
@@ -325,7 +325,7 @@ describe('dropdowns: A→Z, and each value in the list its definition says', () 
     assert.ok(opts('fixed', 'accountUsed').includes('Zed Bank'));
     assert.ok(!opts('income', 'accountReceived').includes('RBL Credit Card'));        // salary doesn't land on a credit card
     assert.ok(!opts('savings', 'accountUsed').includes('RBL Credit Card'));
-    assert.deepEqual([...S.fixed.find(c => c.key === 'status').opts], ['Paid', 'Pending', 'Delayed']);   // status keeps its natural order
+    assert.deepEqual([...S.fixed.find(c => c.key === 'status').opts], ['Delayed', 'Paid', 'Pending']);   // status A→Z too
   });
   test('Account Type: A→Z with Other last; account dropdowns group your accounts first', () => {
     const app = loadApp();

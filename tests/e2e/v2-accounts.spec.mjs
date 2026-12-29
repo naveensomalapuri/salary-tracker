@@ -431,7 +431,7 @@ test('ACC-15 Drive failure while saving accounts: nothing changes, nothing is re
   await expect(card(page, 'SBI CC').locator('.acct-total')).toContainText('₹18,500.00');   // totals unchanged
 });
 
-test('ACC-16 dropdowns: Payment Mode is how you paid, Account Used is which account — both A→Z', async ({ page, drive, app }) => {
+test('ACC-16 dropdowns: Payment Mode is how you paid, Account Used is which account; every list A→Z', async ({ page, drive, app }) => {
   seed(drive);
   await app.open(); await app.signIn(); await app.waitLoaded();
   await app.tab('Fixed Exp');
@@ -447,6 +447,19 @@ test('ACC-16 dropdowns: Payment Mode is how you paid, Account Used is which acco
   expect(mine).toEqual(['ICICI CC', 'SBI CC', 'SBI Savings']);
   expect(accts).toEqual(az(accts));
   expect(accts).toEqual(expect.arrayContaining(['SBI', 'HDFC Bank', 'RBL Credit Card', 'American Express']));
+  await expect(form.locator('[name="status"] option')).toHaveText(['Select...', 'Delayed', 'Paid', 'Pending']);
+  await page.keyboard.press('Escape');
+  // every other fixed list is A→Z as well
+  await app.tab('Lending');
+  await page.getByRole('button', { name: /Add Entry/ }).click();
+  await expect(form.locator('[name="type"] option')).toHaveText(['Select...', 'Borrowed', 'Lent']);
+  await expect(form.locator('[name="status"] option')).toHaveText(['Select...', 'Delayed', 'Fully Paid', 'Partially Paid']);
+  await page.keyboard.press('Escape');
+  await app.tab('Next Month');
+  await page.getByRole('button', { name: /Add Entry/ }).click();
+  await expect(form.locator('[name="targetSection"] option')).toHaveText(['Select...', 'Fixed', 'Semi Fixed', 'Unexpected', 'Variable']);
+  await expect(form.locator('[name="targetSection"]')).toHaveValue('Variable');               // default unchanged
+  await expect(form.locator('[name="status"]')).toHaveValue('Staged');
   await page.keyboard.press('Escape');
   await openAccounts(page, app);
   await page.getByRole('button', { name: 'Manage accounts' }).click();

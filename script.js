@@ -62,7 +62,7 @@ const CANONICAL_SCHEMAS = {
     { key:'accountReceived', label:'Account Received',   type:'select', opts:[] },
     { key:'dateReceived',    label:'Date Received',      type:'date' },
     { key:'amount',          label:'Amount (₹)',         type:'number' },
-    { key:'status',          label:'Status',             type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',          label:'Status',             type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'month',           label:'Month',              type:'text' },
     { key:'remarks',         label:'Remarks',            type:'text' },
   ],
@@ -75,7 +75,7 @@ const CANONICAL_SCHEMAS = {
     { key:'date',         label:'Date',            type:'date' },
     { key:'amount',       label:'Amount (₹)',      type:'number' },
     { key:'targetAmount', label:'Target Amount (₹)',type:'number' },
-    { key:'status',       label:'Status',          type:'select', opts:['Saved','Pending','Withdrawn'] },
+    { key:'status',       label:'Status',          type:'select', opts:['Pending','Saved','Withdrawn'] },
     { key:'remarks',      label:'Remarks',         type:'text' },
   ],
   fixed: [
@@ -92,7 +92,7 @@ const CANONICAL_SCHEMAS = {
     { key:'dateEnd',         label:'Date End',            type:'date' },
     { key:'datePaid',        label:'Date Paid',           type:'date' },
     { key:'amount',          label:'Amount (₹)',          type:'number' },
-    { key:'status',          label:'Status',              type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',          label:'Status',              type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'pendingAmount',   label:'Pending Amount (₹)',  type:'number' },
     { key:'interestRate',    label:'Interest Rate',       type:'text' },
     { key:'remarks',         label:'Remarks',             type:'text' },
@@ -110,7 +110,7 @@ const CANONICAL_SCHEMAS = {
     { key:'dateEnd',       label:'Date End',           type:'date' },
     { key:'datePaid',      label:'Date Paid',          type:'date' },
     { key:'amount',        label:'Amount (₹)',         type:'number' },
-    { key:'status',        label:'Status',             type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',        label:'Status',             type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'pendingAmount', label:'Pending Amount (₹)', type:'number' },
     { key:'interestRate',  label:'Interest Rate',      type:'text' },
     { key:'remarks',       label:'Remarks',            type:'text' },
@@ -127,7 +127,7 @@ const CANONICAL_SCHEMAS = {
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
     { key:'month',       label:'Month',         type:'text' },
-    { key:'status',      label:'Status',        type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',      label:'Status',        type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'remarks',     label:'Remarks',       type:'text' },
   ],
   unexpected: [
@@ -142,13 +142,13 @@ const CANONICAL_SCHEMAS = {
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
     { key:'month',       label:'Month',         type:'text' },
-    { key:'status',      label:'Status',        type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',      label:'Status',        type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'remarks',     label:'Remarks',       type:'text' },
   ],
   lending: [
     { key:'sno',             label:'#',                  type:'sno' },
     { key:'personName',      label:'Person Name',        type:'text' },
-    { key:'type',            label:'Type',               type:'select', opts:['Lent','Borrowed'] },
+    { key:'type',            label:'Type',               type:'select', opts:['Borrowed','Lent'] },
     { key:'mode',            label:'Mode',               type:'select', opts:[] },
     { key:'dateGiven',       label:'Date Given',         type:'date' },
     { key:'dueDate',         label:'Due Date',           type:'date' },
@@ -156,7 +156,7 @@ const CANONICAL_SCHEMAS = {
     { key:'amount',          label:'Amount (₹)',         type:'number' },
     { key:'returned',        label:'Returned (₹)',       type:'number' },
     { key:'balance',         label:'Balance (₹)',        type:'readonly' },
-    { key:'status',          label:'Status',             type:'select', opts:['Fully Paid','Partially Paid','Delayed'] },
+    { key:'status',          label:'Status',             type:'select', opts:['Delayed','Fully Paid','Partially Paid'] },
     { key:'accountUsed',     label:'Account Used',       type:'select', opts:[] },
     { key:'remarks',         label:'Remarks',            type:'text' },
     { key:'contactRelation', label:'Contact / Relation', type:'text' },
@@ -170,8 +170,8 @@ const CANONICAL_SCHEMAS = {
     { key:'accountUsed',   label:'Account Used',  type:'select', opts:[] },
     { key:'description',   label:'Description',   type:'textarea' },
     { key:'amount',        label:'Amount (₹)',    type:'number' },
-    { key:'targetSection', label:'Apply To',      type:'select', opts:['Variable','Unexpected','Fixed','Semi Fixed'] },
-    { key:'status',        label:'Status',        type:'select', opts:['Staged','Migrated'] },
+    { key:'targetSection', label:'Apply To',      type:'select', opts:['Fixed','Semi Fixed','Unexpected','Variable'] },
+    { key:'status',        label:'Status',        type:'select', opts:['Migrated','Staged'] },
     { key:'remarks',       label:'Remarks',       type:'text' },
   ],
 };
@@ -330,7 +330,7 @@ function buildSchemasFromData(masterObj) {
     // Hydrate dynamic select options from data (skip fixed-opts columns: status, lending type, nextmonth's targetSection)
     schema.forEach(col => {
       if (col.type !== 'select') return;
-      if (col.key === 'status' || col.key === 'type' || col.key === 'targetSection') return;
+      if (col.key === 'status' || col.key === 'type' || col.key === 'targetSection') { col.opts = alphaSort(col.opts || []); return; }   // every dropdown A→Z
 
       // Start with values already used in this section's rows (user's most-used appear first)
       const userVals = rows.length > 0
@@ -3523,7 +3523,7 @@ function openAccountsModal() {
     ${modes.length && accountsDraft.length ? `<p class="form-hint">Some entries have no Account Used, but their Payment Mode names a card or bank. Link a mode to count those entries — in every month — for that account. Only links you choose here are used; generic methods like UPI, Cash or NEFT are never linked. Unlinking is instant and changes no file. Accounts added just now can be linked after you save them.</p>
     <div id="modeLinks">${modes.map(m => { const cur = links.get(accountKey(m.mode)); return `<div class="mode-link-row" data-mode="${escAttr(m.mode)}">
         <span class="mode-link-name"><strong>${escHtml(m.mode)}</strong><span class="td-note">${m.count ? `${m.count} ${m.count === 1 ? 'entry' : 'entries'} this month · ${fmt(m.paidP / 100)} paid${m.openP ? ` · ${fmt(m.openP / 100)} to pay` : ''}` : 'no unassigned entries this month'}</span></span>
-        <select class="form-select" aria-label="${escAttr('Account for ' + m.mode)}"><option value="">Not linked</option>${accountsDraft.map(a => `<option value="${escAttr(a.id)}"${cur && cur.id === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</select>
+        <select class="form-select" aria-label="${escAttr('Account for ' + m.mode)}"><option value="">Not linked</option>${[...accountsDraft].sort((x, y) => x.name.localeCompare(y.name, 'en', { sensitivity: 'base', numeric: true })).map(a => `<option value="${escAttr(a.id)}"${cur && cur.id === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</select>
       </div>`; }).join('')}</div>`
       : `<p class="form-hint">${accountsDraft.length ? 'No Payment Mode on this month’s unassigned entries names a specific card or bank.' : 'Save your accounts first; then card names used as Payment Mode can be linked here.'}</p>`}
     <p class="form-error" id="accountsError" role="alert"></p>`;
@@ -3624,7 +3624,7 @@ function syncInputValues(formId) {
 }
 function openBudgetModal() {
   planEditGen = planGen;
-  const cats = [...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))].sort();
+  const cats = alphaSort([...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))]);
   const catRows = (plan.budgets.categories.length ? plan.budgets.categories : [{ name: '', limit: '' }]);
   document.getElementById('budgetForm').innerHTML = `
     <p class="form-hint">Leave a limit empty for no budget. Amounts are compared with what you <strong>paid</strong> this month.</p>
