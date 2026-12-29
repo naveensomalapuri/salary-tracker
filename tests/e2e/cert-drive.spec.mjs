@@ -47,8 +47,11 @@ test('D-01 renewal at a Save tap returning a DIFFERENT Google account: token not
   await expect(page.locator('#sessionBar')).toBeVisible();
   // the right account: reconnect, then Save writes the kept edit
   await page.evaluate(() => { window.__fakeAccount = 'me'; });
-  await page.getByRole('button', { name: 'Continue' }).click();
+  // the fake sign-in may still answer the earlier "Continue" — now with the right account — and
+  // reconnect by itself; otherwise tap Continue (either way only the owner's token is adopted)
+  if (await page.locator('#sessionBar').isVisible()) await page.evaluate(() => reconnectGoogle());
   await expect(page.locator('#sessionBar')).toBeHidden();
+  expect(await page.evaluate(() => signedInEmail)).toBe('owner@example.com');
   await page.locator('#saveBtn').click();
   await expect.poll(() => drive.content(MARCH).income[0].amount).toBe('250');
   expect(otherOwned(drive)).toEqual([]);                                         // nothing created in the other account
@@ -65,7 +68,7 @@ test('D-02 a 401 (token revoked before its expiry time) on Save: one attempt, no
   expect(await page.evaluate(() => [hasChanges, data.income[0].amount])).toEqual([true, '250']);
 });
 
-test.fail('CERT-DRIVE-1 a 401 from Drive (token revoked/invalid before its expiry time) offers "Continue" to reconnect instead of a dead end', async ({ page, drive, app }) => {
+test('CERT-DRIVE-1 a 401 from Drive (token revoked/invalid before its expiry time) offers "Continue" to reconnect instead of a dead end', async ({ page, drive, app }) => {
   await start(page, drive, app); await app.waitLoaded();
   await page.evaluate(() => updateCell('income', 'i1', 'amount', '250'));
   await page.evaluate(() => { accessToken = 'revoked-token'; });
@@ -202,7 +205,7 @@ test('D-09 the month file was deleted on Drive (404) while open: Save reports it
 
 // ══════════════════════ Month file creation / duplicates ══════════════════════
 
-test.fail('CERT-DRIVE-2a two month files with the same name (e.g. created on two devices) are detected and the user is told, not one picked silently', async ({ page, drive, app }) => {
+test('CERT-DRIVE-2a two month files with the same name (e.g. created on two devices) are detected and the user is told, not one picked silently', async ({ page, drive, app }) => {
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(MARCH, month('March', { income: [{ ...INCOME[0], amount: '100' }] }));
   drive.put(MARCH, month('March', { income: [{ ...INCOME[0], amount: '200' }] }));   // a second copy (phone)
@@ -212,7 +215,7 @@ test.fail('CERT-DRIVE-2a two month files with the same name (e.g. created on two
   await expect(page.locator('body')).toContainText(/more than one|duplicate|2 files/i, { timeout: 3000 });
 });
 
-test.fail('CERT-DRIVE-2b another device creating the same month file while this one creates it ends with one file (or a warning)', async ({ page, drive, app }) => {
+test('CERT-DRIVE-2b another device creating the same month file while this one creates it ends with one file (or a warning)', async ({ page, drive, app }) => {
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   await app.open();
   const release = drive.hold('create');
@@ -355,25 +358,27 @@ test('D-15 carry-over interrupted after this month was saved but before the sour
   expect(await page.evaluate(() => data.variable.length)).toBe(1);
 });
 
-test.fail('CERT-DRIVE-3 carry-over auto-save fails → the user deletes the carried row and saves → after reload it must stay deleted (it comes back)', async ({ page, drive, app }) => {
+test('CERT-DRIVE-3 carry-over auto-save fails → the user deletes the carried row and saves → after reload it must stay deleted (it comes back)', async ({ page, drive, app }) => {
   drive.failNext = { kind: 'upload', status: 503 };                         // the automatic carry-over save of March fails
   await start(page, drive, app, { feb: febStaged([{ _id: 'n1', sno: 1, source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }]) });
   await app.waitLoaded();
   await expect.poll(() => page.evaluate(() => (data.variable || []).length)).toBe(1);
-  // the carried row is on screen, but not shown as unsaved
-  expect(await page.evaluate(() => hasChanges)).toBe(false);
+  // fixed: the carried row whose automatic save failed is now shown as unsaved (it was silently not)
+  expect(await page.evaluate(() => hasChanges)).toBe(true);
   const carriedId = await page.evaluate(() => data.variable[0]._id);
   await app.tab('Variable');
   await app.deleteRow(carriedId);
   await app.confirm(true, 'Delete Row'); await app.confirm(false, 'Also delete from Master?');
   await page.locator('#saveBtn').click();
-  await expect.poll(() => drive.content(MARCH).variable.length).toBe(0);
+  // wait for the save itself to reach Drive (March already had 0 rows there, so that alone proves nothing)
+  await expect.poll(() => drive.log.filter(l => l.kind === 'update' && l.name === MARCH).length).toBe(1);
+  expect(drive.content(MARCH).variable).toHaveLength(0);
   await page.reload(); await app.signIn(); await app.waitLoaded();
   await page.waitForTimeout(800);
   expect(drive.content(MARCH).variable).toHaveLength(0);                     // Actual: 1 — re-carried and auto-saved
 });
 
-test.fail('CERT-DRIVE-4 a staged row without an _id is carried once even when marking the source Migrated fails (it is carried twice)', async ({ page, drive, app }) => {
+test('CERT-DRIVE-4 a staged row without an _id is carried once even when marking the source Migrated fails (it is carried twice)', async ({ page, drive, app }) => {
   let armed = false;
   drive.beforeUpdate = f => { if (!armed && f && f.name === MARCH) { armed = true; drive.failNext = { kind: 'upload', status: 503 }; } };
   await start(page, drive, app, { feb: febStaged([{ source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' }]) });   // hand-edited: no _id
@@ -387,7 +392,7 @@ test.fail('CERT-DRIVE-4 a staged row without an _id is carried once even when ma
   expect(drive.content(MARCH).variable).toHaveLength(1);
 });
 
-test.fail('CERT-DRIVE-5 two staged rows sharing one _id (hand-copied) are both carried, not one marked Migrated and dropped', async ({ page, drive, app }) => {
+test('CERT-DRIVE-5 two staged rows sharing one _id (hand-copied) are both carried, not one marked Migrated and dropped', async ({ page, drive, app }) => {
   await start(page, drive, app, { feb: febStaged([
     { _id: 'n1', sno: 1, source: 'Late bill', amount: '450', targetSection: 'Variable', status: 'Staged' },
     { _id: 'n1', sno: 2, source: 'School fee', amount: '1200', targetSection: 'Variable', status: 'Staged' }]) });

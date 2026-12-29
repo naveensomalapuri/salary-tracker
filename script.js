@@ -573,6 +573,8 @@ async function driveFetch(url, opts = {}) {
     let r;
     try { r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...H() } }); }
     catch (e) { if (attempt >= DRIVE_RETRIES) throw e; }          // network error
+    // 401: the token was revoked or is invalid before its expiry time — offer "Continue" (CERT-DRIVE-1)
+    if (r && r.status === 401) { showSessionExpired(); return r; }
     if (r && (r.ok || attempt >= DRIVE_RETRIES || !(await isTransientDriveError(r)))) return r;
     await new Promise(res => setTimeout(res, driveRetryBaseMs * 2 ** attempt + Math.random() * 250));
     await ensureFreshToken();
@@ -584,7 +586,7 @@ function qStr(v) { return String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "
 const DRIVE_ID_RE = /^[A-Za-z0-9_-]{6,}$/;
 async function driveList(q) {
   await ensureFreshToken();
-  const p = new URLSearchParams({ q, fields:'files(id,name,mimeType)', pageSize:'10' });
+  const p = new URLSearchParams({ q, fields:'files(id,name,mimeType,modifiedTime)', pageSize:'10' });
   const r = await driveFetch('https://www.googleapis.com/drive/v3/files?'+p);
   if (!r.ok) throw new Error('List failed: '+r.status);
   return (await r.json()).files || [];
@@ -704,6 +706,14 @@ function loadOrCreateCurrentMonth() {
   return promise;
 }
 
+// Two files with the same month name (e.g. created on two devices) — never picked silently
+// (CERT-DRIVE-2): the most recently changed copy is used everywhere, and you are told.
+function newestFirst(files) {
+  return [...files].sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
+}
+function warnDuplicateFiles(name, n) {
+  showToast(`Your Drive folder has ${n} files named ${name} (duplicate). Showing the most recently changed one — the other copy is not changed. Please open Drive and keep only one.`, 'error', 12000);
+}
 async function loadOrCreateMonth(seq) {
   const name = getFileName();
   showToast('Looking for '+name+'...','info');
@@ -714,7 +724,7 @@ async function loadOrCreateMonth(seq) {
     }
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
-    const files = await driveList(q);
+    const files = newestFirst(await driveList(q));
     if (isStale(seq)) return false;
 
     prevMonth = null;
@@ -722,8 +732,14 @@ async function loadOrCreateMonth(seq) {
     if (files.length > 0) {
       showToast('File found! Loading...','success');
       ok = await loadJsonData(files[0].id, seq);
+      if (ok && !isStale(seq) && files.length > 1) warnDuplicateFiles(name, files.length);
     } else {
       ok = await createFromMaster(name, seq);
+      // another device may have created the same month at the same moment (CERT-DRIVE-2b)
+      if (ok && !isStale(seq)) {
+        const again = await driveList(q).catch(() => []);
+        if (!isStale(seq) && again.length > 1) warnDuplicateFiles(name, again.length);
+      }
     }
     // Read the previous month once: it feeds the dashboard comparison and the
     // "Next Month" carry-over — only when this month's file is actually loaded,
@@ -750,7 +766,7 @@ async function loadPreviousMonth(seq = loadSeq) {
   try {
     let q = `name='${name}' and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
-    const files = await driveList(q);
+    const files = newestFirst(await driveList(q));   // same copy every time if there are duplicates
     if (files.length === 0) return null;   // no previous month file — silent no-op
     // Version BEFORE content (like loadJsonData): a save from another device that lands in
     // between makes the carry-over write skip, instead of overwriting it with older content
@@ -774,11 +790,18 @@ async function loadPreviousMonth(seq = loadSeq) {
 // The current month is saved FIRST, then source entries are flipped to "Migrated",
 // so an interruption can never lose entries. Each carried row remembers its source
 // _id, so a retry after a partial failure won't duplicate it.
+// Short, stable id fragment for a row (FNV-1a over its JSON) — the same input always gives the same id
+function stableRowHash(parts) {
+  let h = 0x811c9dc5;
+  for (const ch of JSON.stringify(parts)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
 async function migrateFromPreviousMonth(prev) {
   const { id: prevId, name: prevName, data: prevData } = prev;
   const prevLabel = prev.label;
   const targetMonth = MONTHS[currentMonth.month];   // captured: the toast must name where rows went
   const seq = loadSeq;
+  let carriedNotSaved = false;   // rows added to this month whose automatic save has not succeeded
   try {
     const staged   = (prevData.nextmonth || []).filter(r => sameText(r.status, 'Staged'));
     if (staged.length === 0) return;
@@ -794,17 +817,28 @@ async function migrateFromPreviousMonth(prev) {
     }
 
     let migrated = 0;
-    staged.forEach(src => {
+    // The month remembers which staged rows it already received (saved with the month as
+    // _carriedSourceIds), so a carried row you delete stays deleted even if the previous month
+    // could not be marked Migrated (CERT-DRIVE-3).
+    const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
+    const seenIds = new Map();
+    staged.forEach((src, si) => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
       const targetKey = NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
       if (!data[targetKey]) data[targetKey] = [];
       src.status = 'Migrated';
-      // Hand-edited staged rows may lack an _id — give them one (saved with the source
-      // file) so a retry can always recognise rows it already carried
-      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+      // Hand-edited staged rows may lack an _id — give them one that is the same on every load
+      // (derived from the row), so a retry recognises rows it already carried (CERT-DRIVE-4)
+      if (!src._id || !/^[\w-]+$/.test(src._id)) src._id = 'nextmonth_h' + stableRowHash([si, src.source, src.amount, src.date, src.targetSection, src.category]);
+      // two staged rows sharing one _id (copied by hand) are both carried (CERT-DRIVE-5)
+      const n = seenIds.get(src._id) || 0;
+      seenIds.set(src._id, n + 1);
+      if (n > 0) src._id = `${src._id}_${n + 1}`;
 
       // Already carried over by an earlier run that failed before updating the previous file
-      if (src._id && data[targetKey].some(r => r._carriedFromId === src._id)) return;
+      if (received.has(src._id) || data[targetKey].some(r => r._carriedFromId === src._id)) return;
+      received.add(src._id);
+      monthExtras._carriedSourceIds = [...received];
 
       const row = {
         _id:            targetKey + '_' + Date.now() + '_' + Math.random().toString(36).slice(2,6),
@@ -848,8 +882,13 @@ async function migrateFromPreviousMonth(prev) {
     let sourceMarked = true;
     carrySourceSaving++;
     try {
+      carriedNotSaved = migrated > 0;
       if (migrated > 0) await uploadCurrentMonth();
-      sourceMarked = await uploadCarrySource({ id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified });
+      carriedNotSaved = false;
+      try { sourceMarked = await uploadCarrySource({ id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified }); }
+      catch (e) { sourceMarked = false; console.error('Carry-over source update failed:', e); }
+      // not marked yet: try again after your next successful save of this month (never blind)
+      if (!sourceMarked) pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
     } finally { carrySourceSaving--; }
 
     if (migrated > 0) {
@@ -859,7 +898,12 @@ async function migrateFromPreviousMonth(prev) {
     }
   } catch (e) {
     console.error('Migration error:', e);
-    if (!isStale(seq)) showToast('Migration check failed: ' + e.message, 'error');
+    if (!isStale(seq)) {
+      // the carried rows are on screen but their automatic save failed: show them as unsaved,
+      // and mark the previous month only after your own successful save
+      if (carriedNotSaved) { pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified }; markDirty(); switchTab(currentTab); }
+      showToast('Migration check failed: ' + e.message + (carriedNotSaved ? ' — the carried entries are shown as unsaved; tap Save to keep them' : ''), 'error');
+    }
   }
 }
 
@@ -1203,9 +1247,12 @@ function validateMasterJson() {
   showToast(`Valid JSON — ${plural(present.length, 'section')}, ${plural(rows, 'row')}`,'success');
 }
 
+let masterSaveBusy = false;   // a double-click must not upload master.json twice (CERT-FUNC-04)
 async function saveMasterJson() {
+  if (masterSaveBusy) return;
   const json = parseMasterEditor();
   if (!json) return;
+  masterSaveBusy = true;
   try {
     showToast('Saving...','info');
     const ed = masterEditor;
@@ -1225,7 +1272,7 @@ async function saveMasterJson() {
   } catch(e) {
     showToast(e.message,'error');
     console.error(e);
-  }
+  } finally { masterSaveBusy = false; }
 }
 
 // ── EXPORT TO EXCEL ───────────────────────────────────────────────────────
@@ -3008,7 +3055,7 @@ async function loadHistory(force = false) {
     // suffix like "_Salary_Tracker.json" would not reliably match (security/correctness review SEC-V2-02)
     let q = `(${want.map(w => `name='${MONTHS[w.month]}-${w.year}_Salary_Tracker.json'`).join(' or ')}) and trashed=false and mimeType='application/json'`;
     if (DEST_FOLDER_ID) q += ` and '${qStr(DEST_FOLDER_ID)}' in parents`;
-    const files = await driveListAll(q);
+    const files = newestFirst(await driveListAll(q));   // a duplicated month: the same copy as the month view uses
     if (stale()) return;
     const byMonth = new Map();
     files.forEach(f => { const info = monthFileInfo(f.name); if (info && !byMonth.has(`${info.year}-${info.month}`)) byMonth.set(`${info.year}-${info.month}`, f); });
@@ -3667,19 +3714,57 @@ function resetData() { hideRemoteBar(); data={}; monthExtras={}; SCHEMAS={}; pre
 // Closed dialogs are `inert` (out of keyboard focus and the accessibility tree). This is set on the
 // dialog itself rather than inherited through CSS visibility: WebKit could leave a just-opened
 // dialog's text inputs with a stale inherited `visibility:hidden` (unreachable by keyboard).
-function openModal(id)  { const el = document.getElementById(id); el.inert = false; el.classList.add('open'); }
-function closeModal(id) { const el = document.getElementById(id); el.classList.remove('open'); el.inert = true; }
+// An open dialog is modal for keyboard and assistive-technology users too (CERT-UX-4/5/6, CERT-UX gap):
+// the page behind it and any dialog below it are inert, focus moves into it, Tab stays inside it,
+// and closing it returns focus to the control that opened it.
+const modalStack = [];   // [{ id, opener }] — last = the dialog in front
+function syncModalInert() {
+  const top = modalStack.length ? modalStack[modalStack.length - 1].id : null;
+  ['app', 'splash'].forEach(id => { const el = document.getElementById(id); if (el) el.inert = !!top; });
+  document.querySelectorAll('.modal-overlay').forEach(el => { el.inert = el.id !== top; });
+}
+function modalFocusables(el) {
+  return [...el.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(x => !x.disabled && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+}
+function openModal(id) {
+  const el = document.getElementById(id);
+  const at = modalStack.findIndex(m => m.id === id);
+  if (at >= 0) modalStack.splice(at, 1);                 // re-opened: move it to the front, keep its opener
+  modalStack.push({ id, opener: at >= 0 ? null : document.activeElement });
+  el.classList.add('open');
+  syncModalInert();
+  const title = el.querySelector('.modal-title');      // dialogs are named by their visible title
+  if (title) { if (!title.id) title.id = id + 'Heading'; el.querySelector('.modal')?.setAttribute('aria-labelledby', title.id); el.setAttribute('aria-labelledby', title.id); }
+  requestAnimationFrame(() => {                        // after the caller's own focus() (e.g. "No" on confirms)
+    if (!el.classList.contains('open') || el.contains(document.activeElement)) return;
+    const f = modalFocusables(el), field = f.find(x => x.matches('input, select, textarea'));
+    (field || f[0])?.focus();
+  });
+}
+function closeModal(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('open');
+  const at = modalStack.findIndex(m => m.id === id);
+  const entry = at >= 0 ? modalStack.splice(at, 1)[0] : null;
+  syncModalInert();
+  el.inert = true;
+  // focus back to what opened the dialog (if it still exists and can take focus)
+  const back = entry && entry.opener;
+  if (back && back.isConnected && back !== document.body && !back.closest('[inert]')) back.focus();
+  else if (modalStack.length) { const top = document.getElementById(modalStack[modalStack.length - 1].id); modalFocusables(top)[0]?.focus(); }
+}
 // Closing without choosing — the confirm dialog counts that as "No"
 function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }
 
 let toastTimer;
-function showToast(msg, type='info') {
+function showToast(msg, type='info', ms = 3500) {
   const t=document.getElementById('toast');
   const ico = { success:'checkCircle', error:'alertCircle', info:'info' }[type] || 'info';
   t.innerHTML = icon(ico) + `<span>${escHtml(msg)}</span>`;
   t.className = `toast ${type} show`;
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>t.classList.remove('show'), 3500);
+  toastTimer=setTimeout(()=>t.classList.remove('show'), ms);
 }
 
 // ── INIT ──────────────────────────────────────────────────────────────────
@@ -3698,10 +3783,21 @@ document.addEventListener('DOMContentLoaded', function() {
   renderMonthGrid();
   document.querySelectorAll('.modal-overlay').forEach(el=>{
     el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
-    el.addEventListener('click', e=>{ if(e.target===el) dismissModal(el.id); });
+    el.addEventListener('click', e=>{ if(e.target===el && e.detail <= 1) dismissModal(el.id); });   // not the 2nd click of a double-click
   });
-  document.getElementById('confirmModalYes').addEventListener('click', () => answerConfirm(true));
-  document.getElementById('confirmModalNo') .addEventListener('click', () => answerConfirm(false));
+  // The 2nd click of a double-click must not answer the NEXT question that appears under the pointer
+  // (e.g. "Delete row?" → Yes, Yes would also say Yes to "Also delete from Master?") — CERT-FUNC-02/03
+  document.getElementById('confirmModalYes').addEventListener('click', e => { if (e.detail > 1) return; answerConfirm(true); });
+  document.getElementById('confirmModalNo') .addEventListener('click', e => { if (e.detail > 1) return; answerConfirm(false); });
+  // Tab and Shift+Tab cycle inside the dialog in front
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !modalStack.length) return;
+    const top = document.getElementById(modalStack[modalStack.length - 1].id), f = modalFocusables(top);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  });
   // WCAG 2.2 2.4.11: keep the focused control clear of the sticky header and the unsaved bar.
   // CSS scroll-padding covers Chromium; Firefox/Safari don't scroll a partly visible element.
   // Keyboard focus only (a click/tap already targets something visible), and after the

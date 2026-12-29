@@ -305,7 +305,6 @@ test('CF-05 double-clicks: Add adds one row; a double-click on a row Delete butt
 });
 
 test('CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also delete from Master?" with Yes — the row is removed from master.json without being asked', async ({ page, drive, app }) => {
-  test.fail(true, 'CERT-FUNC-02: the follow-up question reuses the same dialog and button position with no guard, so the 2nd click of a double-click answers it');
   const m = masterTemplate(); m.variable = [{ sno: 1, source: 'Gym', category: 'Health', amount: '', status: 'Pending' }];
   drive.put('master.json', m, { id: MASTER_ID });
   drive.put(MARCH, month('March', { variable: [{ _id: 'v1', sno: 1, source: 'Gym', category: 'Health', amount: '1500', status: 'Paid' }] }));
@@ -323,7 +322,6 @@ test('CERT-FUNC-02 double-clicking "Yes" on "Delete Row" also answers "Also dele
 });
 
 test('CERT-FUNC-03 double-clicking "Add" in the Add Entry dialog answers "Also add to Master?" by itself (No on desktop/iPhone; YES on Pixel 7 → row written to master.json)', async ({ page, drive, app }) => {
-  test.fail(true, 'CERT-FUNC-03: the master question opens synchronously under the pointer, so the 2nd click of a double-click/tap answers it');
   tick = 250;
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(MARCH, month('March', { variable: [] }));
@@ -806,7 +804,6 @@ test('CF-19 Master JSON editor: invalid JSON / wrong shape refused (nothing writ
 });
 
 test('CERT-FUNC-04 double-clicking "Save to Drive" in the Master JSON editor uploads master.json twice', async ({ page, drive, app }) => {
-  test.fail(true, 'CERT-FUNC-04: saveMasterJson has no in-flight guard / disabled button (unlike Save, Add and the plan editors)');
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(MARCH, month('March', {}));
   await app.open(); await app.signIn(); await app.waitLoaded();

@@ -341,7 +341,7 @@ test('UX-KB-01 every dialog opens from the keyboard (Enter) and closes with Esca
   await expect(app.row('v2')).toHaveCount(1);
 });
 
-test.fail('CERT-UX-4 opening a dialog from the keyboard moves focus into it (6 of 7 dialogs leave focus on the page behind)', async ({ page, drive, app }) => {
+test('CERT-UX-4 opening a dialog from the keyboard moves focus into it (6 of 7 dialogs leave focus on the page behind)', async ({ page, drive, app }) => {
   test.skip(isMobileProject(), 'keyboard journeys run on desktop projects');
   test.setTimeout(60_000);
   await ready(page, drive, app);
@@ -355,7 +355,7 @@ test.fail('CERT-UX-4 opening a dialog from the keyboard moves focus into it (6 o
   expect(outside).toEqual([]);
 });
 
-test.fail('CERT-UX-5 Tab / Shift+Tab stay inside an open modal dialog (focus escapes to the page behind aria-modal dialogs)', async ({ page, drive, app, browserName }) => {
+test('CERT-UX-5 Tab / Shift+Tab stay inside an open modal dialog (focus escapes to the page behind aria-modal dialogs)', async ({ page, drive, app, browserName }) => {
   test.skip(isMobileProject(), 'keyboard journeys run on desktop projects');
   test.setTimeout(60_000);
   await ready(page, drive, app);
@@ -377,7 +377,7 @@ test.fail('CERT-UX-5 Tab / Shift+Tab stay inside an open modal dialog (focus esc
   expect(escaped).toEqual([]);
 });
 
-test.fail('CERT-UX-6 closing a dialog returns focus to the control that opened it', async ({ page, drive, app }) => {
+test('CERT-UX-6 closing a dialog returns focus to the control that opened it', async ({ page, drive, app }) => {
   test.skip(isMobileProject(), 'keyboard journeys run on desktop projects');
   test.setTimeout(60_000);
   await ready(page, drive, app);
@@ -393,7 +393,7 @@ test.fail('CERT-UX-6 closing a dialog returns focus to the control that opened i
   expect(lost).toEqual([]);
 });
 
-test.fail('CERT-UX-7 every dialog has an accessible name (role=dialog without aria-labelledby / aria-label)', async ({ page, drive, app }) => {
+test('CERT-UX-7 every dialog has an accessible name (role=dialog without aria-labelledby / aria-label)', async ({ page, drive, app }) => {
   await ready(page, drive, app);
   const unnamed = [];
   for (const id of Object.keys(MODALS)) {
