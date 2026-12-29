@@ -2986,8 +2986,9 @@ function buildAccountOptionList(extra) {
   const addUnlisted = n => { if (!resolve(n)) add(n); };
   [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => { addUnlisted(accountUsedOf(r)); addUnlisted(r.transferTo); }));
   extra.forEach(addUnlisted);
-  const mine = list.filter(a => !a.archived).length;
-  return [...alphaSort(out.slice(0, mine)), ...alphaSort(out.slice(mine))];   // your accounts A→Z, then the rest A→Z
+  const mine = new Set(list.filter(a => !a.archived).map(a => accountKey(a.name)));
+  // your accounts A→Z, then the rest A→Z (by name, not position: two names may share a key)
+  return [...alphaSort(out.filter(v => mine.has(accountKey(v)))), ...alphaSort(out.filter(v => !mine.has(accountKey(v))))];
 }
 // <option>s for a dropdown; account dropdowns put your accounts in their own group first
 function optionsHtml(col, opts, optHtml) {
