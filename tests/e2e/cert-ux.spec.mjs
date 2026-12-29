@@ -639,3 +639,32 @@ test('CERT-UX-13 a background "session expired" does not steal focus from the fi
   await expect(page.locator('#sessionBar')).toBeVisible();
   await expect(field).toBeFocused();
 });
+
+// Re-review N-1: only the reconnect bar floats above an open dialog — not the "updated elsewhere" bar
+test('CERT-UX-14 the "changed on another device" bar stays in the page (does not float over an open dialog)', async ({ page, drive, app }) => {
+  await ready(page, drive, app);
+  await page.evaluate(() => { document.getElementById('remoteBar').hidden = false; });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.locator('#settingsModal')).toHaveClass(/open/);
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('remoteBar')).position)).not.toBe('fixed');
+});
+
+// Re-review N-3: a dialog opened later while nothing has focus does not send focus back to the
+// control an EARLIER dialog returned to
+test('CERT-UX-15 a later dialog opened with focus on <body> does not jump focus to an old control on close', async ({ page, drive, app }) => {
+  test.skip(isMobileProject(), 'keyboard journeys run on desktop projects');
+  await ready(page, drive, app);
+  const settings = page.getByRole('button', { name: 'Settings' });
+  await settings.focus(); await page.keyboard.press('Enter');
+  await expect(page.locator('#settingsModal')).toHaveClass(/open/);
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeFocused();
+  await page.waitForTimeout(50);   // later — not in the same step as the close (that one is meant to restore focus)
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(50);
+  const answered = page.evaluate(() => showConfirmModal('Later question', 'Body?'));
+  await page.locator('#confirmModalNo').click();
+  await answered;
+  await page.waitForTimeout(50);
+  await expect(settings).not.toBeFocused();   // N-3: before the fix focus jumped back to "Settings"
+});

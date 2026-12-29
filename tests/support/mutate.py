@@ -78,6 +78,8 @@ MUTANTS = {
  'CERT-A7 follow-up focus':     ("(!active || active === document.body) ? lastFocusReturn : active", "active"),
  'CERT-A9 no focus steal':      ("if (btn && (!active || active === document.body)) btn.focus", "if (btn) btn.focus"),
  'CERT-A8 plan newest':         ("const files = newestFirst(await driveList(planQuery()));", "const files = (await driveList(planQuery()));"),
+ 'CERT-N2 copy of settled id':  ("if (n > 0 || settledIds.has(src._id)) {", "if (n > 0) {"),
+ 'CERT-N3 clear follow-up':     ("    if (keep) lastFocusReturn = null;\n", ""),
 }
 
 # MUT_ONLY=substring runs just the mutants whose name contains it (e.g. MUT_ONLY=CERT-)
@@ -100,10 +102,12 @@ for name, (a, b) in MUTANTS.items():
     u = subprocess.run("node --test 'tests/unit/**/*.test.mjs'", shell=True, cwd=tmp, capture_output=True, text=True).stdout
     # own port per run so a concurrent Playwright run can never serve this mutant (or vice versa)
     env = dict(os.environ, PORT=str(MUT_PORT))
+    # CERT-FUNC-05 is a known-slow timing check (test.fail) whose outcome depends on machine
+    # load, so it is left out here: it must never decide a kill (independent re-review).
     # JSON reporter: count Playwright's own verdict ("unexpected"), not ✘ glyphs — an expected
     # failure (test.fail) that starts passing is unexpected too, and a retry-pass is reported as
     # flaky rather than a kill (CERT-ARCH-5). The names of the failing tests are printed as evidence.
-    e = subprocess.run('npx playwright test --project=desktop-chromium --retries=0 --reporter=json', shell=True, cwd=tmp, capture_output=True, text=True, env=env).stdout
+    e = subprocess.run('npx playwright test --project=desktop-chromium --retries=0 --grep-invert CERT-FUNC-05 --reporter=json', shell=True, cwd=tmp, capture_output=True, text=True, env=env).stdout
     try:
         rep = json.loads(e[e.index('{'):])
     except ValueError:

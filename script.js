@@ -826,6 +826,9 @@ async function migrateFromPreviousMonth(prev) {
     const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
     const seenIds = new Map();
     const takenIds = new Set((prevData.nextmonth || []).map(r => r && r._id).filter(x => typeof x === 'string'));
+    // ids of rows that are not waiting to be carried (e.g. already Migrated): a staged row with one of
+    // them is a hand-made copy, not the same row, so it gets its own id (re-review N-2)
+    const settledIds = new Set((prevData.nextmonth || []).filter(r => r && !sameText(r.status, 'Staged')).map(r => r._id).filter(x => typeof x === 'string'));
     let alreadyReceived = 0;
     staged.forEach(src => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
@@ -838,7 +841,7 @@ async function migrateFromPreviousMonth(prev) {
       // two staged rows sharing one _id (copied by hand) are both carried (CERT-DRIVE-5)
       const n = seenIds.get(src._id) || 0;
       seenIds.set(src._id, n + 1);
-      if (n > 0) {   // a free suffix — never one another staged row already uses (audit A-3)
+      if (n > 0 || settledIds.has(src._id)) {   // a free suffix — never one another row already uses (audit A-3)
         let m = n + 1;
         while (takenIds.has(`${src._id}_${m}`)) m++;
         src._id = `${src._id}_${m}`;
@@ -3900,16 +3903,20 @@ function closeModal(id) {
   }
   // the opener was re-rendered meanwhile (e.g. adding a row redraws the sheet): use its replacement
   back = liveOpener(back);
-  lastFocusReturn = back && back !== document.body ? back : null;
-  if (back && back.isConnected && back !== document.body && !back.closest('[inert]')) back.focus();
+  const target = back && back !== document.body ? back : null;
+  if (target && target.isConnected && !target.closest('[inert]')) target.focus();
+  else if (modalStack.length) { const top = document.getElementById(modalStack[modalStack.length - 1].id); modalFocusables(top)[0]?.focus(); }
   // the caller may redraw the page right after closing (Add Entry): if focus then fell to <body>,
-  // put it on the redrawn control (audit A-7)
-  if (lastFocusReturn) setTimeout(() => {
+  // put it on the redrawn control (audit A-7). lastFocusReturn only serves a dialog opened in this
+  // same step, so it is cleared right after (re-review N-3)
+  lastFocusReturn = target;
+  if (target) setTimeout(() => {
+    const keep = lastFocusReturn === target;
+    if (keep) lastFocusReturn = null;
     if (modalStack.length || (document.activeElement && document.activeElement !== document.body)) return;
-    const again = liveOpener(lastFocusReturn);
+    const again = liveOpener(target);
     if (again && again.isConnected && !again.closest('[inert]')) again.focus();
   }, 0);
-  else if (modalStack.length) { const top = document.getElementById(modalStack[modalStack.length - 1].id); modalFocusables(top)[0]?.focus(); }
 }
 // Closing without choosing — the confirm dialog counts that as "No"
 function dismissModal(id) { if (id === 'confirmModal') answerConfirm(false); else if (id === 'restoreModal') cancelRestore(); else closeModal(id); }

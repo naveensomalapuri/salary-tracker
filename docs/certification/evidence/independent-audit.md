@@ -172,3 +172,116 @@ I found no P0 or P1 defects. The 29 "FIXED" items do fix their stated root cause
 - In CERT-DRIVE-3, the `hasChanges false → true` change reverses an assertion that encoded the bug. The new poll on Drive's update log makes the test stronger.
 - In CERT-FUNC-01, the selector moved from id to position; the assertions are unchanged.
 - The body of T-11 is unchanged. Its `/limit/` regex is loose but cannot match the restore preview unless the warning is present.
+
+---
+
+# Re-review of `8c296db` (follow-ups) and `83e1618` (evidence, FA-41/FA-44 tests, register)
+
+Same rules as before: I did not edit app or test files and did not run Playwright.
+
+What I ran:
+- `npm run -s lint`: ok.
+- `npm run -s test:unit`: 348 tests, 345 pass, 0 fail, 3 todo.
+- New probe `/tmp/ia/p4.mjs`.
+
+What I reviewed:
+- `git diff 1ab51bd..HEAD -- script.js styles.css tests`. The working tree is now clean for `tests/`, because the FA-41/FA-44 additions were committed in `83e1618`.
+- The three new evidence files.
+
+## Decision: **APPROVE WITH CONDITIONS** (minor)
+
+All four original conditions are met, and every A and B item is addressed. The follow-up code adds two small new P3 defects (N-1, N-3) and leaves one residual (N-2). None is P0, P1 or P2.
+
+### Conditions (all P3; each can be fixed or accepted as a documented known limitation)
+1. **N-1**: limit the floating-bar CSS rule to `#sessionBar`.
+2. **N-2**: also make the *first* occurrence of an id unique against the ids already in `nextmonth` (`takenIds`). This matters most for hashed ids of rows that had no `_id`.
+3. **N-3**: clear `lastFocusReturn` after it is used, or when focus moves elsewhere.
+4. Record one E2E run of `CERT-FA-41`: it was added after the recorded regression run. Leave `CERT-FUNC-05` out of the mutation count (see below).
+
+## Original conditions
+
+| # | Condition | Status |
+|---|---|---|
+| 1 | Post-fix regression green | **Met.** `final-regression-8c296db.txt`: all projects, 1280 passed, 80 skipped, 0 failed. `flakiness-repeat3-8c296db.txt`: 816/816 passed with `--repeat-each=3 --retries=0` on Chromium (desktop and mobile). Gap: that run is at `8c296db`, so it predates the FA-41 E2E and FA-44 unit tests from `83e1618` (its unit count is 347, now 348). I checked FA-44 locally (348 pass). FA-41 has no recorded run. |
+| 2 | CERT mutants run and recorded | **Met.** `mutation-cert-8c296db.txt`: 18/18 CAUGHT, exit 0. `CERT-DRIVE-3 received` is now killed by CERT-DRIVE-3b and CERT-DRIVE-4b, so B-2 is resolved. |
+| 3 | A-1 fixed or accepted | **Met.** It is fixed, but the fix causes N-1. |
+| 4 | Register corrected | **Met.** The register now says 18 fixes have mutants (line 23). It records that the FUNC-03 check already existed (line 47). The ARCH-5 row describes the INCONCLUSIVE rule for timeouts. |
+
+### Does `CERT-FUNC-05` weaken any kill?
+No. It appears in the failure list of 5 mutants: FIN-4, DRIVE-3 received, FUNC-01, FUNC-02 and A4. Each of those is also killed by another failure that does not depend on timing:
+
+| Mutant | Other kill |
+|---|---|
+| FIN-4 | unit-fail=1 |
+| DRIVE-3 received | DRIVE-3b, DRIVE-4b |
+| FUNC-01 | CERT-FUNC-01 |
+| FUNC-02 | CERT-FUNC-02 |
+| A4 | CERT-DRIVE-4, CERT-DRIVE-4b |
+
+So no recorded kill depends only on FUNC-05.
+
+However, FUNC-05 is a `test.fail` timing test. It shows up as "unexpected" whenever the 5,000-row run happens to finish quickly, so in a future run it could turn a real MISSED into a CAUGHT. Leave it out of mutation runs (`--grep-invert "CERT-FUNC-05"`) or ignore it when counting.
+
+## A and B items
+
+| Item | Verdict | Notes |
+|---|---|---|
+| A-1 | Fixed | `syncModalInert` makes each `#app` child inert except `#sessionBar`. `#app` has no transform, opacity or z-index, so `position:fixed` with z-index 400 really sits above the overlay (z-index 300). Tab from the dialog reaches "Continue" (`f.unshift`). CERT-UX-11 tests a real, unforced click and that the draft survives. **New problem: N-1.** AT note: the open dialog has `aria-modal="true"`, so VoiceOver may still leave the bar out of its virtual cursor; Tab can still reach it. |
+| A-2 | Fixed | The `_carriedFromId` check now runs first and skips silently (correct: the row is still there). A row skipped because it is in `received` is counted and announced. Test: CERT-DRIVE-3b. |
+| A-3 | Fixed for the suffix | The suffix loop skips `takenIds`, and its result matches `monthDataFrom` for `[A, A_2, A]` (test CERT-DRIVE-5b). Small difference: `monthDataFrom` treats ids in all sections as taken, carry-over only `nextmonth`. This only matters when a `nextmonth` id also appears in another section. **Residual: N-2.** |
+| A-4 | Fixed | The row's position is out of the hash, so removing another row no longer changes it (CERT-DRIVE-4b). Two identical rows without an id now get `h` and `h_2`. That does not depend on order, because the rows are identical. |
+| A-5 | Fixed | The restore, accounts, budget, goal and confirm bodies are emptied, and `restoreCandidate` is set to null. The `addRowForm` markup has no `value=` attributes, and its inputs are cleared. |
+| A-6 | Fixed | The opener is now kept when a dialog is reopened. |
+| A-7 | Fixed (CERT-UX-12) | **New problems: N-3 and N-4.** |
+| A-8 | Fixed | Covered: the race-path message, the warning for duplicate previous-month copies, and newest copy plus warning for the plan file (CERT-DRIVE-2c). `loadPlan` warns on every plan load while duplicates exist, which is acceptable. |
+| A-9 | Fixed (CERT-UX-13) | Focus moves to the bar only when `<body>` has focus. |
+| A-10 | Fixed | Uses `Math.abs`, and the unit test covers a large negative amount. |
+| A-11 | Unchanged (info) | Acceptable. |
+| B-1 | Fixed | The register now says 18. |
+| B-2 | Fixed | CERT-DRIVE-3b isolates the guard by making every write to February fail. |
+| B-3 | Mostly fixed | Results with status `timedOut` are now INCONCLUSIVE. An `expect`/`expect.poll` timeout caused by load still has status `failed`, so it still counts as a kill. That is acceptable; it is the same limitation as the FUNC-05 point above. |
+| B-4 | Fixed | The forced click was replaced by inert checks on the tabs and `#content`. |
+| B-5 | Fixed | The real button is clicked. `.catch(() => {})` swallows a click that misses, but the next `toBeHidden` and the email assertion still check the outcome. |
+| B-6 | Fixed | Register corrected. |
+
+## New problems in the follow-up code
+
+### N-1 (P3, new from the A-1 fix): the "updated on another device" bar also floats over dialogs, and cannot be used there
+- `styles.css:1051`: `body.modal-open .session-bar:not([hidden])` also matches `#remoteBar` (`index.html`: `class="session-bar remote-bar"`).
+- `syncModalInert` keeps `#remoteBar` inert.
+- Scenario: you come back to the tab, `checkRemoteChange` shows the remote bar, and you open any dialog. The remote bar is drawn at the top of the screen, above the dialog (z-index 400 vs 300). It covers the top of the dialog (on desktop, the title and first fields of a tall dialog), and it cannot be used. If the session bar is also visible, the two bars sit at the same fixed position and overlap.
+- Fix: use the selector `body.modal-open #sessionBar:not([hidden])`.
+
+### N-2 (P3, residual of A-3/A-4; already present at `1ab51bd`): a new staged row identical to one carried earlier is silently dropped
+- `script.js` carry-over: the hashed id given to a row with no `_id`, and the first occurrence of any id, are never checked against `takenIds`. Only the `_2`, `_3` … suffixes are.
+- Probe `/tmp/ia/p4.mjs`:
+  1. February has an id-less row "Gym ₹900" (Staged). It is carried, and February is saved with that row's hashed id, as Migrated.
+  2. Later a second, genuinely new, identical id-less "Gym ₹900" Staged row is hand-added to February.
+  3. Result: `run2 March rows: 1`, and February now has `['nextmonth_h1rf8l2p:Migrated', 'nextmonth_h1rf8l2p:Migrated']`.
+- The new row is marked Migrated and never carried. There is no announcement, because the silent `_carriedFromId` skip runs before the `alreadyReceived` count. A duplicate id is also written back to February.
+- At `1ab51bd` the hash included the position among *staged* rows, which is 0 here as well, so this is not a new regression.
+- Fix: give a hashed id the same free-suffix treatment against `takenIds`, which already includes the Migrated rows.
+- Reachable only through hand-edited files.
+
+### N-3 (P3, new from the A-7 fix): `lastFocusReturn` is never cleared
+- In `openModal`, if focus is on `<body>`, the dialog's opener becomes `lastFocusReturn`. That is whatever control the *last* closed dialog sent focus to, however long ago.
+- Focus is on `<body>` when:
+  - macOS Safari or Firefox: clicking a `<button>` does not focus it, so every mouse-opened dialog has `<body>` focused. This applies as soon as one dialog was opened from the keyboard earlier;
+  - any browser: something non-focusable was clicked.
+- Scenario: in a Safari session, the user once opened Add Entry from the keyboard. Later they click a row's Delete with the mouse, far down the sheet. When the confirm closes, focus goes to the old "Add Entry" button. `focus()` scrolls it into view, so the page jumps away from where the user was working.
+- Playwright's WebKit focuses buttons on click, so the tests would not show this.
+- Fix: set `lastFocusReturn = null` once it has been used in `openModal`. Or set it only for the synchronous follow-up dialog, for example by clearing it in a `setTimeout(…, 0)` or on the next `focusin`.
+
+### N-4 (P3/info, from the A-7 change): `closeModal`'s fallback now depends on a different `if`
+- The old `else if (modalStack.length) …focus top dialog…` used to attach to `if (back && … ) back.focus();`. It now attaches to the new `if (lastFocusReturn) setTimeout(…)`.
+- Before, the fallback ran whenever `back` could not take focus. Now it runs only when there is no `back` at all.
+- If `back` exists but is inert while another dialog is still open, nothing gets focus. The deferred check returns early because `modalStack.length` is non-zero, so focus stays on the closed dialog, which is now inert.
+- I found no current flow that reaches this, because stacked dialogs always have their opener inside the dialog below. Lint cannot catch it.
+- Fix: restore the original condition, e.g. `if (focused) … else if (modalStack.length) …`, and keep the deferred fix-up as a separate statement.
+
+### Other checks of the follow-up code (no problem found)
+- `liveOpener` matches by `id`, then by identical `onclick` text. Row buttons carry the row id in the handler text, so a deleted row's button does not match a different row. "Add Entry", "Settings" and the tabs have unique handlers.
+- The deferred `setTimeout` fix-up does nothing if a dialog is open or anything other than `<body>` already has focus. After sign-out it may target a control inside the hidden `#app`, which has no effect.
+- The `alreadyReceived` toast: if February could not be marked, the next load reads February's version fresh and normally marks it. The toast therefore usually appears once, not on every load.
+- `stableRowHash` without the position: identical id-less rows rely on the `_2` suffix, which is deterministic. Its only gap is N-2.
+- `syncModalInert` sets `inert` on every `#app` child. Nothing else in the app sets `inert` on those children, so nothing is overwritten.

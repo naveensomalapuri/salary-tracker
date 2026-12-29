@@ -4,7 +4,7 @@
 |---|---|
 | Audited baseline | `e2a2bd5`, the `main` branch that is live on GitHub Pages |
 | Fix branch | `audit/certification-2026-12-29`, local only (not pushed, merged or deployed) |
-| Fix commits | `fa7b408`, `88b4101`, `1ab51bd`, and `8c296db` (follow-ups from the independent audit) |
+| Fix commits | `fa7b408`, `88b4101`, `1ab51bd`, `8c296db` (independent-audit follow-ups), and the re-review follow-ups commit that follows `83e1618` |
 
 ## Severity scale
 
@@ -20,7 +20,7 @@
 1. The responsible council reproduced it with a test that failed on `e2a2bd5`. That test was marked `test.fail(...)` in Playwright, or `{ todo }` in node:test.
 2. The council's verifier, an agent that did not write the test, then re-ran it and challenged it. Verifier notes are in `evidence/*-verification.md`.
 3. The fix turned the test into a normal test, so it now must pass.
-4. 18 of the fixes also have a **mutant** in `tests/support/mutate.py` (`MUT_ONLY=CERT-`). A mutant reverts the fix in a temporary copy of the code, and at least one test must then fail. The other fixes are covered by their regression tests only. The recorded mutant run is `evidence/mutation-cert-8c296db.txt`.
+4. 20 of the fixes also have a **mutant** in `tests/support/mutate.py` (`MUT_ONLY=CERT-`). A mutant reverts the fix in a temporary copy of the code, and at least one test must then fail. The other fixes are covered by their regression tests only. The recorded mutant runs are `evidence/mutation-cert-8c296db.txt` (18 mutants) and the final run at the certified commit (20 mutants).
 5. An **independent auditor**, who did not write any fix, then reviewed every fix (`evidence/independent-audit.md`). Their findings are handled in the follow-up section below.
 
 **Totals:**
@@ -99,3 +99,16 @@ The auditor's decision was **APPROVE WITH CONDITIONS**, with no P0 or P1 defects
 | B-4 | P3 | CERT-UX-10 used a forced click, which proved nothing. | Replaced with inert and focus assertions. | CERT-UX-10 |
 | B-5 | P3 | D-01 called `reconnectGoogle()` directly instead of clicking. | It now clicks the real Continue button. | D-01 |
 | B-6 | info | The register credited CERT-FUNC-03 with a check that already existed. | Corrected above. | — |
+
+## Follow-ups from the independent re-review (`evidence/independent-audit.md`, "Re-review")
+
+The decision was **APPROVE WITH CONDITIONS**. All four original conditions were met, and every A and B item was fixed, except B-3, which was mostly fixed. The re-review found the items below. All of them were fixed in the commit that follows `83e1618`.
+
+| ID | Sev | Finding | Fix | Test |
+|---|---|---|---|---|
+| N-1 | P3 (new) | The floating-bar rule also matched `#remoteBar` ("changed on another device"), which then covered an open dialog. | The rule now targets `#sessionBar` only. | CERT-UX-14 |
+| N-2 | P3 (older) | A staged row hand-copied from an already-Migrated row, with the same id, was marked Migrated but never carried. No message was shown. | Ids of rows that are not Staged count as taken, so the copy gets its own id and is carried. | CERT-DRIVE-5c; mutant `CERT-N2` |
+| N-3 | P3 (new) | `lastFocusReturn` was never cleared, so a much later dialog opened while focus was on `<body>` (common with mouse clicks in Safari) sent focus back to an old control. | It now serves only a dialog opened in the same step, and is cleared right after. | CERT-UX-15. Checked by reverting the fix: the test fails. Mutant `CERT-N3`. |
+| N-4 | P3/info | The "focus the top dialog" fallback was attached to the wrong condition. | The original fallback is restored: it applies when the opener cannot take focus. | The existing dialog-focus tests (CERT-UX-4…7, 12, 15) |
+| B-3 rest | P3 | A load timeout inside `expect.poll` still counts as a failure, not a timeout. | Not fixed; documented. The kill lists are printed, so each one can be checked by hand. CERT-FUNC-05 (timing) is now left out of mutation runs (`--grep-invert`). | — |
+| FA-41 | gap | The FA-41 e2e test was added after the `8c296db` run. | It is included in the final regression at the certified commit. | `cert-functional.spec.mjs` CERT-FA-41 |

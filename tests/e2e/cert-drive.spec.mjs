@@ -597,3 +597,18 @@ test('CERT-DRIVE-2c two February files and two plan files: the user is warned, a
   expect(toasts.some(t => t.includes(`2 files named February-2026_Salary_Tracker.json`))).toBe(true);
   expect(toasts.some(t => t.includes('2 files named Salary_Tracker_Plan.json'))).toBe(true);
 });
+
+// Re-review N-2: a staged row hand-copied from an already-carried (Migrated) row, keeping its id,
+// is a new entry: it is carried, under its own id, and no duplicate id is written back
+test('CERT-DRIVE-5c a staged copy of an already-Migrated row (same _id) is carried as a new entry', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(FEB, febStaged([
+    { _id: 'g1', sno: 1, source: 'Gym', amount: '900', targetSection: 'Variable', status: 'Migrated' },
+    { _id: 'g1', sno: 2, source: 'Gym', amount: '900', targetSection: 'Variable', status: 'Staged' }]));
+  drive.put(MARCH, { ...month('March', { income: INCOME }), _carriedSourceIds: ['g1'],
+    variable: [{ _id: 'variable_1', sno: 1, source: 'Gym', amount: '900', status: 'Pending', _carriedFromId: 'g1' }] });
+  await app.open(); await fastRetry(page); await app.signIn(); await app.waitLoaded();
+  await expect.poll(() => drive.content(FEB).nextmonth.map(r => r.status)).toEqual(['Migrated', 'Migrated']);
+  expect(new Set(drive.content(FEB).nextmonth.map(r => r._id)).size).toBe(2);
+  expect(drive.content(MARCH).variable.map(r => [r.source, r.amount])).toEqual([['Gym', '900'], ['Gym', '900']]);
+});
