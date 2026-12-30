@@ -136,7 +136,7 @@ for (const seed of SEEDS) {
 
     // 2. Expense breakdown table
     const bd = await page.locator('.bd-table tbody tr').evaluateAll(trs => trs.map(tr => [...tr.cells].map(td => td.textContent.trim())));
-    const names = { fixed: 'Fixed', semifixed: 'Semi Fixed', variable: 'Variable', unexpected: 'Unexpected' };
+    const names = { fixed: 'Fixed', semifixed: 'Bills & Utilities', variable: 'Variable', unexpected: 'Unexpected' };
     for (const [k, label] of Object.entries(names)) {
       const row = bd.find(r => r[0] === label);
       expect(row.slice(1), `breakdown ${label}`).toEqual([cell(ref.cat[k].paid), cell(ref.cat[k].pending), cell(ref.cat[k].delayed)]);
@@ -197,12 +197,12 @@ for (const seed of SEEDS) {
       'To Receive': ref.toReceive, 'To Pay': ref.toPay };
     for (const [label, v] of Object.entries(xl)) expect(P(find(label)), `Excel ${label}`).toBe(P(v));
     if (rate !== 'tie') expect(find('Savings Rate (of Income Received)'), 'Excel savings rate').toBe(rate ?? '—');
-    const xlCat = { 'Fixed Expenses': 'fixed', 'Semi Fixed Expenses': 'semifixed', 'Variable Expenses': 'variable', 'Unexpected Expenses': 'unexpected' };
+    const xlCat = { 'Fixed Expenses': 'fixed', 'Bills & Utilities': 'semifixed', 'Variable Expenses': 'variable', 'Unexpected Expenses': 'unexpected' };
     for (const [label, k] of Object.entries(xlCat)) {
       const row = wb.Dashboard.find(r => r[0] === label);
       expect(row.slice(1, 4).map(P), `Excel ${label}`).toEqual([P(ref.cat[k].paid), P(ref.cat[k].pending), P(ref.cat[k].delayed)]);
     }
-    const sheets = { income: 'Income', savings: 'Savings', fixed: 'Fixed Expenses', semifixed: 'Semi Fixed Exp', variable: 'Variable Exp', unexpected: 'Unexpected Exp' };
+    const sheets = { income: 'Income', savings: 'Savings', fixed: 'Fixed Expenses', semifixed: 'Bills & Utilities', variable: 'Variable Exp', unexpected: 'Unexpected Exp' };
     for (const [k, name] of Object.entries(sheets)) {
       const [, headers, ...rows] = wb[name];
       const col = headers.findIndex(h => /^Amount/.test(h));

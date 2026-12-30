@@ -173,7 +173,7 @@ test('CF-03 HTML/script payloads in a hand-edited month and plan file are shown 
     goals: [{ id: 'g1', name: XSS[1], target: '1000', saved: '10', targetDate: '2027-01', monthly: '10' }],
   }));
   await app.open(); await app.signIn(); await app.waitLoaded();
-  for (const tab of ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Semi Fixed', 'Variable', 'Unexpected', 'Next Month', 'Lending']) {
+  for (const tab of ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Bills & Utilities', 'Variable', 'Unexpected', 'Carry to Next Month', 'Lending']) {
     await app.tab(tab);
     if (await app.isMobile()) for (const s of await page.locator('.row-card summary').all()) await s.click();
     else await page.locator('#content details summary').evaluateAll(els => els.forEach(e => e.click()));
@@ -344,7 +344,7 @@ test('CF-06 rapid tab switching (all 11 tabs, twice, no waits) and rapid theme t
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(MARCH, month('March', { variable: Array.from({ length: 25 }, (_, i) => ({ _id: `v${i}`, sno: i + 1, source: `Item ${i}`, category: 'Food', amount: '10', status: 'Paid' })) }));
   await app.open(); await app.signIn(); await app.waitLoaded();
-  const names = ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Semi Fixed', 'Variable', 'Unexpected', 'Next Month', 'Lending'];
+  const names = ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Bills & Utilities', 'Variable', 'Unexpected', 'Carry to Next Month', 'Lending'];
   for (let k = 0; k < 2; k++) for (const n of names) await page.locator('.tab-btn', { hasText: n }).first().click({ noWaitAfter: true });
   await app.tab('Variable');
   await expect(page.locator('#content')).toContainText('Variable Expenses');

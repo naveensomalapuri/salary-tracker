@@ -387,7 +387,7 @@ describe('F-24 / F-25 due dates, month and leap-year boundaries', () => {
       ],
     };
     assert.deepEqual(plain(app.computeDueAlerts(d, today).map(a => [a.name, a.what, a.amount, a.days])),
-      [['Phone', 'Semi Fixed', 499, -29], ['A', 'To pay back', 749.5, 1], ['Rent', 'Fixed', 1234.5, 3]]);
+      [['Phone', 'Bills & Utilities', 499, -29], ['A', 'To pay back', 749.5, 1], ['Rent', 'Fixed', 1234.5, 3]]);
   });
   test('day count is whole calendar days even across a DST change (US 14 Mar 2027)', () => {
     at(2, 2027);

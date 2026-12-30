@@ -41,7 +41,7 @@ test('INS-01 trend table shows exact totals per month; month files are only read
   const ins = page.locator('.insight-list');
   await expect(ins).toContainText('Paid expenses so far are up 13.6% (₹4,500.50) compared with February 2026');
   await expect(ins).toContainText('Savings rate improved from 10.0% in February 2026 to 15.0%');
-  await expect(ins).toContainText('Recurring Rent (Semi Fixed) changed from ₹24,000.00 to ₹25,000.00');
+  await expect(ins).toContainText('Recurring Rent (Bills & Utilities) changed from ₹24,000.00 to ₹25,000.00');
   await expect(ins).toContainText('Food spending is up 38.9% (₹3,500.50)');
   expect(writes(drive)).toEqual([]);
   expect(drive.byName(PLAN)).toHaveLength(0);
@@ -68,7 +68,7 @@ test('INS-02 budgets: validated, saved once to the plan file, shown against actu
   // Variable: paid 12,500.50 of 15,000 → 83.3 % (≥ 80 % → close); +3,000 pending → committed 15,500.50 > limit
   const v = list.locator('.budget-row', { hasText: 'Variable' });
   await expect(v).toContainText('Close to limit'); await expect(v).toContainText('Left ₹2,499.50 · 83.3%'); await expect(v).toContainText('With pending & delayed: ₹15,500.50');
-  await expect(list.locator('.budget-row', { hasText: 'Semi Fixed' })).toContainText('Close to limit');   // 25,000 of 25,000 = 100 %, not over
+  await expect(list.locator('.budget-row', { hasText: 'Bills & Utilities' })).toContainText('Close to limit');   // 25,000 of 25,000 = 100 %, not over
   const f = list.locator('.budget-row', { hasText: 'food' });
   await expect(f).toContainText('Over budget'); await expect(f).toContainText('Over by ₹500.50');          // 12,500.50 − 12,000
   await expect(page.locator('.insight-list')).toContainText('food is over budget by ₹500.50 (104.2% of ₹12,000.00 used)');

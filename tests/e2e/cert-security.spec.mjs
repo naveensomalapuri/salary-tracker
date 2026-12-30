@@ -65,7 +65,7 @@ async function openAllDetails(page) {
   await page.evaluate(() => document.querySelectorAll('#content details').forEach(d => { d.open = true; }));
 }
 
-const TABS = ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Semi Fixed', 'Variable', 'Unexpected', 'Next Month', 'Lending'];
+const TABS = ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Bills & Utilities', 'Variable', 'Unexpected', 'Carry to Next Month', 'Lending'];
 
 test('SEC-XSS-01 hostile text in Drive files (month, previous month, master, plan) never executes on any tab or dialog', async ({ page, drive, app }) => {
   test.setTimeout(90_000);

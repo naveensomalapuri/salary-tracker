@@ -231,7 +231,7 @@ test('J-11 every tab renders without errors; screenshots for UX evidence', async
   await app.open();
   await page.screenshot({ path: `${EVIDENCE}/J-11-splash-${info.project.name}.png` });
   await app.signIn(); await app.waitLoaded();
-  for (const t of ['Income', 'Savings', 'Fixed Exp', 'Semi Fixed', 'Variable', 'Unexpected', 'Next Month', 'Lending', 'Dashboard']) {
+  for (const t of ['Income', 'Savings', 'Fixed Exp', 'Bills & Utilities', 'Variable', 'Unexpected', 'Carry to Next Month', 'Lending', 'Dashboard']) {
     await app.tab(t);
     await expect(page.locator('#content')).not.toBeEmpty();
   }

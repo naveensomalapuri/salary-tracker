@@ -170,7 +170,7 @@ const CANONICAL_SCHEMAS = {
     { key:'accountUsed',   label:'Account Used',  type:'select', opts:[] },
     { key:'description',   label:'Description',   type:'textarea' },
     { key:'amount',        label:'Amount (₹)',    type:'number' },
-    { key:'targetSection', label:'Apply To',      type:'select', opts:['Fixed','Semi Fixed','Unexpected','Variable'] },
+    { key:'targetSection', label:'Apply To',      type:'select', opts:['Bills & Utilities','Fixed','Unexpected','Variable'] },
     { key:'status',        label:'Status',        type:'select', opts:['Migrated','Staged'] },
     { key:'remarks',       label:'Remarks',       type:'text' },
   ],
@@ -181,7 +181,8 @@ const NEXTMONTH_TARGET_MAP = {
   'Variable':   'variable',
   'Unexpected': 'unexpected',
   'Fixed':      'fixed',
-  'Semi Fixed': 'semifixed',
+  'Bills & Utilities': 'semifixed',
+  'Semi Fixed': 'semifixed',   // the name before Dec 2026 — still read from older files
 };
 
 // Default dropdown options merged into every paymentMode / accountUsed select across the app.
@@ -1081,7 +1082,10 @@ function monthDataFrom(obj) {
       ...row,
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
       _id: uniqueId((typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now())),
-      ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {})
+      ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {}),
+      // "Semi Fixed" was renamed "Bills & Utilities": an older "Apply To" value shows (and is saved
+      // next time) under the new name. Ids above were taken from the row as stored, so they don't change.
+      ...(k === 'nextmonth' && sameText(row.targetSection, 'Semi Fixed') ? { targetSection: 'Bills & Utilities' } : {})
     }));
   });
   return out;
@@ -1316,8 +1320,9 @@ async function syncNextMonthOnce(src) {
 }
 // What of a staged row reaches the next month — to notice a row edited while it was being synced
 function syncedContent(r) {
-  return JSON.stringify(['source', 'amount', 'date', 'category', 'paymentMode', 'description', 'remarks', 'targetSection']
-    .map(k => String(r[k] ?? '')).concat(accountUsedOf(r)));
+  // the target as a section, not its text: "Semi Fixed" on Drive and "Bills & Utilities" here are the same
+  return JSON.stringify(['source', 'amount', 'date', 'category', 'paymentMode', 'description', 'remarks']
+    .map(k => String(r[k] ?? '')).concat(nextmonthTargetKey(r), accountUsedOf(r)));
 }
 // The open tab shows the rows Migrated too — only if what we changed on Drive was exactly the
 // version this tab has (otherwise its next Save asks as usual). Returns the rows edited on screen
@@ -1356,7 +1361,7 @@ async function syncAndReport(src, fromSave) {
   try { r = await syncNextMonthOnce(src); }
   catch (e) { console.error('Next Month sync failed:', e); r = { state: 'pending', why: e.message }; }
   finally { nextSyncBusy--; }
-  const safe = `Your entries are safe (still Staged in ${me}) — tap Sync now in the Next Month tab to retry.`;
+  const safe = `Your entries are safe (still Staged in ${me}) — tap Sync now in the Carry to Next Month tab to retry.`;
   if (r.state === 'none') { setStatus('done', ''); if (fromSave) showToast('Saved to Google Drive!', 'success'); return r; }
   if (r.state === 'pending') {
     setStatus('pending', `${tLabel} sync is pending: ${r.why}. ${safe}`);
@@ -1772,7 +1777,7 @@ function restorePreviewHtml(obj, fileName) {
   const backup = monthDataFrom(obj);
   const diff = restoreDiff(data, backup);
   const a = computeTotals(data), b = computeTotals(backup);
-  const label = { income:'Income', savings:'Savings', fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected', lending:'Lending', nextmonth:'Next Month' };
+  const label = { income:'Income', savings:'Savings', fixed:'Fixed', semifixed:'Bills & Utilities', variable:'Variable', unexpected:'Unexpected', lending:'Lending', nextmonth:'Carry to Next Month' };
   const month = MONTHS[currentMonth.month] + ' ' + currentMonth.year;
   const fileMonth = obj._month && obj._year ? `${obj._month} ${obj._year}` : '';
   const warnings = [];
@@ -1818,9 +1823,9 @@ function exportExcel() {
   try {
     const wb = XLSX.utils.book_new();
     const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
-    const sheetNames = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Exp',
+    const sheetNames = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Bills & Utilities',
                         variable:'Variable Exp',unexpected:'Unexpected Exp',lending:'Lending & Borrowing',
-                        nextmonth:'Next Month (Reminder)'};
+                        nextmonth:'Carry to Next Month'};
     // Cells stay real numbers (SUM works); they just display as ₹ with two decimals
     const INR = '"₹"#,##0.00;-"₹"#,##0.00';
     const asMoney = (ws, skipCol = -1) => {
@@ -1839,7 +1844,7 @@ function exportExcel() {
       ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.q.savingsRate)],[''],
       ['Category', 'Paid', 'Pending', 'Delayed'],
       ['Fixed Expenses',      t.cat.fixed.paid,      t.cat.fixed.pending,      t.cat.fixed.delayed],
-      ['Semi Fixed Expenses', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
+      ['Bills & Utilities', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
       ['Variable Expenses',   t.cat.variable.paid,   t.cat.variable.pending,   t.cat.variable.delayed],
       ['Unexpected Expenses', t.cat.unexpected.paid, t.cat.unexpected.pending, t.cat.unexpected.delayed],
       ['Total Expenses',      t.expPaid,             t.expPending,             t.expDelayed],
@@ -1975,9 +1980,9 @@ function switchTab(tab) {
   revealActiveTab();
   const c = document.getElementById('content');
   releaseTables(c);
-  const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
+  const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Bills & Utilities',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
-                  nextmonth:'Next Month'};
+                  nextmonth:'Carry to Next Month'};
   // the account list feeds the Account Used dropdowns: read it (read-only) once a month is open
   if (currentFileId && planState === 'idle' && [...EXPENSE_SECTIONS, 'nextmonth'].includes(tab)) loadPlan();
   if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c);
@@ -2122,7 +2127,7 @@ function computeDueAlerts(d = data, today = new Date()) {
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const days = due => Math.round((due - t0) / 86400000);   // round() absorbs DST hour shifts
   const out = [];
-  const sectionLabel = { fixed:'Fixed', semifixed:'Semi Fixed' };
+  const sectionLabel = { fixed:'Fixed', semifixed:'Bills & Utilities' };
   LOAN_SECTIONS.forEach(k => (d[k] || []).forEach(r => {
     if (sameText(r.status, 'Paid')) return;
     const due = parseDueDate(r.dateToPay);
@@ -2153,7 +2158,7 @@ function renderDashboard(c) {
   const noFile = noFileCardHtml();
 
   const money = (v, cls) => v === 0 ? '<td class="num is-empty">-</td>' : `<td class="num ${v < 0 ? 'is-neg' : cls}">${fmt(v)}</td>`;
-  const catLabels = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+  const catLabels = { fixed:'Fixed', semifixed:'Bills & Utilities', variable:'Variable', unexpected:'Unexpected' };
   const head = (ic, label) => `<div class="stat-head"><span class="stat-ico">${icon(ic)}</span><div class="stat-label">${label}</div></div>`;
   const toPay = addMoney(t.expPending, t.expDelayed);
 
@@ -2259,7 +2264,7 @@ function renderDashboard(c) {
     if (stagedRows.length === 0) return '';
     const total = sum(stagedRows, 'amount');
     return `
-      ${sectionHead('arrowRightCircle', 'Next Month', 'not included in this month\'s balance')}
+      ${sectionHead('arrowRightCircle', 'Carry to Next Month', 'not included in this month\'s balance')}
       <div class="dash-panel">
         <div class="mini-grid">
           ${miniStat('Staged Entries', stagedRows.length, '--accent3')}
@@ -2415,7 +2420,7 @@ function comparisonHtml(t) {
   const rows = [
     ['Income Received', t.incomePaid, p.incomePaid, true],
     ['Expenses Paid',   t.expPaid,    p.expPaid,    false],
-    ...EXPENSE_SECTIONS.map(k => [`<span class="cmp-indent">${{fixed:'Fixed',semifixed:'Semi Fixed',variable:'Variable',unexpected:'Unexpected'}[k]}</span>`,
+    ...EXPENSE_SECTIONS.map(k => [`<span class="cmp-indent">${{fixed:'Fixed',semifixed:'Bills & Utilities',variable:'Variable',unexpected:'Unexpected'}[k]}</span>`,
                                   t.cat[k].paid, p.cat[k].paid, false]),
     ['Net Savings',     t.netSaved,   p.netSaved,   true],
     ['Net Balance',     t.net,        p.net,        true],
@@ -3127,7 +3132,7 @@ async function syncAddToMasterNow(key, newRow) {
 // Budgets and goals live in their own Drive file (PLAN_FILE) so month files and master.json keep
 // their format: an older version of the app open elsewhere can't drop them.
 const PLAN_FILE = 'Salary_Tracker_Plan.json';
-const SECTION_LABELS = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+const SECTION_LABELS = { fixed:'Fixed', semifixed:'Bills & Utilities', variable:'Variable', unexpected:'Unexpected' };
 function emptyPlan() { return { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [] }; }
 let plan = emptyPlan();
 let planFile = null;            // { id, rev, modified } of PLAN_FILE, null while it doesn't exist
@@ -3726,7 +3731,7 @@ function renderInsights(c) {
     + `<p class="panel-note plan-note">${icon('info')} Budgets and goals are saved in <code>${PLAN_FILE}</code> in your Drive folder — separate from your month files.</p>`;
 }
 // ── Accounts tab (V2-20) ──
-const SECTION_ORDER_LABELS = { fixed: 'Fixed Expenses', semifixed: 'Semi Fixed Expenses', variable: 'Variable Expenses', unexpected: 'Unexpected Expenses' };
+const SECTION_ORDER_LABELS = { fixed: 'Fixed Expenses', semifixed: 'Bills & Utilities', variable: 'Variable Expenses', unexpected: 'Unexpected Expenses' };
 function kindClass(kind) {
   const k = String(kind || '').toLowerCase();
   return k.startsWith('credit') ? 'kind-credit' : k.startsWith('bank') ? 'kind-bank' : k.startsWith('cash') ? 'kind-cash' : 'kind-other';
@@ -3812,7 +3817,7 @@ function renderAccounts(c) {
     ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openAccountsModal()">${icon('edit')} Manage accounts</button>` : ''}
     ${transfersHtml}
     ${accountTrendHtml()}
-    <p class="panel-note">Totals follow the Dashboard's rules: <strong>Paid</strong> counts as spent; Pending and Delayed are still to pay. Income, savings, lending and Next Month are not expenses. ${hasChanges ? 'Includes unsaved changes.' : ''}</p>`;
+    <p class="panel-note">Totals follow the Dashboard's rules: <strong>Paid</strong> counts as spent; Pending and Delayed are still to pay. Income, savings, lending and Carry to Next Month are not expenses. ${hasChanges ? 'Includes unsaved changes.' : ''}</p>`;
 }
 // Paid per account for the open month and up to 5 earlier months (read from Drive, never changed)
 function accountTrendHtml() {

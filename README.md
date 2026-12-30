@@ -49,21 +49,21 @@ Drive Folder/
 |---|---|
 | **Dashboard** | Due alerts, Income, Paid Expenses, Savings, Net Balance, Projected Month-End, category spending, loans, month comparison |
 | **Insights** | Monthly trends, budget vs actual, savings goals, rule-based insights |
-| **Accounts** | One total per card / bank account, combining Fixed, Semi Fixed, Variable and Unexpected expenses |
+| **Accounts** | One total per card / bank account, combining Fixed, Bills & Utilities, Variable and Unexpected expenses |
 | **Income** | Salary and other income sources |
 | **Savings** | Money set aside, with optional target amounts |
 | **Fixed Expenses** | EMIs, loans, insurance (monthly fixed amounts) |
-| **Semi Fixed** | Rent, recharges, bills (mostly fixed) |
+| **Bills & Utilities** | Rent, recharges, bills (mostly fixed) — called *Semi Fixed* before December 2026; older files that say "Semi Fixed" still work |
 | **Variable Expenses** | Weekly market, fuel, daily expenses |
 | **Unexpected** | Medical, repairs, surprise costs |
-| **Next Month** | Expenses to carry into next month (Variable / Unexpected / Fixed / Semi Fixed) |
+| **Carry to Next Month** | Expenses to carry into next month (Variable / Unexpected / Fixed / Bills & Utilities) |
 | **Lending & Borrowing** | Money lent/borrowed with auto balance tracking |
 
 ### Status Values
 
 - **Income & all Expense tabs:** `Paid` · `Pending` · `Delayed`
 - **Savings:** `Saved` · `Pending` · `Withdrawn`
-- **Next Month:** `Staged` · `Migrated`
+- **Carry to Next Month:** `Staged` · `Migrated`
 - **Lending & Borrowing:** `Fully Paid` · `Partially Paid` · `Delayed`
 
 ### Dashboard Logic
@@ -73,7 +73,7 @@ The dashboard **only counts rows where `status = Paid`** (or `Saved` for savings
 | Card | What it shows |
 |---|---|
 | **Income Received** | Sum of income rows marked Paid (Expected total = Paid + Pending + Delayed) |
-| **Total Expenses (Paid)** | Sum of Fixed + Semi Fixed + Variable + Unexpected rows marked Paid (Still to pay = Pending + Delayed) |
+| **Total Expenses (Paid)** | Sum of Fixed + Bills & Utilities + Variable + Unexpected rows marked Paid (Still to pay = Pending + Delayed) |
 | **Total / Net Savings** | Saved − Withdrawn (a Withdrawn row is money taken back out of savings, so it returns to the balance), with progress toward the summed Target Amount, and the **savings rate** = Net Saved ÷ Income Received (1 decimal; — when nothing is received yet) |
 | **Net Balance** | Income Received − Paid Expenses − Net Saved |
 | **Pending Income** | Sum of income rows marked Pending (Delayed shown underneath) |
@@ -82,11 +82,11 @@ The dashboard **only counts rows where `status = Paid`** (or `Saved` for savings
 
 The breakdown table shows **Paid**, **Pending**, and **Delayed** per expense category, a **Total Expenses** row (matches the card), and Savings on its own row.
 
-**Due Soon** lists Fixed / Semi Fixed rows not marked Paid, using **Date To Pay** (a day of the month like `5` or `5th`, or a full date like `2026-10-05` / `05/10/2026`), plus open lending entries by **Due Date** — anything overdue or due within 3 days.
+**Due Soon** lists Fixed / Bills & Utilities rows not marked Paid, using **Date To Pay** (a day of the month like `5` or `5th`, or a full date like `2026-10-05` / `05/10/2026`), plus open lending entries by **Due Date** — anything overdue or due within 3 days.
 
 **Spending by Category** groups all paid expenses by Category (case-insensitive; blank → Uncategorized), largest first, top 7 plus "Other". Tap a category to see its Subcategories.
 
-**Loans & EMIs** uses Fixed / Semi Fixed rows that have a Loan Number or Total Loan Amount: EMIs this month (their Amount), principal remaining (Pending Amount), % repaid, average interest weighted by what's outstanding, and EMI burden as a % of expected income — flagged only when it is above 40% (exactly 40% counts as within), a common lender rule of thumb (not an RBI regulation). All percentages are computed exactly from whole paise and rounded half away from zero.
+**Loans & EMIs** uses Fixed / Bills & Utilities rows that have a Loan Number or Total Loan Amount: EMIs this month (their Amount), principal remaining (Pending Amount), % repaid, average interest weighted by what's outstanding, and EMI burden as a % of expected income — flagged only when it is above 40% (exactly 40% counts as within), a common lender rule of thumb (not an RBI regulation). All percentages are computed exactly from whole paise and rounded half away from zero.
 
 **Compared to last month** reads the previous month's file and shows income, paid expenses (per category), net savings and net balance side by side; for money going out, an increase is shown as bad.
 
@@ -96,14 +96,14 @@ The Excel export uses exactly the same numbers, and amount columns are exported 
 
 ### Accounts (expenses per card / bank account)
 
-Every expense table (**Fixed, Semi Fixed, Variable, Unexpected**) has an **Account Used** column: the card or bank account that paid it (e.g. *SBI*, *RBL CC*, *ICICI Savings*). The **Accounts** tab adds them up automatically, one total per account, across all four tables:
+Every expense table (**Fixed, Bills & Utilities, Variable, Unexpected**) has an **Account Used** column: the card or bank account that paid it (e.g. *SBI*, *RBL CC*, *ICICI Savings*). The **Accounts** tab adds them up automatically, one total per account, across all four tables:
 
 > **SBI total = sum of the Paid expenses whose Account Used is SBI, in every expense table** (Pending + Delayed shown separately as "still to pay").
 
 - **Payment Mode vs Account Used:** Payment Mode is *how* you paid (UPI, Cash, Credit Card, Debit Card, NEFT, Auto Debit…). Account Used is *which* account paid — your bank (a debit card spends from its bank, e.g. *SBI*) or a credit card (each card is its own account, e.g. *RBL Credit Card*). Every dropdown in the app is A→Z (Status, Type, Apply To included); in Account Used your own accounts are listed first. Values already saved in a table stay in that table's list, and every entry keeps showing its own saved value.
 - Nothing to enter twice: choose the account once on the expense, and the Accounts tab follows every edit, account change, status change and delete.
 - Tap an account to see its expenses grouped by their original table, with the date, payment mode, status and amount.
-- **Payment Mode links:** older Fixed / Semi Fixed entries often name the card only in *Payment Mode* (e.g. "RBL Credit Card"). In **Manage accounts → Link Payment Modes** you can link such a mode to an account, with a preview of what it adds. Linked entries count for that account in every month; unlinking undoes it instantly. Generic methods (UPI, PhonePe, Cash, NEFT, Auto Debit…) are never linked, because they don't say which bank paid. No month file is changed.
+- **Payment Mode links:** older Fixed / Bills & Utilities entries often name the card only in *Payment Mode* (e.g. "RBL Credit Card"). In **Manage accounts → Link Payment Modes** you can link such a mode to an account, with a preview of what it adds. Linked entries count for that account in every month; unlinking undoes it instantly. Generic methods (UPI, PhonePe, Cash, NEFT, Auto Debit…) are never linked, because they don't say which bank paid. No month file is changed.
 - Expenses with no Account Used and no linked Payment Mode are listed under **Unassigned**.
 - Create, **rename** or **archive** accounts with **Manage accounts**. Renaming keeps earlier expenses counting under the new name; archiving hides an old card from the dropdowns while keeping its history. The list (with a stable id per account, earlier names and Payment Mode links) is saved in `Salary_Tracker_Plan.json` in your Drive folder.
 - A row that **pays off another account** — e.g. the SBI CC bill paid from SBI Savings — can set **Card Bill / Transfer To**. It is listed separately and not added to any account's spending, so card purchases aren't counted twice. (The Dashboard's Expenses Paid is unchanged and still includes it.)
@@ -111,7 +111,7 @@ Every expense table (**Fixed, Semi Fixed, Variable, Unexpected**) has an **Accou
 
 ### Next Month carry-over
 
-Rows in the **Next Month** tab with status `Staged` go into next month's file (into the section chosen in **Apply To**, with status `Pending`) **when you save the month** — you don't have to open next month. If next month has no file yet, it is created from `master.json` with the entries in it. Entries already in next month are kept, and each staged entry is added only once (it is recognised by its id, not by its name or amount).
+Rows in the **Carry to Next Month** tab (called *Next Month* before December 2026) with status `Staged` go into next month's file (into the section chosen in **Apply To**, with status `Pending`) **when you save the month** — you don't have to open next month. If next month has no file yet, it is created from `master.json` with the entries in it. Entries already in next month are kept, and each staged entry is added only once (it is recognised by its id, not by its name or amount).
 
 The order is always: this month is saved → next month is updated and read back to confirm → only then are the rows marked `Migrated` here. If anything fails (no connection, Drive busy, next month changed on another device), the rows stay `Staged`, the app says so, and **Sync now** in the Next Month tab retries — a retry never adds an entry twice. Opening next month with **Load / Create Month File** also still picks up any staged entries. Details: [docs/engineering/AUTO_NEXT_MONTH_SYNC_DESIGN.md](docs/engineering/AUTO_NEXT_MONTH_SYNC_DESIGN.md).
 

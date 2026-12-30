@@ -20,7 +20,7 @@ if (WRITE) fs.mkdirSync(SCREENS, { recursive: true });
 const shot = async (page, name, opts = {}) => { if (WRITE) await page.screenshot({ path: path.join(SCREENS, name), scale: 'css', ...opts }); };
 
 const MARCH = 'March-2026_Salary_Tracker.json', FEB = 'February-2026_Salary_Tracker.json', PLAN = 'Salary_Tracker_Plan.json';
-const TABS = ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Semi Fixed', 'Variable', 'Unexpected', 'Next Month', 'Lending'];
+const TABS = ['Dashboard', 'Insights', 'Accounts', 'Income', 'Savings', 'Fixed Exp', 'Bills & Utilities', 'Variable', 'Unexpected', 'Carry to Next Month', 'Lending'];
 const BIG = '999999999.99';           // ₹99,99,99,999.99 — the largest amount in the audit scope
 const BIG_TXT = '₹99,99,99,999.99';   // Indian grouping, written by hand
 const LONG = 'Extraordinarily Long Merchant Name Private Limited Bengaluru Koramangala Branch';

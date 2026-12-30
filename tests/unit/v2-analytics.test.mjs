@@ -121,7 +121,7 @@ describe('V2-10 insights (fixed rules and thresholds)', () => {
   });
   test('a recurring fixed/semi-fixed amount that changed is named with both amounts', () => {
     const out = insights({ semifixed: [{ source: 'Rent', amount: '25000', status: 'Paid' }] }, { semifixed: [{ source: 'rent ', amount: '24000', status: 'Paid' }] }).join('|');
-    assert.match(out, /Recurring Rent \(Semi Fixed\) changed from ₹24,000\.00 to ₹25,000\.00/);
+    assert.match(out, /Recurring Rent \(Bills & Utilities\) changed from ₹24,000\.00 to ₹25,000\.00/);
   });
   test('category up needs ≥ 25 % AND ≥ ₹1,000; at most 3 are listed', () => {
     const cats = n => Array.from({ length: 5 }, (_, i) => row(String(n * (i + 1)), 'Paid', 'C' + i));
