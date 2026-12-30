@@ -2510,7 +2510,11 @@ function cardDetailsHtml(key, row) {
 // master.json) is kept as an extra option so the cell shows what is really saved.
 function selectOptions(col, current) {
   const opts = colOpts(col);
-  const cur  = String(current ?? '');
+  let cur  = String(current ?? '');
+  // Apply To written as e.g. " semi FIXED " is the same section as "Semi Fixed" (that is how it is
+  // carried): select that option rather than adding a second "Bills & Utilities". Display only —
+  // the stored text changes only if the user picks another value.
+  if (col.key === 'targetSection' && !opts.includes(cur)) cur = opts.find(o => sameText(o, cur)) ?? cur;
   const extra = cur !== '' && !opts.includes(cur) ? [cur] : [];
   const label = o => {
     if (col.key === 'targetSection') return targetLabel(o);

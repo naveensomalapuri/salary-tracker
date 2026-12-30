@@ -60,6 +60,10 @@ describe('RN stored value unchanged, new name shown', () => {
     const html = app.selectOptions(col, 'Semi Fixed');
     assert.match(html, /<option value="Semi Fixed" selected>Bills &amp; Utilities<\/option>/);
     assert.ok(!/>Semi Fixed</.test(html));
+    // " semi FIXED " (same section, other spelling) selects that one option — no second "Bills & Utilities"
+    const odd = app.selectOptions(col, ' semi FIXED ');
+    assert.equal(odd.match(/Bills &amp; Utilities/g).length, 1);
+    assert.match(odd, /<option value="Semi Fixed" selected>Bills &amp; Utilities<\/option>/);
     // the table search finds it by the name shown (and still by the stored one)
     const schema = app.__get('SCHEMAS').nextmonth, row = { source: 'Gym', targetSection: 'Semi Fixed' };
     assert.equal(app.rowMatchesFilter(row, app.filterTokens('bills utilities'), schema), true);

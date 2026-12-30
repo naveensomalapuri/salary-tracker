@@ -101,6 +101,22 @@ test('RN-E2 an entry added under "Bills & Utilities" is saved as "Semi Fixed", l
   await expect(acc).toContainText('Bills & Utilities₹9,000.00 + ₹1,234.50 to pay');
 });
 
+test('RN-E5 changing Apply To in the table (desktop row / phone card) to "Bills & Utilities" saves "Semi Fixed" and syncs into Bills & Utilities', async ({ page, drive, app }) => {
+  drive.put('master.json', masterTemplate(), { id: MASTER_ID });
+  drive.put(MAR, { ...masterTemplate(), nextmonth: [{ _id: 'n1', source: 'Broadband', amount: '799', targetSection: 'Variable', status: 'Staged' }] });
+  drive.put(APR, masterTemplate());
+  await app.open(); await app.signIn(); await app.waitLoaded();
+  await app.tab('Carry to Next Month');
+  if (await app.isMobile()) await page.locator('.row-card[data-id="n1"] summary').click();
+  await app.row('n1').locator('select:has(option[value="Semi Fixed"])').first().selectOption({ label: 'Bills & Utilities' });
+  expect(await page.evaluate(() => data.nextmonth[0].targetSection)).toBe('Semi Fixed');
+  await page.locator('#saveBtn').click();
+  await expect(page.locator('#toast')).toContainText('1 Next Month entry synced to April');
+  expect(drive.content(MAR).nextmonth[0]).toMatchObject({ _id: 'n1', targetSection: 'Semi Fixed', status: 'Migrated' });
+  expect(drive.content(APR).semifixed.map(r => r.source)).toEqual(['Rent', 'Broadband']);
+  expect(drive.content(APR).variable).toEqual([]);
+});
+
 test('RN-E3 stale tab on the OLD app: it syncs an entry the new app saved (into Bills & Utilities), and the new app reads the old app\'s entries', async ({ page, drive, app, context }) => {
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put(APR, { ...masterTemplate(), semifixed: [{ _id: 'a1', source: 'April rent', amount: '9000', status: 'Pending' }] });
