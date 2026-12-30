@@ -53,7 +53,13 @@
 
 The full detail is in AUTO_NEXT_MONTH_SYNC_FINAL_REPORT.md.
 
-- **Unit tests:** 371 tests, 368 pass, 0 fail, 3 todo (the known DEFECT-01).
-- **Browser tests at `5235473`** (all 5 setups, 1,480 tests): 1,397 passed, 82 skipped by design, and 1 unexpected pass of the known-slow marker CERT-FUNC-05.
-- **Primary behaviour against the old code:** 13 of the 14 SYNC browser tests fail on `main` `c6afc1e`, including SYNC-01. SYNC-14 passes on both, as it should.
-- **Review fix:** SYNC-15 fails on the pre-fix commit `d9cc101` and passes after the fix.
+- **Unit tests:** 375 tests, 372 pass, 0 fail, 3 todo (the known DEFECT-01).
+- **Browser tests at `6c103a3`** (all 5 setups, 1,490 tests): 1,407 passed, 82 skipped by design, and 1 "expected to fail, but passed" from the known-slow marker CERT-FUNC-05. The same marker result appears on `main`.
+- **Primary behaviour against the old code:** 13 of the 14 original SYNC browser tests fail on `main` `c6afc1e`, including SYNC-01.
+- **Review fixes:** SYNC-15 fails on `d9cc101`; SYNC-17 and SYNC-18 fail on `39be5aa`.
+- **Later additions to the matrix:**
+  - SYNC-17: a sync lands while the stale tab's question is open.
+  - SYNC-18 and SYNC-U21: a stale-tab read failure saves nothing.
+  - SYNC-U19: a row edited on another device after it was synced is reported.
+  - SYNC-U20: a month switch during the stale-tab read changes nothing.
+  - SYNC-U22: a damaged Drive copy can still be replaced.
