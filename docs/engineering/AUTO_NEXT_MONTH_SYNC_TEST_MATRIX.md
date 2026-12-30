@@ -49,9 +49,11 @@
 | Financial | Accounts tab / Insights / Excel of the target month | The synced rows are ordinary rows of the month. CERT-REC-E1 and the existing reconciliation suites cover those surfaces for any rows; nothing reconciles them specifically after a sync | ◐ |
 | Financial | No unrelated month created or changed | SYNC-14, SYNC-U11 | ✅ |
 
-## Results at commit `a1f6a8a`
+## Results
 
-(The final certification report records the final run.)
+The full detail is in AUTO_NEXT_MONTH_SYNC_FINAL_REPORT.md.
 
-- **Unit:** 371 tests, 368 pass, 0 fail, 3 todo. The todos are the known DEFECT-01 (1-paisa rounding above ₹70 lakh crore), not part of this change.
-- **Primary behaviour against the old code:** 13 of the 14 SYNC e2e tests fail on `main` `c6afc1e`, including SYNC-01, the primary requirement. SYNC-14 ("no other month changed") passes on both, as it should. SYNC-15 fails on the pre-fix commit `d9cc101` and passes after the fix.
+- **Unit tests:** 371 tests, 368 pass, 0 fail, 3 todo (the known DEFECT-01).
+- **Browser tests at `5235473`** (all 5 setups, 1,480 tests): 1,397 passed, 82 skipped by design, and 1 unexpected pass of the known-slow marker CERT-FUNC-05.
+- **Primary behaviour against the old code:** 13 of the 14 SYNC browser tests fail on `main` `c6afc1e`, including SYNC-01. SYNC-14 passes on both, as it should.
+- **Review fix:** SYNC-15 fails on the pre-fix commit `d9cc101` and passes after the fix.
