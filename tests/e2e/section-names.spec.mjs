@@ -32,9 +32,9 @@ async function openOldTab(context, drive) {
   const p = await context.newPage();
   await drive.attach(p);
   await p.clock.setFixedTime(new Date('2026-03-04T10:00:00+05:30'));
-  const files = { '/': 'index.html', '/index.html': 'index.html', '/script.js': 'script.js', '/styles.css': 'styles.css' };
+  const files = { '/': 'index.html', '/index.html': 'index.html', '/script.js': 'script.js', '/styles.css': 'styles.css' };   // served from <name>.txt
   await p.route(u => new URL(u).hostname === '127.0.0.1' && new URL(u).pathname in files, r => r.fulfill({
-    body: fs.readFileSync(new URL(files[new URL(r.request().url()).pathname], OLD)),
+    body: fs.readFileSync(new URL(files[new URL(r.request().url()).pathname] + '.txt', OLD)),
     contentType: { html: 'text/html', js: 'text/javascript', css: 'text/css' }[files[new URL(r.request().url()).pathname].split('.').pop()],
   }));
   await p.goto('/');

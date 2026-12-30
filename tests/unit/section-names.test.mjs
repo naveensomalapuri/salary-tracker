@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import * as fc from 'fast-check';
 import { loadApp } from '../support/load-app.mjs';
 
-const OLD_SOURCE = fs.readFileSync(new URL('../fixtures/live-29e01f3/script.js', import.meta.url), 'utf8');
+const OLD_SOURCE = fs.readFileSync(new URL('../fixtures/live-29e01f3/script.js.txt', import.meta.url), 'utf8');
 const oldApp = () => loadApp({ source: OLD_SOURCE });
 const j = o => JSON.parse(JSON.stringify(o));
 const month = (extra = {}) => ({ income: [], savings: [], fixed: [], semifixed: [], variable: [], unexpected: [], lending: [], nextmonth: [], ...extra });
