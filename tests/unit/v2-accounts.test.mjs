@@ -121,8 +121,8 @@ describe('V2-20 account list (plan file) and dropdowns', () => {
     const app = loadApp();
     app.__set('plan', { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [{ name: 'SBI CC' }, { name: 'SBI Savings' }] });
     app.__set('data', { variable: [{ accountUsed: 'sbi cc' }, { paymentAccount: 'Old Card' }], fixed: [{ transferTo: 'ICICI CC' }] });
-    // then names used this month, table by table (Fixed before Variable), then master.json's
-    assert.deepEqual([...app.colOpts({ key: 'accountUsed', opts: ['From Master', 'old card'] })], ['SBI CC', 'SBI Savings', 'ICICI CC', 'Old Card', 'From Master']);
+    // your accounts A→Z, then every other name A→Z
+    assert.deepEqual([...app.colOpts({ key: 'accountUsed', opts: ['From Master', 'old card'] })], ['SBI CC', 'SBI Savings', 'From Master', 'ICICI CC', 'Old Card']);
     assert.deepEqual([...app.colOpts({ key: 'paymentMode', opts: ['UPI'] })], ['UPI']);    // other dropdowns unchanged
   });
   test('one account column: every expense table and Next Month have "Account Used"; the duplicate "Payment Account" column is gone', () => {
@@ -174,7 +174,7 @@ describe('V2-21 rename and archive (owner requirement 3)', () => {
     const app = loadApp();
     app.__set('plan', PLAN([{ name: 'SBI Card', aliases: ['SBI CC'] }, { name: 'Old Axis', archived: true }, { name: 'HDFC Savings' }]));
     app.__set('data', { fixed: [{ accountUsed: 'SBI CC' }, { accountUsed: 'old axis' }, { accountUsed: 'Cash' }] });
-    assert.deepEqual([...app.colOpts({ key: 'accountUsed', opts: [] })], ['SBI Card', 'HDFC Savings', 'Cash']);
+    assert.deepEqual([...app.colOpts({ key: 'accountUsed', opts: [] })], ['HDFC Savings', 'SBI Card', 'Cash']);
     const col = { key: 'accountUsed', opts: [] };
     assert.match(app.selectOptions(col, 'SBI CC'), /<option value="SBI CC" selected>SBI CC \(now SBI Card\)<\/option>/);
     assert.match(app.selectOptions(col, 'old axis'), /<option value="old axis" selected>old axis \(archived\)<\/option>/);
@@ -290,5 +290,51 @@ describe('V2-22 one account model: Account Used, linked Payment Modes, no double
     assert.equal(app.planShapeError({ accounts: [{ name: 'A', id: 'acc_1', modes: ['RBL Credit Card'] }] }), '');
     const src = { accounts: [{ name: 'A', modes: ['X'] }] }, n = app.normalisePlan(src);
     n.accounts[0].modes.push('Y'); assert.deepEqual(src.accounts[0].modes, ['X']);
+  });
+});
+
+describe('dropdowns: A→Z, and each value in the list its definition says', () => {
+  const sorted = list => list.every((v, i) => !i || list[i - 1].localeCompare(v, 'en', { sensitivity: 'base', numeric: true }) <= 0);
+  const MASTER = { income: [], savings: [], fixed: [{ paymentMode: 'Zeta Pay', accountUsed: 'Zed Bank' }], semifixed: [], variable: [{ paymentMode: 'RBL Credit Card' }], unexpected: [], lending: [], nextmonth: [] };
+  test('Payment Mode lists only how you paid (A→Z); a specific card is not a payment mode by default', () => {
+    const app = loadApp();
+    const M = [...app.__get('DEFAULT_PAYMENT_MODES')];
+    assert.equal(sorted(M), true);
+    assert.deepEqual(M.filter(m => /\b(hdfc|icici|sbi|axis|kotak|idfc|yes bank|indusind|rbl)\b|american express/i.test(m)), []);
+    assert.ok(M.includes('Credit Card') && M.includes('Debit Card') && M.includes('UPI - PhonePe'));
+    assert.deepEqual(M.filter(m => !app.isGenericMode(m)), []);                       // every default is a method
+  });
+  test('Account Used lists banks and credit cards (A→Z); debit cards are the bank itself', () => {
+    const app = loadApp();
+    const cards = [...app.__get('DEFAULT_CREDIT_CARDS')], banks = [...app.__get('DEFAULT_ACCOUNTS')];
+    assert.equal(sorted(cards), true);
+    assert.deepEqual(cards.filter(c => app.isGenericMode(c)), []);                     // each names a specific card
+    assert.deepEqual([...cards, ...banks].filter(x => /debit card/i.test(x)), []);
+  });
+  test('built dropdowns are A→Z and keep values you already used; cards only where you spend', () => {
+    const app = loadApp();
+    app.buildSchemasFromData(MASTER);
+    const S = app.__get('SCHEMAS'), opts = (sec, key) => [...S[sec].find(c => c.key === key).opts];
+    for (const sec of ['income', 'savings', 'fixed', 'semifixed', 'variable', 'unexpected', 'lending', 'nextmonth'])
+      for (const c of S[sec].filter(c => c.type === 'select'))          // every dropdown, incl. Status, Type, Apply To
+        assert.equal(sorted([...c.opts]), true, `${sec}.${c.key}`);
+    assert.ok(opts('fixed', 'paymentMode').includes('Zeta Pay'));                     // your own value kept
+    assert.ok(opts('variable', 'paymentMode').includes('RBL Credit Card'));           // used before: still offered, nothing lost
+    assert.ok(!opts('fixed', 'paymentMode').includes('HDFC Credit Card'));
+    for (const sec of ['fixed', 'semifixed', 'variable', 'unexpected', 'nextmonth']) assert.ok(opts(sec, 'accountUsed').includes('RBL Credit Card'), sec);
+    assert.ok(opts('fixed', 'accountUsed').includes('Zed Bank'));
+    assert.ok(!opts('income', 'accountReceived').includes('RBL Credit Card'));        // salary doesn't land on a credit card
+    assert.ok(!opts('savings', 'accountUsed').includes('RBL Credit Card'));
+    assert.deepEqual([...S.fixed.find(c => c.key === 'status').opts], ['Delayed', 'Paid', 'Pending']);   // status A→Z too
+  });
+  test('Account Type: A→Z with Other last; account dropdowns group your accounts first', () => {
+    const app = loadApp();
+    assert.deepEqual([...app.__get('ACCOUNT_KINDS')], ['Bank account', 'Cash / wallet', 'Credit card', 'Other']);
+    app.__set('plan', { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [{ name: 'SBI' }, { name: 'Axis CC' }] });
+    app.__set('data', {});
+    const html = app.selectOptions({ key: 'accountUsed', opts: ['HDFC Bank', 'Canara Bank'] }, '');
+    assert.equal(html, '<option value="">—</option><optgroup label="Your accounts"><option value="Axis CC">Axis CC</option><option value="SBI">SBI</option></optgroup>'
+      + '<optgroup label="Other banks &amp; cards"><option value="Canara Bank">Canara Bank</option><option value="HDFC Bank">HDFC Bank</option></optgroup>');
+    assert.equal(app.selectOptions({ key: 'paymentMode', opts: ['Cash', 'UPI'] }, 'UPI'), '<option value="">—</option><option value="Cash">Cash</option><option value="UPI" selected>UPI</option>');
   });
 });

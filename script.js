@@ -62,7 +62,7 @@ const CANONICAL_SCHEMAS = {
     { key:'accountReceived', label:'Account Received',   type:'select', opts:[] },
     { key:'dateReceived',    label:'Date Received',      type:'date' },
     { key:'amount',          label:'Amount (₹)',         type:'number' },
-    { key:'status',          label:'Status',             type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',          label:'Status',             type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'month',           label:'Month',              type:'text' },
     { key:'remarks',         label:'Remarks',            type:'text' },
   ],
@@ -75,7 +75,7 @@ const CANONICAL_SCHEMAS = {
     { key:'date',         label:'Date',            type:'date' },
     { key:'amount',       label:'Amount (₹)',      type:'number' },
     { key:'targetAmount', label:'Target Amount (₹)',type:'number' },
-    { key:'status',       label:'Status',          type:'select', opts:['Saved','Pending','Withdrawn'] },
+    { key:'status',       label:'Status',          type:'select', opts:['Pending','Saved','Withdrawn'] },
     { key:'remarks',      label:'Remarks',         type:'text' },
   ],
   fixed: [
@@ -92,7 +92,7 @@ const CANONICAL_SCHEMAS = {
     { key:'dateEnd',         label:'Date End',            type:'date' },
     { key:'datePaid',        label:'Date Paid',           type:'date' },
     { key:'amount',          label:'Amount (₹)',          type:'number' },
-    { key:'status',          label:'Status',              type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',          label:'Status',              type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'pendingAmount',   label:'Pending Amount (₹)',  type:'number' },
     { key:'interestRate',    label:'Interest Rate',       type:'text' },
     { key:'remarks',         label:'Remarks',             type:'text' },
@@ -110,7 +110,7 @@ const CANONICAL_SCHEMAS = {
     { key:'dateEnd',       label:'Date End',           type:'date' },
     { key:'datePaid',      label:'Date Paid',          type:'date' },
     { key:'amount',        label:'Amount (₹)',         type:'number' },
-    { key:'status',        label:'Status',             type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',        label:'Status',             type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'pendingAmount', label:'Pending Amount (₹)', type:'number' },
     { key:'interestRate',  label:'Interest Rate',      type:'text' },
     { key:'remarks',       label:'Remarks',            type:'text' },
@@ -127,7 +127,7 @@ const CANONICAL_SCHEMAS = {
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
     { key:'month',       label:'Month',         type:'text' },
-    { key:'status',      label:'Status',        type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',      label:'Status',        type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'remarks',     label:'Remarks',       type:'text' },
   ],
   unexpected: [
@@ -142,13 +142,13 @@ const CANONICAL_SCHEMAS = {
     { key:'description', label:'Description',   type:'textarea' },
     { key:'amount',      label:'Amount (₹)',    type:'number' },
     { key:'month',       label:'Month',         type:'text' },
-    { key:'status',      label:'Status',        type:'select', opts:['Paid','Pending','Delayed'] },
+    { key:'status',      label:'Status',        type:'select', opts:['Delayed','Paid','Pending'] },
     { key:'remarks',     label:'Remarks',       type:'text' },
   ],
   lending: [
     { key:'sno',             label:'#',                  type:'sno' },
     { key:'personName',      label:'Person Name',        type:'text' },
-    { key:'type',            label:'Type',               type:'select', opts:['Lent','Borrowed'] },
+    { key:'type',            label:'Type',               type:'select', opts:['Borrowed','Lent'] },
     { key:'mode',            label:'Mode',               type:'select', opts:[] },
     { key:'dateGiven',       label:'Date Given',         type:'date' },
     { key:'dueDate',         label:'Due Date',           type:'date' },
@@ -156,7 +156,7 @@ const CANONICAL_SCHEMAS = {
     { key:'amount',          label:'Amount (₹)',         type:'number' },
     { key:'returned',        label:'Returned (₹)',       type:'number' },
     { key:'balance',         label:'Balance (₹)',        type:'readonly' },
-    { key:'status',          label:'Status',             type:'select', opts:['Fully Paid','Partially Paid','Delayed'] },
+    { key:'status',          label:'Status',             type:'select', opts:['Delayed','Fully Paid','Partially Paid'] },
     { key:'accountUsed',     label:'Account Used',       type:'select', opts:[] },
     { key:'remarks',         label:'Remarks',            type:'text' },
     { key:'contactRelation', label:'Contact / Relation', type:'text' },
@@ -170,8 +170,8 @@ const CANONICAL_SCHEMAS = {
     { key:'accountUsed',   label:'Account Used',  type:'select', opts:[] },
     { key:'description',   label:'Description',   type:'textarea' },
     { key:'amount',        label:'Amount (₹)',    type:'number' },
-    { key:'targetSection', label:'Apply To',      type:'select', opts:['Variable','Unexpected','Fixed','Semi Fixed'] },
-    { key:'status',        label:'Status',        type:'select', opts:['Staged','Migrated'] },
+    { key:'targetSection', label:'Apply To',      type:'select', opts:['Fixed','Semi Fixed','Unexpected','Variable'] },
+    { key:'status',        label:'Status',        type:'select', opts:['Migrated','Staged'] },
     { key:'remarks',       label:'Remarks',       type:'text' },
   ],
 };
@@ -186,36 +186,28 @@ const NEXTMONTH_TARGET_MAP = {
 
 // Default dropdown options merged into every paymentMode / accountUsed select across the app.
 // User-entered values from data are merged in too (they appear first in the dropdown).
+// Payment Mode = HOW you paid. Methods only: a specific card (e.g. "RBL Credit Card") is an
+// account — it is listed under Account Used (DEFAULT_CREDIT_CARDS). A debit card spends from its
+// bank account, so the account is the bank (e.g. "SBI") and the mode is "Debit Card".
+// Values already saved in a table stay in that table's list, and a row always shows its own
+// saved value (even one no longer offered), so no saved entry loses its value.
 const DEFAULT_PAYMENT_MODES = [
-  'Cash',
-  'UPI',
-  'UPI - Google Pay',
-  'UPI - PhonePe',
-  'UPI - Paytm',
-  'UPI - BHIM',
-  'HDFC Credit Card',
-  'ICICI Credit Card',
-  'SBI Credit Card',
-  'Axis Credit Card',
-  'Kotak Credit Card',
-  'IDFC Credit Card',
-  'Yes Bank Credit Card',
-  'IndusInd Credit Card',
-  'RBL Credit Card',
-  'American Express',
-  'HDFC Debit Card',
-  'ICICI Debit Card',
-  'SBI Debit Card',
-  'Axis Debit Card',
-  'Kotak Debit Card',
-  'Net Banking',
-  'NEFT',
-  'IMPS',
-  'RTGS',
-  'Cheque',
-  'Demand Draft',
   'Auto Debit',
+  'Cash',
+  'Cheque',
+  'Credit Card',
+  'Debit Card',
+  'Demand Draft',
   'EMI',
+  'IMPS',
+  'NEFT',
+  'Net Banking',
+  'RTGS',
+  'UPI',
+  'UPI - BHIM',
+  'UPI - Google Pay',
+  'UPI - Paytm',
+  'UPI - PhonePe',
 ];
 
 const DEFAULT_ACCOUNTS = [
@@ -241,6 +233,22 @@ const DEFAULT_ACCOUNTS = [
   'Standard Chartered',
   'Citibank',
 ];
+
+// Account Used = WHICH account paid: your banks, plus credit cards (each card is its own account)
+const DEFAULT_CREDIT_CARDS = [
+  'American Express',
+  'Axis Credit Card',
+  'HDFC Credit Card',
+  'ICICI Credit Card',
+  'IDFC Credit Card',
+  'IndusInd Credit Card',
+  'Kotak Credit Card',
+  'RBL Credit Card',
+  'SBI Credit Card',
+  'Yes Bank Credit Card',
+];
+// Every dynamic dropdown is shown A→Z (case-insensitive; "UPI - BHIM" after "UPI")
+function alphaSort(list) { return [...list].sort((a, b) => String(a).localeCompare(String(b), 'en', { sensitivity: 'base', numeric: true })); }
 
 // Field-key → default options list. Applied across all sections during schema hydration.
 const FIELD_DEFAULTS = {
@@ -309,6 +317,7 @@ function hydrateIcons(root = document) {
 // Uses canonical schemas as the structural backbone.
 // Hydrates select options (except status) from actual master.json data values.
 // This means schemas are ALWAYS correct even when sections are empty.
+const SPENDING_SECTIONS = ['fixed', 'semifixed', 'variable', 'unexpected', 'nextmonth'];
 function buildSchemasFromData(masterObj) {
   const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
 
@@ -322,15 +331,17 @@ function buildSchemasFromData(masterObj) {
     // Hydrate dynamic select options from data (skip fixed-opts columns: status, lending type, nextmonth's targetSection)
     schema.forEach(col => {
       if (col.type !== 'select') return;
-      if (col.key === 'status' || col.key === 'type' || col.key === 'targetSection') return;
+      if (col.key === 'status' || col.key === 'type' || col.key === 'targetSection') { col.opts = alphaSort(col.opts || []); return; }   // every dropdown A→Z
 
       // Start with values already used in this section's rows (user's most-used appear first)
       const userVals = rows.length > 0
         ? [...new Set(rows.map(r => r[col.key]).filter(v => v && v !== ''))]
         : [];
       // Merge in hardcoded defaults for known fields (paymentMode, accountUsed, etc.)
-      const defaults = FIELD_DEFAULTS[col.key] || [];
-      const merged   = [...new Set([...userVals, ...defaults])];
+      // expenses can be paid by credit card; income, savings and lending use bank accounts
+      const defaults = col.key === 'accountUsed' && SPENDING_SECTIONS.includes(section)
+        ? [...DEFAULT_ACCOUNTS, ...DEFAULT_CREDIT_CARDS] : (FIELD_DEFAULTS[col.key] || []);
+      const merged   = alphaSort([...new Set([...userVals, ...defaults])]);
       if (merged.length > 0) col.opts = merged;
     });
 
@@ -352,7 +363,7 @@ function buildSchemasFromData(masterObj) {
           if (altKey && r[altKey])  values.add(r[altKey]);
         });
       });
-      if (values.size > 0) col.opts = [...values];
+      if (values.size > 0) col.opts = alphaSort([...values]);
     });
   }
 
@@ -2124,8 +2135,8 @@ function selectOptions(col, current) {
     const a = accountResolver()(o);
     return !a ? o : a.archived ? `${o} (archived)` : accountKey(a.name) !== accountKey(o) ? `${o} (now ${a.name})` : o;
   };
-  return `<option value="">—</option>` + [...extra, ...opts]
-    .map(o => `<option value="${escAttr(o)}"${o === cur ? ' selected' : ''}>${escHtml(label(o))}</option>`).join('');
+  const optHtml = o => `<option value="${escAttr(o)}"${o === cur ? ' selected' : ''}>${escHtml(label(o))}</option>`;
+  return `<option value="">—</option>` + extra.map(optHtml).join('') + optionsHtml(col, opts, optHtml);
 }
 function statusSlug(s) { return (s||'empty').toString().toLowerCase().replace(/[^a-z0-9]+/g,'-'); }
 function isMobileView() { return window.matchMedia('(max-width: 767px)').matches; }
@@ -2629,7 +2640,7 @@ function showAddRow(key, title) {
         let preset = '';
         if (key === 'nextmonth' && col.key === 'status')        preset = 'Staged';
         if (key === 'nextmonth' && col.key === 'targetSection') preset = 'Variable';
-        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${colOpts(col).map(o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
+        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${optionsHtml(col, colOpts(col), o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`)}</select>`;
       }
       else if (col.type==='date')     input = `<input type="date" class="form-input" name="${col.key}">`;
       else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off"${req}>`;
@@ -2909,7 +2920,7 @@ async function savePlanNow(next, base) {
 // bill paid from SBI Savings): it is listed separately and NOT added to any account's spending,
 // so card purchases are not counted twice. Nothing is stored: totals are derived from the rows
 // every time, so edits, account changes and deletes are reflected immediately.
-const ACCOUNT_KINDS = ['Credit card', 'Bank account', 'Cash / wallet', 'Other'];
+const ACCOUNT_KINDS = ['Bank account', 'Cash / wallet', 'Credit card', 'Other'];   // A→Z, Other last
 function accountKey(v) { return String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase(); }
 // Your account list may rename and archive accounts without touching any month file: a renamed
 // account keeps its earlier names in `aliases`, so rows saved under an old name still count
@@ -2976,7 +2987,18 @@ function buildAccountOptionList(extra) {
   const addUnlisted = n => { if (!resolve(n)) add(n); };
   [...EXPENSE_SECTIONS, 'nextmonth'].forEach(k => (data[k] || []).forEach(r => { addUnlisted(accountUsedOf(r)); addUnlisted(r.transferTo); }));
   extra.forEach(addUnlisted);
-  return out;
+  const mine = new Set(list.filter(a => !a.archived).map(a => accountKey(a.name)));
+  // your accounts A→Z, then the rest A→Z (by name, not position: two names may share a key)
+  return [...alphaSort(out.filter(v => mine.has(accountKey(v)))), ...alphaSort(out.filter(v => !mine.has(accountKey(v))))];
+}
+// <option>s for a dropdown; account dropdowns put your accounts in their own group first
+function optionsHtml(col, opts, optHtml) {
+  if (!ACCOUNT_FIELDS.includes(col.key)) return opts.map(optHtml).join('');
+  const mine = new Set((plan.accounts || []).filter(a => !a.archived).map(a => accountKey(a.name)));
+  const own = opts.filter(o => mine.has(accountKey(o))), rest = opts.filter(o => !mine.has(accountKey(o)));
+  if (!own.length) return opts.map(optHtml).join('');
+  return `<optgroup label="Your accounts">${own.map(optHtml).join('')}</optgroup>`
+    + (rest.length ? `<optgroup label="Other banks &amp; cards">${rest.map(optHtml).join('')}</optgroup>` : '');
 }
 function colOpts(col) {
   return ACCOUNT_FIELDS.includes(col.key) ? accountOptionList(col.opts || []) : (col.opts || []);
@@ -3503,7 +3525,7 @@ function openAccountsModal() {
     ${modes.length && accountsDraft.length ? `<p class="form-hint">Some entries have no Account Used, but their Payment Mode names a card or bank. Link a mode to count those entries — in every month — for that account. Only links you choose here are used; generic methods like UPI, Cash or NEFT are never linked. Unlinking is instant and changes no file. Accounts added just now can be linked after you save them.</p>
     <div id="modeLinks">${modes.map(m => { const cur = links.get(accountKey(m.mode)); return `<div class="mode-link-row" data-mode="${escAttr(m.mode)}">
         <span class="mode-link-name"><strong>${escHtml(m.mode)}</strong><span class="td-note">${m.count ? `${m.count} ${m.count === 1 ? 'entry' : 'entries'} this month · ${fmt(m.paidP / 100)} paid${m.openP ? ` · ${fmt(m.openP / 100)} to pay` : ''}` : 'no unassigned entries this month'}</span></span>
-        <select class="form-select" aria-label="${escAttr('Account for ' + m.mode)}"><option value="">Not linked</option>${accountsDraft.map(a => `<option value="${escAttr(a.id)}"${cur && cur.id === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</select>
+        <select class="form-select" aria-label="${escAttr('Account for ' + m.mode)}"><option value="">Not linked</option>${[...accountsDraft].sort((x, y) => x.name.localeCompare(y.name, 'en', { sensitivity: 'base', numeric: true })).map(a => `<option value="${escAttr(a.id)}"${cur && cur.id === a.id ? ' selected' : ''}>${escHtml(a.name)}</option>`).join('')}</select>
       </div>`; }).join('')}</div>`
       : `<p class="form-hint">${accountsDraft.length ? 'No Payment Mode on this month’s unassigned entries names a specific card or bank.' : 'Save your accounts first; then card names used as Payment Mode can be linked here.'}</p>`}
     <p class="form-error" id="accountsError" role="alert"></p>`;
@@ -3604,7 +3626,7 @@ function syncInputValues(formId) {
 }
 function openBudgetModal() {
   planEditGen = planGen;
-  const cats = [...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))].sort();
+  const cats = alphaSort([...new Set(EXPENSE_SECTIONS.flatMap(k => (data[k] || []).map(r => String(r.category ?? '').trim()).filter(Boolean)))]);
   const catRows = (plan.budgets.categories.length ? plan.budgets.categories : [{ name: '', limit: '' }]);
   document.getElementById('budgetForm').innerHTML = `
     <p class="form-hint">Leave a limit empty for no budget. Amounts are compared with what you <strong>paid</strong> this month.</p>
