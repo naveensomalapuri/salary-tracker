@@ -266,10 +266,12 @@ test('SYNC-13 April changed on another device between the sync\'s read and write
   await addNext(page, app, 'Late bill', '450');
   let armed = true;
   // the first April upload attempt finds April changed (the other device saved it just before)
-  page.on('request', () => {});
   const origLog = drive.log.push.bind(drive.log);
   drive.log.push = entry => {
-    if (armed && entry.kind === 'download' && entry.name === APR) { armed = false; setTimeout(() => drive.touch(APR, o => o.variable.push({ _id: 'p1', source: 'Phone entry', amount: '42', status: 'Paid' })), 0); }
+    // synchronously, before this download is answered: the sync's version (read just before) is
+    // now older than April → its version check must refuse the write and re-read. (A save landing
+    // AFTER that check and before the write is the residual Drive race — see the design doc.)
+    if (armed && entry.kind === 'download' && entry.name === APR) { armed = false; drive.touch(APR, o => o.variable.push({ _id: 'p1', source: 'Phone entry', amount: '42', status: 'Paid' })); }
     return origLog(entry);
   };
   await save(page);
