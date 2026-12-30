@@ -20,7 +20,9 @@ function fakeElement() {
   return el;
 }
 
-export function loadApp({ now } = {}) {
+// `source`: another version's script.js (e.g. the frozen live version in tests/fixtures) — to test
+// that files written by one version are read correctly by the other.
+export function loadApp({ now, source } = {}) {
   const store = new Map();
   const elements = new Map();
   const toasts = [];
@@ -46,7 +48,7 @@ export function loadApp({ now } = {}) {
   };
   context.globalThis = context;
   vm.createContext(context);
-  vm.runInContext(SOURCE, context, { filename: 'script.js' });
+  vm.runInContext(source ?? SOURCE, context, { filename: 'script.js' });
   // `let` bindings are not context properties — expose accessors for the ones tests need
   vm.runInContext(`
     globalThis.__get = name => eval(name);

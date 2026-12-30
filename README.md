@@ -53,7 +53,7 @@ Drive Folder/
 | **Income** | Salary and other income sources |
 | **Savings** | Money set aside, with optional target amounts |
 | **Fixed Expenses** | EMIs, loans, insurance (monthly fixed amounts) |
-| **Bills & Utilities** | Rent, recharges, bills (mostly fixed) — called *Semi Fixed* before December 2026; older files that say "Semi Fixed" still work |
+| **Bills & Utilities** | Rent, recharges, bills (mostly fixed) — called *Semi Fixed* before December 2026. Only the name on screen changed: files still store this table as `semifixed`, and an Apply To of "Semi Fixed", so every app version reads them the same way |
 | **Variable Expenses** | Weekly market, fuel, daily expenses |
 | **Unexpected** | Medical, repairs, surprise costs |
 | **Carry to Next Month** | Expenses to carry into next month (Variable / Unexpected / Fixed / Bills & Utilities) |

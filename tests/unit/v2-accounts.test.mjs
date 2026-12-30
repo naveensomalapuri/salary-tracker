@@ -317,7 +317,7 @@ describe('dropdowns: A→Z, and each value in the list its definition says', () 
     const S = app.__get('SCHEMAS'), opts = (sec, key) => [...S[sec].find(c => c.key === key).opts];
     for (const sec of ['income', 'savings', 'fixed', 'semifixed', 'variable', 'unexpected', 'lending', 'nextmonth'])
       for (const c of S[sec].filter(c => c.type === 'select'))          // every dropdown, incl. Status, Type, Apply To
-        assert.equal(sorted([...c.opts]), true, `${sec}.${c.key}`);
+        assert.equal(sorted([...c.opts].map(o => c.key === 'targetSection' ? app.targetLabel(o) : o)), true, `${sec}.${c.key}`);   // as shown on screen
     assert.ok(opts('fixed', 'paymentMode').includes('Zeta Pay'));                     // your own value kept
     assert.ok(opts('variable', 'paymentMode').includes('RBL Credit Card'));           // used before: still offered, nothing lost
     assert.ok(!opts('fixed', 'paymentMode').includes('HDFC Credit Card'));

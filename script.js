@@ -170,20 +170,26 @@ const CANONICAL_SCHEMAS = {
     { key:'accountUsed',   label:'Account Used',  type:'select', opts:[] },
     { key:'description',   label:'Description',   type:'textarea' },
     { key:'amount',        label:'Amount (₹)',    type:'number' },
-    { key:'targetSection', label:'Apply To',      type:'select', opts:['Bills & Utilities','Fixed','Unexpected','Variable'] },
+    { key:'targetSection', label:'Apply To',      type:'select', opts:['Fixed','Semi Fixed','Unexpected','Variable'] },
     { key:'status',        label:'Status',        type:'select', opts:['Migrated','Staged'] },
     { key:'remarks',       label:'Remarks',       type:'text' },
   ],
 };
 
-// Maps the user-facing "Apply To" label on a nextmonth row to the canonical section key
+// Maps a nextmonth row's stored "Apply To" value to the canonical section key.
+// "Semi Fixed" stays the STORED value (every app version reads it); the screen shows it as
+// "Bills & Utilities" (targetLabel). The new name is still understood if a file holds it.
 const NEXTMONTH_TARGET_MAP = {
   'Variable':   'variable',
   'Unexpected': 'unexpected',
   'Fixed':      'fixed',
+  'Semi Fixed': 'semifixed',
   'Bills & Utilities': 'semifixed',
-  'Semi Fixed': 'semifixed',   // the name before Dec 2026 — still read from older files
 };
+// What an "Apply To" value is called on screen (the stored value is unchanged)
+function targetLabel(v) {
+  return sameText(v, 'Semi Fixed') || sameText(v, 'Bills & Utilities') ? 'Bills & Utilities' : v;
+}
 
 // Default dropdown options merged into every paymentMode / accountUsed select across the app.
 // User-entered values from data are merged in too (they appear first in the dropdown).
@@ -332,7 +338,8 @@ function buildSchemasFromData(masterObj) {
     // Hydrate dynamic select options from data (skip fixed-opts columns: status, lending type, nextmonth's targetSection)
     schema.forEach(col => {
       if (col.type !== 'select') return;
-      if (col.key === 'status' || col.key === 'type' || col.key === 'targetSection') { col.opts = alphaSort(col.opts || []); return; }   // every dropdown A→Z
+      if (col.key === 'targetSection') { col.opts = [...(col.opts || [])].sort((a, b) => targetLabel(a).localeCompare(targetLabel(b), 'en', { sensitivity: 'base', numeric: true })); return; }   // A→Z as shown
+      if (col.key === 'status' || col.key === 'type') { col.opts = alphaSort(col.opts || []); return; }   // every dropdown A→Z
 
       // Start with values already used in this section's rows (user's most-used appear first)
       const userVals = rows.length > 0
@@ -835,6 +842,14 @@ function stableRowHash(parts) {
 function nextmonthTargetKey(src) {
   return NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
 }
+// Carried rows whose Apply To isn't one the app knows (typed into a file by hand, or from a newer
+// version) still go to Variable — but never silently: the message names them.
+function unknownTargetNote(rows) {
+  const odd = rows.filter(r => String(r.targetSection ?? '').trim() !== '' && !Object.keys(NEXTMONTH_TARGET_MAP).some(k => sameText(k, r.targetSection)));
+  if (!odd.length) return '';
+  const one = odd.length === 1, vals = [...new Set(odd.map(r => `"${String(r.targetSection).trim()}"`))];
+  return ` ${odd.map(r => `"${r.source || 'an entry'}"`).join(', ')} had an Apply To the app doesn't recognise (${vals.join(', ')}), so ${one ? 'it was' : 'they were'} added to Variable — move ${one ? 'it' : 'them'} if that's wrong.`;
+}
 // The row a staged Next Month entry becomes in the next month (status Pending — it is not paid yet).
 // One builder for both ways an entry moves: opening the next month, and saving this one.
 function carriedRowFrom(src, targetKey, fromLabel, targetMonthIdx) {
@@ -887,6 +902,7 @@ async function migrateFromPreviousMonth(prev) {
     // could not be marked Migrated (CERT-DRIVE-3).
     const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
     let alreadyReceived = 0;
+    const carriedSrc = [];
     staged.forEach(src => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
       const targetKey = nextmonthTargetKey(src);
@@ -902,8 +918,10 @@ async function migrateFromPreviousMonth(prev) {
 
       const row = carriedRowFrom(src, targetKey, prevLabel, currentMonth.month);
       data[targetKey].push(row);
+      carriedSrc.push(src);
       migrated++;
     });
+    const oddNote = unknownTargetNote(carriedSrc);
 
     // The user already has unsaved edits: auto-saving would upload them without being
     // asked (and could resurrect edits they're about to discard). Show the carried rows as
@@ -921,7 +939,7 @@ async function migrateFromPreviousMonth(prev) {
       pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
-        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep.` + receivedNote, 'info', receivedNote ? 8000 : 3500);
+        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep.` + receivedNote + oddNote, 'info', receivedNote || oddNote ? 10000 : 3500);
       }
       return;
     }
@@ -941,7 +959,7 @@ async function migrateFromPreviousMonth(prev) {
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
       showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved` +
-        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`) + receivedNote, sourceMarked ? 'success' : 'info', receivedNote ? 8000 : 3500);
+        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`) + receivedNote + oddNote, sourceMarked && !oddNote ? 'success' : 'info', receivedNote || oddNote ? 10000 : 3500);
     }
   } catch (e) {
     console.error('Migration error:', e);
@@ -1083,9 +1101,10 @@ function monthDataFrom(obj) {
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
       _id: uniqueId((typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now())),
       ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {}),
-      // "Semi Fixed" was renamed "Bills & Utilities": an older "Apply To" value shows (and is saved
-      // next time) under the new name. Ids above were taken from the row as stored, so they don't change.
-      ...(k === 'nextmonth' && sameText(row.targetSection, 'Semi Fixed') ? { targetSection: 'Bills & Utilities' } : {})
+      // "Apply To" is stored as "Semi Fixed" (what every app version reads) and only SHOWN as
+      // "Bills & Utilities"; a file holding the new name is read back to the stored one. Ids above
+      // were taken from the row as stored, so they don't change.
+      ...(k === 'nextmonth' && sameText(row.targetSection, 'Bills & Utilities') ? { targetSection: 'Semi Fixed' } : {})
     }));
   });
   return out;
@@ -1316,7 +1335,10 @@ async function syncNextMonthOnce(src) {
   if (confirmed.size !== staged.length) return { state: 'pending', why: `${monthLabel(target)} could not be confirmed` };
   const synced = new Map(staged.map(r => [String(r._id), syncedContent(r)]));
   const mark = await markSourceMigrated(src, sRead, confirmed, synced);
-  return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark, synced };
+  // all synced rows, not only the ones added just now: after an unclear create they were added
+  // by the attempt whose answer was lost, and must still be named
+  const odd = unknownTargetNote(staged);
+  return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark, synced, odd };
 }
 // What of a staged row reaches the next month — to notice a row edited while it was being synced
 function syncedContent(r) {
@@ -1381,18 +1403,18 @@ async function syncAndReport(src, fromSave) {
   const extra = k ? ` (${k} had been received there before and ${k === 1 ? 'was' : 'were'} not added again — only if you deleted ${k === 1 ? 'it' : 'them'} there on purpose and want ${k === 1 ? 'it' : 'them'} back, add ${k === 1 ? 'it' : 'them'} there by hand)` : '';
   if (edited.length) {
     setStatus('done', '');
-    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but ${edited.map(x => `"${x}"`).join(', ')} ${edited.length === 1 ? 'was' : 'were'} changed (here or on another device) while being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.`, 'error', 15000, true);
+    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but ${edited.map(x => `"${x}"`).join(', ')} ${edited.length === 1 ? 'was' : 'were'} changed (here or on another device) while being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.${r.odd}`, 'error', 15000, true);
     if (src.seq === loadSeq) { markDirty(); switchTab(currentTab); }
     return r;
   }
   const made = r.created ? ` (its file was created)` : '';
   if (r.state === 'source') {
     setStatus('done', '');
-    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}${made}${extra}. ${me} changed elsewhere, so they still show Staged here — the next sync marks them Migrated without adding them twice.`, 'info', 9000);
+    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}${made}${extra}. ${me} changed elsewhere, so they still show Staged here — the next sync marks them Migrated without adding them twice.${r.odd}`, 'info', 9000);
     return r;
   }
   setStatus('done', '');
-  showToast(`${lead}${n} Next Month ${entries} synced to ${tMonth}${made}${extra}.`, 'success', 6000);
+  showToast(`${lead}${n} Next Month ${entries} synced to ${tMonth}${made}${extra}.${r.odd}`, r.odd ? 'info' : 'success', r.odd ? 12000 : 6000);
   return r;
 }
 // "Sync now" (Next Month tab): unsaved edits are saved first — only saved entries are synced
@@ -1865,6 +1887,7 @@ function exportExcel() {
           if (c.type === 'sno') return i+1;
           if (c.key === 'balance') return lendBalance(row);
           if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : round2(row[c.key]);
+          if (c.key === 'targetSection') return targetLabel(row[c.key]) || '';
           return fieldValue(row, c.key) || '';
         }))
       ]), schema.findIndex(c => c.type === 'sno')), sheetNames[key]);
@@ -2490,6 +2513,7 @@ function selectOptions(col, current) {
   const cur  = String(current ?? '');
   const extra = cur !== '' && !opts.includes(cur) ? [cur] : [];
   const label = o => {
+    if (col.key === 'targetSection') return targetLabel(o);
     if (o !== cur || !ACCOUNT_FIELDS.includes(col.key)) return o;
     const a = accountResolver()(o);
     return !a ? o : a.archived ? `${o} (archived)` : accountKey(a.name) !== accountKey(o) ? `${o} (now ${a.name})` : o;
@@ -2520,6 +2544,7 @@ function rowMatchesFilter(row, tokens, schema) {
     const v = row[col.key];
     if (v === undefined || v === null || v === '') return;
     parts.push(String(v));
+    if (col.key === 'targetSection') parts.push(targetLabel(v));   // found by the name shown too
     if (col.type === 'number' || col.type === 'readonly') {
       const n = toNum(v);
       if (Number.isFinite(n)) parts.push(fmt(n), round2(n).toFixed(2));
@@ -2707,7 +2732,7 @@ function renderSheetCards(c, key, title, rows, schema) {
   const cards = rows.map((row, i) => {
     const id      = row._id;
     const primary = row[primaryK] || '—';
-    const metaTxt  = row[metaK] || '\u00A0';
+    const metaTxt  = (metaK === 'targetSection' ? targetLabel(row[metaK]) : row[metaK]) || '\u00A0';
     const status   = row.status || '';
     const slug     = statusSlug(status);
     const amountTxt = (row.amount !== undefined && row.amount !== '')
@@ -2828,7 +2853,7 @@ function updateCell(key, rowId, field, value, el) {
     }
     if (field === metaK) {
       const m = card.querySelector('.row-card-meta');
-      if (m) m.textContent = value || '\u00A0';
+      if (m) m.textContent = (field === 'targetSection' ? targetLabel(value) : value) || '\u00A0';
     }
     if (field === DATE_FIELD[key] || field === PAYMENT_FIELD[key] || field === ACCOUNT_FIELD[key]) {
       const d = card.querySelector('.row-card-details');
@@ -3000,7 +3025,7 @@ function showAddRow(key, title) {
         let preset = '';
         if (key === 'nextmonth' && col.key === 'status')        preset = 'Staged';
         if (key === 'nextmonth' && col.key === 'targetSection') preset = 'Variable';
-        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${optionsHtml(col, colOpts(col), o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`)}</select>`;
+        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${optionsHtml(col, colOpts(col), o=>`<option value="${escAttr(o)}"${o===preset?' selected':''}>${escHtml(col.key === 'targetSection' ? targetLabel(o) : o)}</option>`)}</select>`;
       }
       else if (col.type==='date')     input = `<input type="date" class="form-input" name="${col.key}">`;
       else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off"${req}>`;
