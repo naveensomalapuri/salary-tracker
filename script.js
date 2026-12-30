@@ -1415,8 +1415,14 @@ function nextSyncBannerHtml() {
 // Returns { kept, meta } — meta is the Drive version that was merged. Changes nothing if the month
 // was switched while reading (the caller checks isStale).
 async function keepCarriedFromDrive(fileId, name, seq = loadSeq) {
-  const { meta, obj: remote } = await readMonthFile(fileId, name);
+  // version first, then content; a network failure throws (the caller saves nothing)
+  const meta = await driveGetFileMeta(fileId, name);
+  const text = await driveDownloadText(fileId, name);
   if (isStale(seq) || fileId !== currentFileId) return { kept: 0, meta };
+  // a damaged Drive copy holds no usable entries — replacing it with this tab's copy repairs it (as before)
+  let remote;
+  try { remote = JSON.parse(text); } catch (_) { return { kept: 0, meta, damaged: true }; }
+  if (masterShapeError(remote)) return { kept: 0, meta, damaged: true };
   const local = receivedIdsOf({ _carriedSourceIds: monthExtras._carriedSourceIds, ...data });
   loadedCarriedIds.forEach(id => local.add(id));                // deleted here since loading → stays deleted
   const taken = new Set(DATA_SECTIONS.flatMap(k => (data[k] || []).map(r => r._id)));
@@ -1501,6 +1507,7 @@ async function saveToGDrive() {
         }
         if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
         const kept = merged.kept;
+        if (merged.damaged) showToast('The Drive copy of this month is damaged (not valid month data). Saving replaces it with what you see here; an older copy stays under File → Manage versions in Drive.', 'info', 10000);
         if (kept) showToast(`${kept} Next Month ${kept === 1 ? 'entry' : 'entries'} synced into this month from another device ${kept === 1 ? 'was' : 'were'} added here, so ${kept === 1 ? 'it is' : 'they are'} not lost.`, 'info', 9000);
         const ok = await showConfirmModal(
           'File changed on Drive',

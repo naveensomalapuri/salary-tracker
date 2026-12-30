@@ -362,3 +362,15 @@ describe('SYNC second review fixes', () => {
   });
 });
 
+describe('SYNC third review note', () => {
+  test('SYNC-U22 a damaged Drive copy does not block saving: nothing to keep, flagged as damaged', async () => {
+    const app = loadApp(); const d = fakeDrive(app);
+    const id = d.put(JAN, { variable: 'garbage' });
+    app.__set('currentFileId', id);
+    app.loadDataFromObject(month());
+    const r = await app.keepCarriedFromDrive(id, JAN);
+    assert.equal(r.kept, 0); assert.equal(r.damaged, true);
+    assert.equal(app.__get('data').variable.length, 0);
+  });
+});
+
