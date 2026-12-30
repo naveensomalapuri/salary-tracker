@@ -1460,3 +1460,9 @@ body.modal-open #sessionBar:not([hidden]) {   /* only the reconnect bar (re-revi
   .acct-entry { align-items:flex-start; }
   .acct-entry-side { flex-direction:column; align-items:flex-end; gap:2px; }
 }
+
+/* Next Month → next month sync status (Next Month tab and dashboard) */
+.next-sync { display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; margin-bottom:var(--sp-4); padding:var(--sp-3) var(--sp-4); border:1px solid var(--border); border-radius:var(--radius, 10px); font-size:var(--fs-sm); color:var(--text); }
+.next-sync > span { flex:1 1 14rem; }
+.next-sync.is-alert { border-color:var(--danger); color:var(--danger); }
+.panel-foot .next-sync { margin-bottom:0; }

@@ -452,7 +452,7 @@ describe('F-26 / F-36 next month', () => {
     const el = { innerHTML: '' }; app.renderDashboard(el);
     const h = stripSvg(el.innerHTML);
     assert.match(h, /Total Amount<\/div><div class="mini-value[^"]*">₹1,234\.51/);
-    assert.match(h, /move to January when you open it/);
+    assert.match(h, /2 Staged entries go to January 2027 automatically when you save this month/);   // Dec 2026 → Jan 2027
     assert.equal(totals(app.__get('data')).net, 0);
   });
   test('carry-over: staged rows go to their target section as Pending, amount verbatim', async () => {
