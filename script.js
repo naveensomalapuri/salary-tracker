@@ -731,6 +731,9 @@ async function loadOrCreateMonth(seq) {
   const name = getFileName();
   showToast('Looking for '+name+'...','info');
   try {
+    // a sync from this tab may be writing this month right now — read it after that write
+    await nextSyncIdle();
+    if (isStale(seq)) return false;
     while (creatingFiles.has(name)) {
       await creatingFiles.get(name).catch(() => {});
       if (isStale(seq)) return false;
@@ -758,8 +761,6 @@ async function loadOrCreateMonth(seq) {
     // "Next Month" carry-over — only when this month's file is actually loaded,
     // otherwise carried entries would go into empty data
     if (ok && !isStale(seq)) {
-      await nextSyncChain;   // a sync from this tab may be writing this month right now — read after it
-      if (isStale(seq)) return false;
       const prev = await loadPreviousMonth(seq);
       if (prev && !isStale(seq)) await migrateFromPreviousMonth(prev);
     }
@@ -1036,9 +1037,14 @@ const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
 function extrasOf(obj) {
   return Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !MONTH_META_KEYS.includes(k) && !DATA_SECTIONS.includes(k) && !UNSAFE_KEYS.includes(k)));
 }
+// Next Month entries the loaded version of this month already held (rows or received ids) — so a
+// carried row deleted here is never brought back from Drive as "new" (files saved before
+// _carriedSourceIds existed only mark carried rows by _carriedFromId)
+let loadedCarriedIds = new Set();
 function loadDataFromObject(obj) {
   data = monthDataFrom(obj);
   monthExtras = extrasOf(obj);
+  loadedCarriedIds = receivedIdsOf(obj);
   const big = oversizedAmountRows(data);
   if (big) showToast(`${plural(big, 'row')} in this month ${big === 1 ? 'has an amount' : 'have amounts'} too large for the app (over ${fmt(MAX_AMOUNT)}) — totals may be off. Check ${big === 1 ? 'it' : 'them'}.`, 'error', 12000, true);
 }
@@ -1151,6 +1157,9 @@ async function uploadCarrySource(c) {
 // A failure at any step leaves the rows Staged; a retry (the next Save, "Sync now", or opening
 // the next month) adds nothing twice. Nothing is ever retried blindly after an unclear failure.
 let nextSyncChain = Promise.resolve();
+let saveSyncGate = Promise.resolve();   // a Save whose sync hasn't started yet (its upload is still running)
+// Resolves when no sync from this tab is running or about to start — opening a month waits for it
+function nextSyncIdle() { return Promise.all([saveSyncGate, nextSyncChain]).then(() => nextSyncChain); }
 let nextSyncBusy = 0;        // > 0 while a sync is writing — leaving the page asks first
 let nextSyncStatus = null;   // { file, state: 'syncing'|'pending'|'conflict'|'done', text } for the open month
 let syncStickyUntil = 0;     // the sticky toast on screen is our own "sync is pending" warning (until then)
@@ -1203,16 +1212,23 @@ async function readMonthFile(id, name) {
 }
 // Write `obj` over the file only if its content is still the version `read` saw. Returns the new
 // version, or null when the file moved on (or its version can't be told) — never a blind write.
-async function writeIfUnchanged(id, name, read, obj) {
+async function writeIfUnchanged(id, name, read, obj, src) {
+  if (src) syncSessionCheck(src);
   if (!(read.rev || read.modified)) return null;
   const now = await driveGetFileMeta(id, name);
   if (fileChangedSince(now, read.rev, read.modified)) return null;
   return driveUploadJson(id, obj, name);
 }
+// Every write of a sync is made by the account that started it — signing out (or into another
+// account) mid-sync stops it before anything else is written
+function syncSessionCheck(src) {
+  if (!signedIn || !accessToken || (src.who && signedInEmail && signedInEmail !== src.who))
+    throw new Error('you signed out or changed Google account during the sync');
+}
 // The next month has no file: create it from master.json WITH the entries in it (one request).
 // Returns the new file, or null when creating failed or is unclear — the caller lists again
 // rather than creating twice.
-async function createMonthWithEntries(target, name, staged, fromLabel) {
+async function createMonthWithEntries(target, name, staged, fromLabel, src) {
   if (creatingFiles.has(name)) { await creatingFiles.get(name).catch(() => {}); return null; }   // this tab is creating it already
   if (!MASTER_FILE_ID) throw new Error('no master.json is set in Settings, so the next month could not be created');
   const master = JSON.parse(await driveDownloadText(MASTER_FILE_ID, 'master.json'));
@@ -1220,7 +1236,9 @@ async function createMonthWithEntries(target, name, staged, fromLabel) {
   if (problem) throw new Error('master.json is not usable: ' + problem);
   const obj = JSON.parse(JSON.stringify(master));
   obj._month = MONTHS[target.month]; obj._year = target.year; obj._created = new Date().toISOString();
+  delete obj._carriedSourceIds;                       // a template has received nothing (e.g. a master copied from a month file)
   mergeStagedInto(obj, staged, fromLabel, target.month);
+  if (src) syncSessionCheck(src);
   const creating = driveCreateJson(name, obj, DEST_FOLDER_ID);
   creatingFiles.set(name, creating);
   try { return await creating; }
@@ -1236,7 +1254,7 @@ async function markSourceMigrated(src, first, ids) {
     let n = 0;
     rows.forEach(r => { if (r && ids.has(String(r._id)) && sameText(r.status, 'Staged')) { r.status = 'Migrated'; n++; } });
     if (!n) return { base: read, meta: null };
-    const meta = await writeIfUnchanged(src.fileId, src.name, read, read.obj);
+    const meta = await writeIfUnchanged(src.fileId, src.name, read, read.obj, src);
     if (meta) return { base: read, meta };
   }
   return null;
@@ -1251,10 +1269,14 @@ async function syncNextMonthOnce(src) {
   let tId = null, created = false, added = [];
   let files = newestFirst(await driveList(monthFileQuery(tName)));
   if (!files.length) {
-    const made = await createMonthWithEntries(target, tName, staged, fromLabel);
+    const made = await createMonthWithEntries(target, tName, staged, fromLabel, src);
     if (made) { tId = made.id; created = true; added = staged.map(r => String(r._id)); }
     else {
-      files = newestFirst(await driveList(monthFileQuery(tName)));   // unclear result: look again, never create twice
+      // unclear result: look again (a new file can take a moment to be listed) — never create blindly
+      for (let i = 0; i < 3 && !files.length; i++) {
+        if (i) await new Promise(res => setTimeout(res, 1500 * i));
+        files = newestFirst(await driveList(monthFileQuery(tName)));
+      }
       if (!files.length) return { state: 'pending', why: `${monthLabel(target)} could not be created` };
     }
   }
@@ -1267,7 +1289,7 @@ async function syncNextMonthOnce(src) {
       const merged = mergeStagedInto(tRead.obj, staged, fromLabel, target.month);
       if (!merged.added.length) { written = true; break; }        // everything is there already
       tRead.obj._saved = new Date().toISOString();
-      if (await writeIfUnchanged(tId, tName, tRead, tRead.obj)) { written = true; added = merged.added; }
+      if (await writeIfUnchanged(tId, tName, tRead, tRead.obj, src)) { written = true; added = merged.added; }
     }
     if (!written) return { state: 'conflict' };
   }
@@ -1276,19 +1298,32 @@ async function syncNextMonthOnce(src) {
   const confirmed = new Set(staged.map(r => String(r._id)).filter(id => have.has(id)));
   if (confirmed.size !== staged.length) return { state: 'pending', why: `${monthLabel(target)} could not be confirmed` };
   const mark = await markSourceMigrated(src, sRead, confirmed);
-  return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark };
+  const synced = new Map(staged.map(r => [String(r._id), syncedContent(r)]));
+  return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark, synced };
+}
+// What of a staged row reaches the next month — to notice a row edited while it was being synced
+function syncedContent(r) {
+  return JSON.stringify(['source', 'amount', 'date', 'category', 'paymentMode', 'description', 'remarks', 'targetSection']
+    .map(k => String(r[k] ?? '')).concat(accountUsedOf(r)));
 }
 // The open tab shows the rows Migrated too — only if what we changed on Drive was exactly the
-// version this tab has (otherwise its next Save asks as usual)
-function applySourceMigrated(src, mark, ids) {
-  if (!mark || src.fileId !== currentFileId || src.seq !== loadSeq) return;
-  if (fileChangedSince(mark.base.meta, currentFileRev, currentFileModified)) return;
-  (data.nextmonth || []).forEach(r => { if (ids.has(String(r._id)) && sameText(r.status, 'Staged')) r.status = 'Migrated'; });
+// version this tab has (otherwise its next Save asks as usual). Returns the rows edited on screen
+// while they were being synced: they ARE in the next month, but with the values that were saved.
+function applySourceMigrated(src, mark, ids, synced) {
+  if (!mark || src.fileId !== currentFileId || src.seq !== loadSeq) return [];
+  if (fileChangedSince(mark.base.meta, currentFileRev, currentFileModified)) return [];
+  const edited = [];
+  (data.nextmonth || []).forEach(r => {
+    if (!ids.has(String(r._id)) || !sameText(r.status, 'Staged')) return;
+    r.status = 'Migrated';
+    if (synced && synced.has(String(r._id)) && synced.get(String(r._id)) !== syncedContent(r)) edited.push(r.source || 'an entry');
+  });
   if (mark.meta) { currentFileModified = mark.meta.modifiedTime || null; currentFileRev = revOf(mark.meta); }
+  return edited;
 }
 // Runs a sync for the open month (one at a time) and tells the user exactly what happened.
-function runNextMonthSync(fromSave) {
-  const src = { month: { ...currentMonth }, fileId: currentFileId, name: getFileName(), seq: loadSeq };
+function syncSourceNow() { return { month: { ...currentMonth }, fileId: currentFileId, name: getFileName(), seq: loadSeq, who: signedInEmail }; }
+function runNextMonthSync(fromSave, src = syncSourceNow()) {
   const run = nextSyncChain.then(() => syncAndReport(src, fromSave));
   nextSyncChain = run.catch(() => {});
   return run;
@@ -1322,9 +1357,16 @@ async function syncAndReport(src, fromSave) {
     syncStickyUntil = stickyUntil;
     return r;
   }
-  applySourceMigrated(src, r.mark, r.confirmed);
+  const edited = applySourceMigrated(src, r.mark, r.confirmed, r.synced);
   const n = r.staged, entries = n === 1 ? 'entry' : 'entries';
-  const extra = r.added < n ? ` (${n - r.added} ${n - r.added === 1 ? 'was' : 'were'} already there and not added again)` : '';
+  const k = n - r.added;
+  const extra = k ? ` (${k} had already been received there earlier and ${k === 1 ? 'was' : 'were'} not added again — add ${k === 1 ? 'it' : 'them'} there directly if needed)` : '';
+  if (edited.length) {
+    setStatus('done', '');
+    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but you changed ${edited.map(x => `"${x}"`).join(', ')} while ${edited.length === 1 ? 'it was' : 'they were'} being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.`, 'error', 15000, true);
+    if (src.seq === loadSeq) { markDirty(); switchTab(currentTab); }
+    return r;
+  }
   const made = r.created ? ` (its file was created)` : '';
   if (r.state === 'source') {
     setStatus('done', '');
@@ -1337,7 +1379,7 @@ async function syncAndReport(src, fromSave) {
 }
 // "Sync now" (Next Month tab): unsaved edits are saved first — only saved entries are synced
 async function syncNextMonthNow() {
-  if (!currentFileId || nextSyncBusy) return;
+  if (!currentFileId || nextSyncBusy || document.getElementById('saveBtn')?.disabled) return;   // a Save (and its sync) is running
   if (hasChanges) return saveToGDrive();
   return runNextMonthSync(false);
 }
@@ -1361,6 +1403,7 @@ async function keepCarriedFromDrive(fileId, name) {
   const remote = JSON.parse(await driveDownloadText(fileId, name));
   if (masterShapeError(remote)) return 0;
   const local = receivedIdsOf({ _carriedSourceIds: monthExtras._carriedSourceIds, ...data });
+  loadedCarriedIds.forEach(id => local.add(id));                // deleted here since loading → stays deleted
   const taken = new Set(DATA_SECTIONS.flatMap(k => (data[k] || []).map(r => r._id)));
   let added = 0;
   DATA_SECTIONS.forEach(k => (Array.isArray(remote[k]) ? remote[k] : []).forEach(r => {
@@ -1448,10 +1491,18 @@ async function saveToGDrive() {
     }
     if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
     const staged = (data.nextmonth || []).some(r => sameText(r.status, 'Staged'));
-    await uploadCurrentMonth();
-    if (isStale(seq)) { showToast('Saved to Google Drive!','success'); return; }
-    // Staged Next Month entries go to next month's file now (it doesn't have to be opened)
-    if (staged) await runNextMonthSync(true);
+    const src = syncSourceNow();                     // captured before the upload: a month switch can't change it
+    // from now until its sync has started, a month being opened waits (it may be the one synced)
+    let openGate = () => {};
+    if (staged) { const gate = new Promise(res => { openGate = res; }); saveSyncGate = saveSyncGate.then(() => gate); }
+    let syncing;
+    try {
+      await uploadCurrentMonth();
+      // Staged Next Month entries go to next month's file now (it doesn't have to be opened) —
+      // also when another month was opened during the upload (the sync uses the captured files)
+      if (staged) syncing = runNextMonthSync(true, src);
+    } finally { openGate(); }
+    if (syncing) await syncing;
     else showToast('Saved to Google Drive!','success');
   } catch(e) {
     showToast('Save error: '+e.message,'error');

@@ -56,13 +56,14 @@ function fakeDrive(app, { fail = () => null } = {}) {
   // another device saving a file between our read and our write
   d.touch = (name, fn) => { const f = d.byName(name)[0]; fn(f.obj); f.rev = 'r' + (++rev); f.mod = String(rev); };
   d.master = { income: [], savings: [], fixed: [{ sno: 1, source: 'Home Loan', amount: '', status: 'Pending' }], semifixed: [], variable: [], unexpected: [], lending: [], nextmonth: [] };
+  app.__set('signedIn', true); app.__set('accessToken', 'test-token'); app.__set('signedInEmail', 'owner@example.com');
   app.__set('MASTER_FILE_ID', 'master-id');
   app.__set('DEST_FOLDER_ID', '');
   return d;
 }
 const month = (extra = {}) => ({ income: [], savings: [], fixed: [], semifixed: [], variable: [], unexpected: [], lending: [], nextmonth: [], ...extra });
 const staged = (id, amount, extra = {}) => ({ _id: id, source: 'Bill ' + id, amount: String(amount), targetSection: 'Variable', status: 'Staged', ...extra });
-const decSrc = id => ({ month: { month: 11, year: 2026 }, fileId: id, name: DEC, seq: -1 });
+const decSrc = id => ({ month: { month: 11, year: 2026 }, fileId: id, name: DEC, seq: -1, who: 'owner@example.com' });
 
 describe('SYNC merge rules (mergeStagedInto)', () => {
   test('SYNC-U1 existing rows are untouched; each new entry is added once as Pending in its section, with its account', () => {
@@ -269,6 +270,56 @@ describe('SYNC month boundaries', () => {
       assert.equal(target.variable[0].month, want);
       assert.equal(target.variable[0]._carriedFrom, label);
     }
+  });
+});
+
+describe('SYNC review fixes', () => {
+  test('SYNC-U15 signing out or switching account mid-sync stops it before any write', async () => {
+    for (const change of [app => app.__set('signedIn', false), app => app.__set('signedInEmail', 'someone.else@example.com')]) {
+      const app = loadApp(); const d = fakeDrive(app);
+      const dec = d.put(DEC, month({ nextmonth: [staged('n1', 10)] }));
+      d.put(JAN, month());
+      const orig = app.driveDownloadText;
+      app.driveDownloadText = async (id, label) => { const t = await orig(id, label); if (label === JAN) change(app); return t; };
+      await assert.rejects(app.syncNextMonthOnce(decSrc(dec)), /signed out or changed Google account/);
+      assert.equal(d.ops.filter(o => /^(upload|create)/.test(o)).length, 0);
+      assert.equal(d.content(DEC).nextmonth[0].status, 'Staged');
+    }
+  });
+  test('SYNC-U16 a master.json carrying _carriedSourceIds (copied from a month) does not block a new month\'s entries', async () => {
+    const app = loadApp(); const d = fakeDrive(app);
+    d.master._carriedSourceIds = ['n1'];
+    const dec = d.put(DEC, month({ nextmonth: [staged('n1', 10)] }));
+    const r = await app.syncNextMonthOnce(decSrc(dec));
+    assert.equal(r.state, 'done');
+    assert.equal(d.content(JAN).variable.length, 1);
+  });
+  test('SYNC-U17 a row edited on screen while it was being synced is reported (next month has the saved values)', () => {
+    const app = loadApp();
+    const row = staged('n1', 5000);
+    app.__set('currentFileId', 'dec'); app.__set('currentFileRev', { headRevisionId: 'r1' });
+    app.__set('data', { nextmonth: [{ ...row, amount: '6000' }, staged('n2', 7)] });
+    const src = { fileId: 'dec', seq: app.__get('loadSeq') };
+    const mark = { base: { meta: { headRevisionId: 'r1' } }, meta: { headRevisionId: 'r2', modifiedTime: 't' } };
+    const synced = new Map([['n1', app.syncedContent(row)], ['n2', app.syncedContent(staged('n2', 7))]]);
+    const edited = app.applySourceMigrated(src, mark, new Set(['n1', 'n2']), synced);
+    assert.deepEqual(Array.from(edited), ['Bill n1']);
+    assert.ok(app.__get('data').nextmonth.every(r => r.status === 'Migrated'));
+  });
+  test('SYNC-U18 Drive version of a stale month: a carried row deleted here (old file without _carriedSourceIds) is not brought back', async () => {
+    const app = loadApp(); const d = fakeDrive(app);
+    const loaded = month({ variable: [{ _id: 'v1', source: 'Carried', amount: '999', status: 'Pending', _carriedFromId: 'nextmonth_old' }] });   // pre-_carriedSourceIds file
+    const id = d.put(JAN, loaded);
+    app.loadDataFromObject(clone(loaded));
+    app.__set('data', { ...app.__get('data'), variable: [] });             // the user deletes the carried row here
+    d.touch(JAN, o => o.income.push({ _id: 'i9', source: 'Other device', amount: '1', status: 'Paid' }));
+    const kept = await app.keepCarriedFromDrive(id, JAN);
+    assert.equal(kept, 0);
+    assert.equal(app.__get('data').variable.length, 0);
+    // …but a row synced into January on Drive since it was loaded IS kept
+    d.touch(JAN, o => { o.variable.push({ _id: 'v2', source: 'New sync', amount: '5', status: 'Pending', _carriedFromId: 'nextmonth_new' }); o._carriedSourceIds = ['nextmonth_new']; });
+    assert.equal(await app.keepCarriedFromDrive(id, JAN), 1);
+    assert.deepEqual(app.__get('data').variable.map(r => r.source), ['New sync']);
   });
 });
 

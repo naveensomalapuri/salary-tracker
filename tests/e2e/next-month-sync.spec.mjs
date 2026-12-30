@@ -290,3 +290,35 @@ test('SYNC-14 a month with no Staged entries creates or changes no other month',
   expect(drive.byName(APR)).toHaveLength(0);
   expect(drive.log.filter(l => l.kind === 'update' && l.name !== MAR)).toHaveLength(0);
 });
+
+// ── Review fixes ──────────────────────────────────────────────────────────
+test('SYNC-15 opening April while the sync is still writing it: April is read after the sync, so the entry shows at once', async ({ page, drive, app }) => {
+  await start(page, drive, app, { april: masterTemplate() });
+  await addNext(page, app, 'Late bill', '450');
+  const release = drive.hold('download');                                    // the sync's read of March/April waits
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.content(MAR).nextmonth?.length || 0).toBe(1);   // March saved, sync started
+  await pick(page, 'Apr');
+  await page.getByRole('button', { name: /Load \/ Create Month File/ }).first().click();
+  release();
+  await app.waitLoaded();
+  await expect.poll(() => drive.content(MAR).nextmonth[0].status).toBe('Migrated');
+  await app.tab('Variable');
+  await expect(page.locator('#content tr[data-id], #content .row-card[data-id]')).toHaveCount(1);   // the synced row, on screen
+  expect(carriedIn(drive.content(APR), 'Late bill')).toHaveLength(1);
+  await expect(app.row(carriedIn(drive.content(APR), 'Late bill')[0]._id)).toHaveCount(1);   // exactly the synced row
+});
+
+test('SYNC-16 switching month while March is still uploading: the sync still runs for March → April', async ({ page, drive, app }) => {
+  await start(page, drive, app, { april: masterTemplate() });
+  await addNext(page, app, 'Late bill', '450');
+  let go; const gate = new Promise(r => { go = r; });
+  drive.beforeUpdate = async f => { if (f && f.name === MAR) { drive.beforeUpdate = null; await gate; } };
+  await page.locator('#saveBtn').click();
+  await expect.poll(() => drive.log.filter(l => l.kind === 'meta').length).toBeGreaterThan(0);
+  await page.waitForTimeout(200);
+  await pick(page, 'Feb');                                                   // leaves March mid-upload
+  go();
+  await expect.poll(() => carriedIn(drive.content(APR), 'Late bill').length).toBe(1);
+  await expect.poll(() => drive.content(MAR).nextmonth[0].status).toBe('Migrated');
+});
