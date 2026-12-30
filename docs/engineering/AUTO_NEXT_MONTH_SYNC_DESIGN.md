@@ -77,12 +77,26 @@ Because the "sync pending" state is simply "still `Staged` on Drive", it survive
 | M changes on another device during a sync | Marking re-reads M and keeps the other device's change (SYNC-U12). The open tab does not adopt the new version, so its next Save asks. |
 | Two devices sync the same entries at once | Each checks M+1's version right before writing. The second one re-reads, finds the entries already there, and adds nothing. |
 
+## 7a. Hardening after independent review
+
+| Finding | Fix | Test |
+|---|---|---|
+| **P1.** A Staged row edited on screen *during* its sync became `Migrated` silently, while M+1 had the earlier values. | The row is still marked `Migrated`, because the entry is in M+1 and a re-sync would be deduped by id. A sticky error now names the row and says M+1 has the values as saved, so the user can update M+1. | SYNC-U17 |
+| **P2.** Opening M+1 while a sync was writing it showed M+1 without the entry. | Opening a month waits for any sync from this tab that is running *or about to start*. A Save with Staged rows sets `saveSyncGate` before its upload. Saving also waits for a running Sync now. | SYNC-15 |
+| **P2.** In files saved before `_carriedSourceIds` existed, a stale-tab "replace" could bring back a carried row the user had deleted. | The ids of carried entries in the version that was loaded are remembered (`loadedCarriedIds`) and never treated as new. | SYNC-U18 |
+| **P2.** A lost create response followed by a slow file list could lead to a second create. | List again up to 3 times, 1.5 s and 3 s apart, before reporting pending. This is still a residual risk (§8). | SYNC-U10 |
+| **P3.** Switching month during the upload skipped the sync. | The sync uses the file captured before the upload. | SYNC-16 |
+| **P3.** Smaller issues. | Accurate "already received" wording; Sync now is ignored while a Save runs; a `master.json` carrying `_carriedSourceIds` can't block entries; signing out or switching account mid-sync stops it before any write (`syncSessionCheck`). | SYNC-U15, SYNC-U16 |
+
 ## 8. Residual risks (Drive cannot prevent these)
 
 1. **Write between check and upload.** Another device's write to M+1 (or M) that lands in the few milliseconds between our version check and our upload is overwritten. This is the same for every Save in the app. Drive keeps the earlier version under *File → Manage versions*. A sync's own write is additive: it only adds entries to the newest version it read.
-2. **Two devices creating M+1 at the same moment** can produce two files with the same name. The app warns whenever it sees duplicates (`warnDuplicateFiles`) and always uses the most recently changed copy.
-3. **Editing during a sync.** If a Staged row is edited between Save and the end of its sync, the next month gets the version that was saved. The edit stays on the source row, now `Migrated`. This is the same as editing any already-migrated row.
-4. **Real Google Drive is NOT VERIFIED.** All tests use a fake Drive.
+2. **Two files with the same name.** Two devices creating M+1 at the same moment can produce two files with the same name. So can a create whose response was lost, if Drive's file list doesn't show the new file within the app's retries, because Drive doesn't guarantee that a list sees a just-created file. The app warns whenever it sees duplicates (`warnDuplicateFiles`) and always uses the most recently changed copy.
+3. **Editing during a sync.** If a Staged row is edited between Save and the end of its sync, the next month gets the version that was saved. The edit stays on the source row, now `Migrated`. **The user is told:** a sticky message names the row and asks them to update the next month. This is the same as editing any already-migrated row.
+7. **Opening a month waits for a running sync from this tab**, so it never shows a month the sync is about to change. The app shows "Finishing the Next Month sync first…". A sync is a handful of Drive requests: up to 3 re-reads, and up to about 4.5 s of re-listing after an unclear create. Drive requests have no client-side timeout (this is true app-wide), so a hung request delays month switching until the browser gives up. This can delay switching months, but it doesn't put data at risk.
+4. **Old cached copies of the app** on another device don't have `keepCarriedFromDrive`. A "replace" Save from such a copy can drop entries synced meanwhile. Reloading the app there removes the risk, and the cache tag is bumped in `index.html`.
+5. **No transaction across the two files.** M+1 can hold an entry while M still shows it `Staged` (the *pending* or *source* states). This is safe because retries are idempotent, but it is visible to the user until the next sync.
+6. **Real Google Drive is NOT VERIFIED.** All tests use a fake Drive.
 
 ## 9. Financial rules (unchanged)
 

@@ -732,6 +732,7 @@ async function loadOrCreateMonth(seq) {
   showToast('Looking for '+name+'...','info');
   try {
     // a sync from this tab may be writing this month right now — read it after that write
+    if (nextSyncBusy || saveSyncPending) showToast('Finishing the Next Month sync first…', 'info', 6000);
     await nextSyncIdle();
     if (isStale(seq)) return false;
     while (creatingFiles.has(name)) {
@@ -1158,6 +1159,7 @@ async function uploadCarrySource(c) {
 // the next month) adds nothing twice. Nothing is ever retried blindly after an unclear failure.
 let nextSyncChain = Promise.resolve();
 let saveSyncGate = Promise.resolve();   // a Save whose sync hasn't started yet (its upload is still running)
+let saveSyncPending = 0;                // how many such Saves are uploading
 // Resolves when no sync from this tab is running or about to start — opening a month waits for it
 function nextSyncIdle() { return Promise.all([saveSyncGate, nextSyncChain]).then(() => nextSyncChain); }
 let nextSyncBusy = 0;        // > 0 while a sync is writing — leaving the page asks first
@@ -1494,7 +1496,10 @@ async function saveToGDrive() {
     const src = syncSourceNow();                     // captured before the upload: a month switch can't change it
     // from now until its sync has started, a month being opened waits (it may be the one synced)
     let openGate = () => {};
-    if (staged) { const gate = new Promise(res => { openGate = res; }); saveSyncGate = saveSyncGate.then(() => gate); }
+    if (staged) {
+      const gate = new Promise(res => { openGate = () => { saveSyncPending--; res(); }; });
+      saveSyncPending++; saveSyncGate = saveSyncGate.then(() => gate);
+    }
     let syncing;
     try {
       await uploadCurrentMonth();

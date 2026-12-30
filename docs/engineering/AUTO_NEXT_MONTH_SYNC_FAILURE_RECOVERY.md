@@ -29,4 +29,14 @@ Retries happen three ways:
 
 The invariant checked at **every** step in SYNC-U9 (400 random runs): a row of M is `Migrated` on Drive only if M+1 on Drive holds it.
 
-Residual, cannot be prevented on Drive: another device's write that lands between our version check and our upload. See the design document, §8.
+## Residual risks
+
+All of these are in the design document, §8.
+
+1. **No conditional write on Drive v3.** Another device's save of M or M+1 that lands between our version check and our upload is overwritten. Drive keeps the earlier version under *Manage versions*.
+2. **Duplicate M+1 after an unclear create.** A just-created file may not appear in Drive's list within about 4.5 s of re-listing, so a duplicate M+1 is possible. The app warns about duplicates and uses the newest copy.
+3. **Old cached copies of the app** on other devices lack the stale-tab protection (F13). Reloading there fixes it.
+4. **No transaction across two files.** M+1 can hold an entry while M still shows `Staged`. This heals itself on the next sync.
+5. **A Staged row edited during its sync** leaves M and M+1 with different values until the user updates M+1. The user is told.
+6. **Opening a month waits for a running sync** from the same tab ("Finishing the Next Month sync first…").
+7. **Real Google Drive behaviour is NOT VERIFIED.** All tests use a simulated Drive.
