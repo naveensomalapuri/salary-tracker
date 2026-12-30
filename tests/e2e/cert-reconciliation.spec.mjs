@@ -237,10 +237,17 @@ test('CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/mont
   const before = drive.log.filter(l => l.kind === 'update').length;
   await page.evaluate(() => saveToGDrive());
   await expect.poll(() => drive.log.filter(l => l.kind === 'update').length).toBeGreaterThan(before);
+  // Saving also syncs the Staged Next Month row into April's file (automatic Next Month sync):
+  // it is then marked Migrated in March — the only change to the stored rows
+  await expect.poll(() => drive.content(MARCH).nextmonth[0].status).toBe('Migrated');
   const stored = drive.content(MARCH);
+  const expected = { ...march(), nextmonth: march().nextmonth.map(r => ({ ...r, status: 'Migrated' })) };
   for (const k of ['income', 'savings', 'fixed', 'semifixed', 'variable', 'unexpected', 'lending', 'nextmonth'])
-    expect(stored[k].map(({ balance, ...x }) => x), `stored ${k}`).toEqual(march()[k]);   // lending balance is derived
-  expect(oracleAccounts(stored)).toEqual(o);
+    expect(stored[k].map(({ balance, ...x }) => x), `stored ${k}`).toEqual(expected[k]);   // lending balance is derived
+  expect(oracleAccounts(stored)).toEqual(o);                                // Next Month never counted in March's totals
+  const aprilCarried = drive.content(APRIL).variable.filter(r => r._carriedFromId === 'nextmonth_Advance');
+  expect(aprilCarried).toHaveLength(1);
+  expect(aprilCarried[0]).toMatchObject({ source: 'Advance', amount: '700', accountUsed: 'SBI', status: 'Pending', month: 'April' });
 
   // 7. Excel export: Dashboard sheet + section sheets (Account Used / Transfer To / Payment Mode columns) reconcile
   await app.tab('Dashboard');

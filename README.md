@@ -10,7 +10,7 @@ A mobile-first web app to manage your monthly finances directly from your phone.
 | Feature | Details |
 |---|---|
 | 📋 **Monthly files** | Auto-creates `March-2026_Salary_Tracker.json` from your master template each month |
-| 📤 **Next Month carry-over** | Stage an expense now; it moves into next month's file automatically when you open that month |
+| 📤 **Next Month carry-over** | Stage an expense now; saving the month puts it into next month's file automatically |
 | ✏️ **Inline editing** | Tap any cell to edit values, status, dates, amounts directly in the table — negative amounts, or Returned larger than Amount in lending, are rejected |
 | 🔔 **Due-date alerts** | Unpaid bills and open lending entries that are overdue or due within 3 days appear at the top of the dashboard |
 | 📈 **Insights** | Projected month-end balance, spending by category, loan / EMI summary and a comparison with last month |
@@ -111,7 +111,9 @@ Every expense table (**Fixed, Semi Fixed, Variable, Unexpected**) has an **Accou
 
 ### Next Month carry-over
 
-Rows in the **Next Month** tab with status `Staged` are copied into next month's file (into the section chosen in **Apply To**, with status `Pending`) the first time that month is loaded. The new month is saved first, then the source rows are marked `Migrated`, so nothing is lost if the process is interrupted.
+Rows in the **Next Month** tab with status `Staged` go into next month's file (into the section chosen in **Apply To**, with status `Pending`) **when you save the month** — you don't have to open next month. If next month has no file yet, it is created from `master.json` with the entries in it. Entries already in next month are kept, and each staged entry is added only once (it is recognised by its id, not by its name or amount).
+
+The order is always: this month is saved → next month is updated and read back to confirm → only then are the rows marked `Migrated` here. If anything fails (no connection, Drive busy, next month changed on another device), the rows stay `Staged`, the app says so, and **Sync now** in the Next Month tab retries — a retry never adds an entry twice. Opening next month with **Load / Create Month File** also still picks up any staged entries. Details: [docs/engineering/AUTO_NEXT_MONTH_SYNC_DESIGN.md](docs/engineering/AUTO_NEXT_MONTH_SYNC_DESIGN.md).
 
 ---
 
