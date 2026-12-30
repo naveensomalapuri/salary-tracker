@@ -310,16 +310,55 @@ describe('SYNC review fixes', () => {
     const app = loadApp(); const d = fakeDrive(app);
     const loaded = month({ variable: [{ _id: 'v1', source: 'Carried', amount: '999', status: 'Pending', _carriedFromId: 'nextmonth_old' }] });   // pre-_carriedSourceIds file
     const id = d.put(JAN, loaded);
+    app.__set('currentFileId', id);                                       // January is the open month
     app.loadDataFromObject(clone(loaded));
     app.__set('data', { ...app.__get('data'), variable: [] });             // the user deletes the carried row here
     d.touch(JAN, o => o.income.push({ _id: 'i9', source: 'Other device', amount: '1', status: 'Paid' }));
-    const kept = await app.keepCarriedFromDrive(id, JAN);
+    const { kept } = await app.keepCarriedFromDrive(id, JAN);
     assert.equal(kept, 0);
     assert.equal(app.__get('data').variable.length, 0);
     // …but a row synced into January on Drive since it was loaded IS kept
     d.touch(JAN, o => { o.variable.push({ _id: 'v2', source: 'New sync', amount: '5', status: 'Pending', _carriedFromId: 'nextmonth_new' }); o._carriedSourceIds = ['nextmonth_new']; });
-    assert.equal(await app.keepCarriedFromDrive(id, JAN), 1);
+    assert.equal((await app.keepCarriedFromDrive(id, JAN)).kept, 1);
     assert.deepEqual(app.__get('data').variable.map(r => r.source), ['New sync']);
+  });
+});
+
+describe('SYNC second review fixes', () => {
+  test('SYNC-U19 a Staged row edited on another device after its values were synced: still marked (it is in January) but reported', async () => {
+    const app = loadApp(); const d = fakeDrive(app);
+    const dec = d.put(DEC, month({ nextmonth: [staged('n1', 100)] }));
+    d.put(JAN, month());
+    const orig = app.driveUploadJson; let once = true;
+    app.driveUploadJson = async (id, obj, name) => {
+      const r = await orig(id, obj, name);
+      if (once && name === JAN) { once = false; d.touch(DEC, o => { o.nextmonth[0].amount = '150'; }); }   // the other device edits it
+      return r;
+    };
+    const r = await app.syncNextMonthOnce(decSrc(dec));
+    assert.equal(r.state, 'done');
+    assert.deepEqual(Array.from(r.mark.changed), ['Bill n1']);
+    assert.equal(d.content(JAN).variable[0].amount, '100');
+    assert.equal(d.content(DEC).nextmonth[0].status, 'Migrated');
+  });
+  test('SYNC-U20 the stale-tab protection changes nothing if the month was switched while it read Drive', async () => {
+    const app = loadApp(); const d = fakeDrive(app);
+    const id = d.put(JAN, month({ variable: [{ _id: 'v2', source: 'Synced', amount: '5', status: 'Pending', _carriedFromId: 'nextmonth_new' }], _carriedSourceIds: ['nextmonth_new'] }));
+    app.__set('currentFileId', id);
+    app.loadDataFromObject(month());
+    const seq = app.__get('loadSeq');
+    const orig = app.driveDownloadText;
+    app.driveDownloadText = async (fid, label) => { const t = await orig(fid, label); app.__set('loadSeq', seq + 1); app.loadDataFromObject(month()); return t; };   // switched to February meanwhile
+    const r = await app.keepCarriedFromDrive(id, JAN, seq);
+    assert.equal(r.kept, 0);
+    assert.equal(app.__get('data').variable.length, 0);
+    assert.equal(app.__get('monthExtras')._carriedSourceIds, undefined);
+  });
+  test('SYNC-U21 the stale-tab protection fails loudly (throws) when the Drive version cannot be read', async () => {
+    const app = loadApp(); const d = fakeDrive(app, { fail: kind => (kind === 'download' ? 'before' : null) });
+    const id = d.put(JAN, month());
+    app.__set('currentFileId', id);
+    await assert.rejects(app.keepCarriedFromDrive(id, JAN));
   });
 });
 

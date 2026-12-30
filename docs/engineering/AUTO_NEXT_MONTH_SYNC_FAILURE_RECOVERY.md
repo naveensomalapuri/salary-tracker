@@ -1,10 +1,11 @@
 # Automatic Next Month Sync: failure recovery
 
-In every failure below, the guarantees are the same:
+In every failure below, the app's own steps keep these guarantees. The only exceptions are the residual Drive races at the end of this document.
 
-- No entry is lost. It stays `Staged` in month M on Drive until month M+1 is confirmed to hold it.
-- No entry is duplicated. Every retry recognises entries by id.
-- Nothing is reported as synced before it has been read back from M+1.
+- **An entry stays `Staged` in month M on Drive until M+1 is confirmed to hold it** (as a row, or its id as received). Up to that point, a failure can't lose it.
+- **After that, it lives in M+1** like any other row, protected by the version checks. That includes the stale-tab "replace" path (F13). If its values changed in M after they were synced, the user is told (SYNC-U17, SYNC-U19).
+- **No entry is duplicated.** Every retry recognises entries by id.
+- **Nothing is reported as synced** before it has been read back from M+1.
 
 Retries happen three ways:
 - the next **Save** of M;
@@ -25,7 +26,8 @@ Retries happen three ways:
 | F10 | The Google session expires (401) | M saved; rows `Staged` | The session-expired "Continue" prompt and a pending message | Continue signing in, then Sync now | SYNC-11 |
 | F11 | Reload, closed tab or crash during the sync | Any point in F2–F7, all recoverable | The browser's "leave page?" prompt appears while a sync is writing | Next Save or Sync now | SYNC-10 |
 | F12 | The user switches month during the sync | The sync finishes on its own captured file ids; the newly opened month is never touched | Result message | None needed | Design §4, step 5 (`src.seq`) |
-| F13 | A stale tab of M+1 saves with "replace" | Entries synced meanwhile are added to the stale tab first, so they survive | "N Next Month entries synced into this month from another device were added here" | None needed | SYNC-12 |
+| F13 | A stale tab of M+1 saves with "replace" | Entries synced meanwhile are added to the stale tab first, so they survive. This includes entries that land while the question is open: the version is re-checked and the user is asked again. | "N Next Month entries synced into this month from another device were added here" | None needed | SYNC-12, SYNC-17 |
+| F14 | The stale tab can't read the changed Drive version | Nothing is written | "…its new version couldn't be read…, so nothing was saved" | Save again | SYNC-18, SYNC-U21 |
 
 The invariant checked at **every** step in SYNC-U9 (400 random runs): a row of M is `Migrated` on Drive only if M+1 on Drive holds it.
 

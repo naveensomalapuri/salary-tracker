@@ -1248,16 +1248,22 @@ async function createMonthWithEntries(target, name, staged, fromLabel, src) {
   finally { creatingFiles.delete(name); }
 }
 // Step 4: mark the confirmed rows Migrated in the source file (re-reading if it changed)
-async function markSourceMigrated(src, first, ids) {
+// Rows changed (e.g. on another device) after their values were synced are still marked — they ARE
+// in the next month — but listed in `changed`, so the user is told the next month has the old values.
+async function markSourceMigrated(src, first, ids, synced) {
   let read = first;
   for (let attempt = 0; attempt < NEXT_SYNC_TRIES; attempt++) {
     if (attempt) read = await readMonthFile(src.fileId, src.name);
     const rows = canonicalNextmonthIds(Array.isArray(read.obj.nextmonth) ? read.obj.nextmonth : []);
-    let n = 0;
-    rows.forEach(r => { if (r && ids.has(String(r._id)) && sameText(r.status, 'Staged')) { r.status = 'Migrated'; n++; } });
-    if (!n) return { base: read, meta: null };
+    let n = 0; const changed = [];
+    rows.forEach(r => {
+      if (!r || !ids.has(String(r._id)) || !sameText(r.status, 'Staged')) return;
+      if (synced && synced.has(String(r._id)) && synced.get(String(r._id)) !== syncedContent(r)) changed.push(r.source || 'an entry');
+      r.status = 'Migrated'; n++;
+    });
+    if (!n) return { base: read, meta: null, changed };
     const meta = await writeIfUnchanged(src.fileId, src.name, read, read.obj, src);
-    if (meta) return { base: read, meta };
+    if (meta) return { base: read, meta, changed };
   }
   return null;
 }
@@ -1272,7 +1278,12 @@ async function syncNextMonthOnce(src) {
   let files = newestFirst(await driveList(monthFileQuery(tName)));
   if (!files.length) {
     const made = await createMonthWithEntries(target, tName, staged, fromLabel, src);
-    if (made) { tId = made.id; created = true; added = staged.map(r => String(r._id)); }
+    if (made) {
+      tId = made.id; created = true; added = staged.map(r => String(r._id));
+      // another device may have created the same month at the same moment
+      const again = await driveList(monthFileQuery(tName)).catch(() => []);
+      if (again.length > 1) warnDuplicateFiles(tName, again.length, `Your Next Month entries are in the copy just created`);
+    }
     else {
       // unclear result: look again (a new file can take a moment to be listed) — never create blindly
       for (let i = 0; i < 3 && !files.length; i++) {
@@ -1299,8 +1310,8 @@ async function syncNextMonthOnce(src) {
   const have = receivedIdsOf((await readMonthFile(tId, tName)).obj);
   const confirmed = new Set(staged.map(r => String(r._id)).filter(id => have.has(id)));
   if (confirmed.size !== staged.length) return { state: 'pending', why: `${monthLabel(target)} could not be confirmed` };
-  const mark = await markSourceMigrated(src, sRead, confirmed);
   const synced = new Map(staged.map(r => [String(r._id), syncedContent(r)]));
+  const mark = await markSourceMigrated(src, sRead, confirmed, synced);
   return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark, synced };
 }
 // What of a staged row reaches the next month — to notice a row edited while it was being synced
@@ -1359,13 +1370,13 @@ async function syncAndReport(src, fromSave) {
     syncStickyUntil = stickyUntil;
     return r;
   }
-  const edited = applySourceMigrated(src, r.mark, r.confirmed, r.synced);
+  const edited = [...applySourceMigrated(src, r.mark, r.confirmed, r.synced), ...((r.mark && r.mark.changed) || [])];
   const n = r.staged, entries = n === 1 ? 'entry' : 'entries';
   const k = n - r.added;
-  const extra = k ? ` (${k} had already been received there earlier and ${k === 1 ? 'was' : 'were'} not added again — add ${k === 1 ? 'it' : 'them'} there directly if needed)` : '';
+  const extra = k ? ` (${k} had been received there before and ${k === 1 ? 'was' : 'were'} not added again — only if you deleted ${k === 1 ? 'it' : 'them'} there on purpose and want ${k === 1 ? 'it' : 'them'} back, add ${k === 1 ? 'it' : 'them'} there by hand)` : '';
   if (edited.length) {
     setStatus('done', '');
-    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but you changed ${edited.map(x => `"${x}"`).join(', ')} while ${edited.length === 1 ? 'it was' : 'they were'} being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.`, 'error', 15000, true);
+    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but ${edited.map(x => `"${x}"`).join(', ')} ${edited.length === 1 ? 'was' : 'were'} changed (here or on another device) while being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.`, 'error', 15000, true);
     if (src.seq === loadSeq) { markDirty(); switchTab(currentTab); }
     return r;
   }
@@ -1401,9 +1412,11 @@ function nextSyncBannerHtml() {
 }
 // Saving over a version changed elsewhere: Next Month entries that reached this month on Drive
 // meanwhile (from a sync on another tab/device) are added here first, so a "replace" can't drop them.
-async function keepCarriedFromDrive(fileId, name) {
-  const remote = JSON.parse(await driveDownloadText(fileId, name));
-  if (masterShapeError(remote)) return 0;
+// Returns { kept, meta } — meta is the Drive version that was merged. Changes nothing if the month
+// was switched while reading (the caller checks isStale).
+async function keepCarriedFromDrive(fileId, name, seq = loadSeq) {
+  const { meta, obj: remote } = await readMonthFile(fileId, name);
+  if (isStale(seq) || fileId !== currentFileId) return { kept: 0, meta };
   const local = receivedIdsOf({ _carriedSourceIds: monthExtras._carriedSourceIds, ...data });
   loadedCarriedIds.forEach(id => local.add(id));                // deleted here since loading → stays deleted
   const taken = new Set(DATA_SECTIONS.flatMap(k => (data[k] || []).map(r => r._id)));
@@ -1420,7 +1433,7 @@ async function keepCarriedFromDrive(fileId, name) {
   const union = new Set([...before, ...(Array.isArray(remote._carriedSourceIds) ? remote._carriedSourceIds.map(String) : [])]);
   if (union.size !== before.length || added) monthExtras._carriedSourceIds = [...union];
   if (added) markDirty();
-  return added;
+  return { kept: added, meta };
 }
 
 // ── CROSS-DEVICE CHANGES ─────────────────────────────────────────────────
@@ -1472,16 +1485,26 @@ async function saveToGDrive() {
     if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
     // Saving replaces the whole file — warn if it changed elsewhere (e.g. another device) since we loaded it
     if (currentFileRev || currentFileModified) {
-      const remote = await driveGetFileMeta(currentFileId, getFileName());
-      if (fileChangedSince(remote, currentFileRev, currentFileModified)) {
-        // entries synced into this month elsewhere are kept whatever the answer below
-        let kept = 0;
-        try { kept = await keepCarriedFromDrive(currentFileId, getFileName()); }
-        catch (e) { console.error('Reading the Drive version failed:', e); }
+      let base = { rev: currentFileRev, modified: currentFileModified };
+      let remote = await driveGetFileMeta(currentFileId, getFileName());
+      // Repeats if the Drive version changes again while the question is open (e.g. a Next Month
+      // sync from another tab lands meanwhile): that version is read and asked about too
+      for (let round = 0; fileChangedSince(remote, base.rev, base.modified); round++) {
+        // Next Month entries synced into this month on Drive are added here first, so even
+        // "replace" keeps them. If that version can't be read, nothing is saved (never blind).
+        let merged;
+        try { merged = await keepCarriedFromDrive(currentFileId, getFileName(), seq); }
+        catch (e) {
+          console.error('Reading the Drive version failed:', e);
+          if (!isStale(seq)) showToast(`This month changed on Drive and its new version couldn't be read (${e.message}), so nothing was saved — Next Month entries synced into it must not be lost. Try Save again.`, 'error', 12000, true);
+          return;
+        }
         if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
+        const kept = merged.kept;
         if (kept) showToast(`${kept} Next Month ${kept === 1 ? 'entry' : 'entries'} synced into this month from another device ${kept === 1 ? 'was' : 'were'} added here, so ${kept === 1 ? 'it is' : 'they are'} not lost.`, 'info', 9000);
         const ok = await showConfirmModal(
           'File changed on Drive',
+          (round ? 'It changed on Drive <strong>again</strong> while you were deciding. ' : '') +
           'This month\'s file was saved from somewhere else (another device or tab) after you opened it. ' +
           'Saving now will <strong>replace that version</strong> with what you see here.' +
           `<span class="muted-note">Not sure? Choose No, keep a copy of the Drive version with the button below, then compare.</span>` +
@@ -1489,6 +1512,9 @@ async function saveToGDrive() {
           'danger'
         );
         if (!ok) return;
+        if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
+        base = { rev: revOf(merged.meta), modified: merged.meta.modifiedTime || null };   // the version just merged and agreed to
+        remote = await driveGetFileMeta(currentFileId, getFileName());
       }
     }
     if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }

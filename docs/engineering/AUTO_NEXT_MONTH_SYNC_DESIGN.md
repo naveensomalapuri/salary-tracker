@@ -73,7 +73,7 @@ Because the "sync pending" state is simply "still `Staged` on Drive", it survive
 |---|---|
 | M+1 changes on another device between our read and our write | The version check fails, so the sync re-reads and merges on the newest version. Both sets of records are kept (SYNC-13, SYNC-U7). |
 | M+1 keeps changing | After 3 tries the sync reports a conflict and writes nothing (SYNC-U8). |
-| M+1 is open in a stale tab that later saves | The existing Save already asks "File changed on Drive — replace?". Before asking, `keepCarriedFromDrive` adds to the stale tab any rows that reached M+1 on Drive meanwhile, together with their received ids. So even choosing *replace* keeps synced entries (SYNC-12). Other differences still follow the existing replace / download-a-copy choice. |
+| M+1 is open in a stale tab that later saves | The existing Save already asks "File changed on Drive — replace?". Before asking, `keepCarriedFromDrive` reads that Drive version (version first, then content) and adds to the stale tab any rows that reached M+1 meanwhile, together with their received ids (SYNC-12). Rows that version already held are never brought back if the tab deleted them (`loadedCarriedIds`, SYNC-U18). After the user answers, the version is checked again. If it changed while the question was open, for example because a sync landed, it is read, merged and asked about again (SYNC-17). If that version can't be read, **nothing is saved** and the user is told (SYNC-18). If the month is switched during the read, nothing is changed (SYNC-U20). Other differences still follow the existing replace / download-a-copy choice. |
 | M changes on another device during a sync | Marking re-reads M and keeps the other device's change (SYNC-U12). The open tab does not adopt the new version, so its next Save asks. |
 | Two devices sync the same entries at once | Each checks M+1's version right before writing. The second one re-reads, finds the entries already there, and adds nothing. |
 
@@ -88,9 +88,19 @@ Because the "sync pending" state is simply "still `Staged` on Drive", it survive
 | **P3.** Switching month during the upload skipped the sync. | The sync uses the file captured before the upload. | SYNC-16 |
 | **P3.** Smaller issues. | Accurate "already received" wording; Sync now is ignored while a Save runs; a `master.json` carrying `_carriedSourceIds` can't block entries; signing out or switching account mid-sync stops it before any write (`syncSessionCheck`). | SYNC-U15, SYNC-U16 |
 
+## 7b. Hardening after the second independent review (PR #14)
+
+| Finding | Fix | Test |
+|---|---|---|
+| **P1.** A sync landing while the stale tab's "replace?" question was open was overwritten by answering Yes. The window was the user's think time, not milliseconds. | The version is re-checked after the answer; a newer one is read, merged and asked about again. | SYNC-17 |
+| **P2.** If the stale tab couldn't read the Drive version, it still offered "replace", silently. | Nothing is saved, and a clear error is shown. | SYNC-18, SYNC-U21 |
+| **P2.** A month switch during that read could put the old month's synced row into the new month. | The read result is ignored if the month changed. | SYNC-U20 |
+| **P2.** A Staged row edited on another device after its values were synced was marked `Migrated` silently. | It is still marked, because it is in M+1, but the user is told which row has different values in M+1. | SYNC-U19 |
+| **P3.** No duplicate warning right after the sync created M+1. Misleading "add it by hand" wording. | After creating, the app lists again and warns about duplicates. The wording now says to add by hand only if the user had deleted the entry there on purpose. | — |
+
 ## 8. Residual risks (Drive cannot prevent these)
 
-1. **Write between check and upload.** Another device's write to M+1 (or M) that lands in the few milliseconds between our version check and our upload is overwritten. This is the same for every Save in the app. Drive keeps the earlier version under *File → Manage versions*. A sync's own write is additive: it only adds entries to the newest version it read.
+1. **Write between check and upload.** Another device's write to M+1 (or M) that lands in the short gap between our last version check and our upload is overwritten. That gap is milliseconds, or one network round trip. It also includes the stale-tab "replace" path, because its version is re-checked after the user answers. This is the same for every Save in the app. Drive keeps the earlier version under *File → Manage versions*. A sync's own write is additive: it only adds entries to the newest version it read.
 2. **Two files with the same name.** Two devices creating M+1 at the same moment can produce two files with the same name. So can a create whose response was lost, if Drive's file list doesn't show the new file within the app's retries, because Drive doesn't guarantee that a list sees a just-created file. The app warns whenever it sees duplicates (`warnDuplicateFiles`) and always uses the most recently changed copy.
 3. **Editing during a sync.** If a Staged row is edited between Save and the end of its sync, the next month gets the version that was saved. The edit stays on the source row, now `Migrated`. **The user is told:** a sticky message names the row and asks them to update the next month. This is the same as editing any already-migrated row.
 7. **Opening a month waits for a running sync from this tab**, so it never shows a month the sync is about to change. The app shows "Finishing the Next Month sync first…". A sync is a handful of Drive requests: up to 3 re-reads, and up to about 4.5 s of re-listing after an unclear create. Drive requests have no client-side timeout (this is true app-wide), so a hung request delays month switching until the browser gives up. This can delay switching months, but it doesn't put data at risk.

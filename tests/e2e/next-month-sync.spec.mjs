@@ -322,3 +322,38 @@ test('SYNC-16 switching month while March is still uploading: the sync still run
   await expect.poll(() => carriedIn(drive.content(APR), 'Late bill').length).toBe(1);
   await expect.poll(() => drive.content(MAR).nextmonth[0].status).toBe('Migrated');
 });
+
+// ── Second review fixes ───────────────────────────────────────────────────
+test('SYNC-17 a sync landing while the stale tab\'s "File changed on Drive" question is open is not lost by answering Yes', async ({ page, drive, app }) => {
+  await start(page, drive, app, { april: { ...masterTemplate(), variable: [{ _id: 'a1', source: 'April groceries', amount: '1200', status: 'Paid' }] } });
+  await pick(page, 'Apr'); await loadMonth(page, app);                     // this tab = the stale April
+  drive.touch(APR, o => o.income = [{ _id: 'i1', source: 'Phone income', amount: '10', status: 'Paid' }]);   // other device saves April
+  await addRow(page, app, 'Variable', { source: 'Local edit', amount: '10' }, { master: false });
+  await page.locator('#saveBtn').click();
+  await expect(page.locator('#confirmModal')).toHaveClass(/open/);
+  // while the question is open, another tab's sync adds an entry to April
+  drive.touch(APR, o => { o.variable.push({ _id: 'variable_s', source: 'Synced meanwhile', amount: '777', status: 'Pending', _carriedFrom: 'March 2026', _carriedFromId: 'nextmonth_s' }); o._carriedSourceIds = ['nextmonth_s']; });
+  await app.confirm(true, 'File changed on Drive');
+  // asked again about the newer version, and the synced entry was added here first
+  await expect(page.locator('#confirmModal')).toContainText('changed on Drive again');
+  await app.confirm(true, 'File changed on Drive');
+  await expect(page.locator('#syncBar')).not.toHaveClass(/visible/);
+  const apr = drive.content(APR);
+  expect(apr.variable.map(r => r.source).sort()).toEqual(['April groceries', 'Local edit', 'Synced meanwhile']);
+  expect(apr._carriedSourceIds).toContain('nextmonth_s');
+});
+
+test('SYNC-18 the stale tab cannot read the changed Drive version: nothing is saved and the user is told (synced entries never dropped blindly)', async ({ page, drive, app }) => {
+  await start(page, drive, app, { april: masterTemplate() });
+  await pick(page, 'Apr'); await loadMonth(page, app);
+  drive.touch(APR, o => { o.variable.push({ _id: 'variable_s', source: 'Synced elsewhere', amount: '777', status: 'Pending', _carriedFromId: 'nextmonth_s' }); o._carriedSourceIds = ['nextmonth_s']; });
+  await addRow(page, app, 'Variable', { source: 'Local edit', amount: '10' }, { master: false });
+  drive.failNext = { kind: 'download', status: 500, times: Infinity };
+  await page.locator('#saveBtn').click();
+  await expect(toast(page)).toContainText('nothing was saved');
+  drive.failNext = null;
+  await expect(page.locator('#confirmModal')).not.toHaveClass(/open/);
+  await expect(page.locator('#syncBar')).toHaveClass(/visible/);           // the edit is still unsaved on screen
+  expect(carriedIn(drive.content(APR), 'Synced elsewhere')).toHaveLength(1);
+  expect(drive.content(APR).variable.map(r => r.source)).not.toContain('Local edit');
+});
