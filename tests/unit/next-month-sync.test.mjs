@@ -247,3 +247,28 @@ describe('SYNC protocol (syncNextMonthOnce) against an in-memory Drive', () => {
     assert.equal(decNow.nextmonth[0].status, 'Migrated');
   });
 });
+
+describe('SYNC month boundaries', () => {
+  test('SYNC-U13 next month of every month, incl. December → January and leap-year February', () => {
+    const app = loadApp();
+    const next = (month, year) => { const m = app.monthAfter({ month, year }); return app.monthFileNameOf(m); };
+    assert.equal(next(11, 2026), 'January-2027_Salary_Tracker.json');
+    assert.equal(next(0, 2028), 'February-2028_Salary_Tracker.json');
+    assert.equal(next(1, 2028), 'March-2028_Salary_Tracker.json');      // leap year: no day arithmetic involved
+    assert.equal(next(1, 2027), 'March-2027_Salary_Tracker.json');
+    for (let m = 0; m < 11; m++) assert.equal(app.monthAfter({ month: m, year: 2030 }).month, m + 1);
+    assert.equal(app.monthLabel(app.monthAfter({ month: 11, year: 2099 })), 'January 2100');
+  });
+  test('SYNC-U14 a synced row is named for the TARGET month (Dec 2026 → "January", Feb 2028 → "March")', async () => {
+    for (const [m, y, name, label, want] of [[11, 2026, DEC, 'December 2026', 'January'], [1, 2028, 'February-2028_Salary_Tracker.json', 'February 2028', 'March']]) {
+      const app = loadApp(); const d = fakeDrive(app);
+      const id = d.put(name, month({ nextmonth: [staged('n1', 1)] }));
+      const r = await app.syncNextMonthOnce({ month: { month: m, year: y }, fileId: id, name, seq: -1 });
+      assert.equal(r.state, 'done');
+      const target = d.content(app.monthFileNameOf(app.monthAfter({ month: m, year: y })));
+      assert.equal(target.variable[0].month, want);
+      assert.equal(target.variable[0]._carriedFrom, label);
+    }
+  });
+});
+

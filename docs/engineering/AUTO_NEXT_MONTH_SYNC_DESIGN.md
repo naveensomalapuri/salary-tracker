@@ -1,0 +1,92 @@
+# Automatic Next Month Sync: design
+
+Branch: `feature/auto-next-month-sync`. Base: `main` `c6afc1e`.
+
+## 1. Requirement
+
+When the user saves month M and it has Next Month rows with status `Staged`, those rows go into the Drive file of month M+1 **without the user opening M+1**.
+
+- Existing M+1 records stay unchanged.
+- Each entry arrives exactly once.
+- M's rows become `Migrated` only once M+1 is confirmed to hold them.
+- This also works from December to January, across the year change.
+
+## 2. What existed before
+
+The app already had a *pull* model, `migrateFromPreviousMonth`. Opening M+1 read M and copied M's `Staged` rows into M+1. It saved M+1 first and then marked M's rows `Migrated`, without duplicates:
+
+- `_carriedFromId` is stored on each carried row.
+- `_carriedSourceIds` is stored at the top of the month file.
+
+Saving M never touched M+1. This change keeps the pull model unchanged, as a second way to recover, and adds a *push* on Save.
+
+## 3. Constraints that drive the design
+
+- **No transaction across two files.** Drive cannot update M and M+1 together.
+- **No conditional write.** Drive v3 `files.update` documents no `If-Match` or ETag precondition, and the v3 File resource has no `etag` field. See `docs/research/V2_RESEARCH.md` §1.1 and `docs/research/TECHNICAL_AND_COMPLIANCE_RESEARCH.md`. The best available guard is read, then compare the content version (`headRevisionId`, then `md5Checksum`, then `modifiedTime`), then write. A write by someone else that lands between our compare and our write cannot be detected.
+- **Creating a file is not idempotent.** Drive allows two files with the same name. A create whose response is lost may still have created the file.
+- **Uploads and creates are made once** (`driveUploadJson`, `driveCreateJson`); they are never retried automatically. Reads (`driveFetch`) retry transient 429 and 5xx errors with backoff.
+
+## 4. Protocol
+
+`saveToGDrive` → `uploadCurrentMonth` → `runNextMonthSync(true)` → `syncNextMonthOnce`:
+
+| Step | Action | Guard |
+|---|---|---|
+| 0 | **M is saved** (the existing Save, unchanged). | The `Staged` rows in M's saved file are the durable record of what still has to go to M+1. No new status is persisted. |
+| 1 | **Read M from Drive**, version first and then content, and take its `Staged` rows. Ids come from `canonicalNextmonthIds`, the same ids the page uses. | Only entries saved on Drive are synced, never unsaved ones on screen. |
+| 2a | **M+1 exists.** Read it, version first and then content. `mergeStagedInto` appends only the entries whose id is not already in `_carriedSourceIds` or in any row's `_carriedFromId`. Existing rows are never changed. | `writeIfUnchanged`: fetch M+1's version again and upload only if it equals the version read. If it changed, re-read and merge again, up to 3 times; after that, report a **conflict** and write nothing. |
+| 2b | **M+1 has no file.** Download `master.json`, set `_month`/`_year`, merge the entries in, and create the file **in one request**. | If the create fails or the result is unclear, **list again** and never create again blindly. If the file now exists, continue with 2a, where dedupe by id stops a second copy. A create already in progress in this tab (`creatingFiles`) is waited for and reused. |
+| 3 | **Confirm.** Read M+1 back and check that every synced id is present. | If any is missing, the sync is **pending** and M is not touched. |
+| 4 | **Mark M.** `markSourceMigrated`: read M, set the confirmed rows to `Migrated`, and write with `writeIfUnchanged`, re-reading up to 3 times. | If this fails, M+1 already holds the entries, and the next attempt recognises them by id, adds nothing, and only marks M. |
+| 5 | **Update the open tab.** `applySourceMigrated` flips the same rows on screen and adopts the new version of M. | This only happens if the version of M that we changed was exactly the version this tab had. Otherwise the tab's next Save asks as usual. |
+| 6 | **Report the result.** | `done` means the full success message. `source` means the entries are in M+1 but M couldn't be marked. `pending` and `conflict` give a clear error that names the cause, and the **Sync now** action. |
+
+## 5. States
+
+Persisted statuses are unchanged: `Staged` and `Migrated`. Old files need no migration.
+
+The other states live only on screen (`nextSyncStatus`) and are not persisted:
+
+```
+Staged ──Save──▶ syncing ──▶ done (Migrated persisted)
+                    │
+                    ├──▶ pending   (read/write/create/confirm failed; rows stay Staged on Drive)
+                    ├──▶ conflict  (M+1 kept changing; nothing written)
+                    └──▶ source    (entries confirmed in M+1; marking M failed → next sync only marks)
+pending/conflict ──Sync now / next Save / opening M+1──▶ syncing
+```
+
+Because the "sync pending" state is simply "still `Staged` on Drive", it survives a reload, a crash or a closed browser. Nothing else has to be stored.
+
+## 6. Duplicate prevention
+
+- **Identity.** Each entry is identified by its stable `_id`, not by its position, row number, description or amount. Rows without an `_id` get a content-hash id that doesn't depend on position (`canonicalNextmonthIds`, CERT-DRIVE-4/5).
+- **Same-looking entries.** Two genuine entries with the same name and amount have different ids, so both are synced (SYNC-04, SYNC-U3).
+- **Received record.** M+1 remembers received ids in `_carriedSourceIds`. An entry the user deleted in M+1 is therefore not added again.
+- **Repeats.** Repeated Saves, double clicks, retries after lost responses, and opening M+1 later (the pull) all dedupe by these ids. Property test SYNC-U9 covers this: 400 random fault sequences, each retried until done, leave each entry exactly once.
+- **One sync at a time.** A tab runs one sync at a time (`nextSyncChain`). Opening a month waits for that tab's in-flight sync before it pulls (`await nextSyncChain` in `loadOrCreateMonth`).
+
+## 7. Other tabs and devices
+
+| Situation | Handling |
+|---|---|
+| M+1 changes on another device between our read and our write | The version check fails, so the sync re-reads and merges on the newest version. Both sets of records are kept (SYNC-13, SYNC-U7). |
+| M+1 keeps changing | After 3 tries the sync reports a conflict and writes nothing (SYNC-U8). |
+| M+1 is open in a stale tab that later saves | The existing Save already asks "File changed on Drive — replace?". Before asking, `keepCarriedFromDrive` adds to the stale tab any rows that reached M+1 on Drive meanwhile, together with their received ids. So even choosing *replace* keeps synced entries (SYNC-12). Other differences still follow the existing replace / download-a-copy choice. |
+| M changes on another device during a sync | Marking re-reads M and keeps the other device's change (SYNC-U12). The open tab does not adopt the new version, so its next Save asks. |
+| Two devices sync the same entries at once | Each checks M+1's version right before writing. The second one re-reads, finds the entries already there, and adds nothing. |
+
+## 8. Residual risks (Drive cannot prevent these)
+
+1. **Write between check and upload.** Another device's write to M+1 (or M) that lands in the few milliseconds between our version check and our upload is overwritten. This is the same for every Save in the app. Drive keeps the earlier version under *File → Manage versions*. A sync's own write is additive: it only adds entries to the newest version it read.
+2. **Two devices creating M+1 at the same moment** can produce two files with the same name. The app warns whenever it sees duplicates (`warnDuplicateFiles`) and always uses the most recently changed copy.
+3. **Editing during a sync.** If a Staged row is edited between Save and the end of its sync, the next month gets the version that was saved. The edit stays on the source row, now `Migrated`. This is the same as editing any already-migrated row.
+4. **Real Google Drive is NOT VERIFIED.** All tests use a fake Drive.
+
+## 9. Financial rules (unchanged)
+
+- Next Month rows are not counted in M's totals (`computeTotals`).
+- A synced row in M+1 has status **`Pending`**, never `Paid`. It keeps its amount exactly as written, plus `accountUsed`, `paymentMode`, `category`, `remarks`, date and description where its section has those fields, and `month` set to M+1.
+- Account-wise and category totals of M+1 count it once, under the existing status rules: it counts as Pending until it is marked Paid.
+- One row builder, `carriedRowFrom`, is shared by the push and the pull, so both produce identical rows.

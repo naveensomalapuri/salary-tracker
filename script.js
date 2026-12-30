@@ -1422,6 +1422,9 @@ async function saveToGDrive() {
   btn.innerHTML = '<div class="spinner"></div>';
   btn.disabled = true;
   try {
+    // A "Sync now" still writing this month must finish first — its own write isn't "changed elsewhere"
+    await nextSyncChain;
+    if (isStale(seq)) { showToast('Month changed — nothing was saved','error'); return; }
     // Saving replaces the whole file — warn if it changed elsewhere (e.g. another device) since we loaded it
     if (currentFileRev || currentFileModified) {
       const remote = await driveGetFileMeta(currentFileId, getFileName());
