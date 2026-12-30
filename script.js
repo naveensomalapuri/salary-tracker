@@ -176,13 +176,20 @@ const CANONICAL_SCHEMAS = {
   ],
 };
 
-// Maps the user-facing "Apply To" label on a nextmonth row to the canonical section key
+// Maps a nextmonth row's stored "Apply To" value to the canonical section key.
+// "Semi Fixed" stays the STORED value (every app version reads it); the screen shows it as
+// "Bills & Utilities" (targetLabel). The new name is still understood if a file holds it.
 const NEXTMONTH_TARGET_MAP = {
   'Variable':   'variable',
   'Unexpected': 'unexpected',
   'Fixed':      'fixed',
   'Semi Fixed': 'semifixed',
+  'Bills & Utilities': 'semifixed',
 };
+// What an "Apply To" value is called on screen (the stored value is unchanged)
+function targetLabel(v) {
+  return sameText(v, 'Semi Fixed') || sameText(v, 'Bills & Utilities') ? 'Bills & Utilities' : v;
+}
 
 // Default dropdown options merged into every paymentMode / accountUsed select across the app.
 // User-entered values from data are merged in too (they appear first in the dropdown).
@@ -331,7 +338,8 @@ function buildSchemasFromData(masterObj) {
     // Hydrate dynamic select options from data (skip fixed-opts columns: status, lending type, nextmonth's targetSection)
     schema.forEach(col => {
       if (col.type !== 'select') return;
-      if (col.key === 'status' || col.key === 'type' || col.key === 'targetSection') { col.opts = alphaSort(col.opts || []); return; }   // every dropdown A→Z
+      if (col.key === 'targetSection') { col.opts = [...(col.opts || [])].sort((a, b) => targetLabel(a).localeCompare(targetLabel(b), 'en', { sensitivity: 'base', numeric: true })); return; }   // A→Z as shown
+      if (col.key === 'status' || col.key === 'type') { col.opts = alphaSort(col.opts || []); return; }   // every dropdown A→Z
 
       // Start with values already used in this section's rows (user's most-used appear first)
       const userVals = rows.length > 0
@@ -834,6 +842,14 @@ function stableRowHash(parts) {
 function nextmonthTargetKey(src) {
   return NEXTMONTH_TARGET_MAP[Object.keys(NEXTMONTH_TARGET_MAP).find(k => sameText(k, src.targetSection))] || 'variable';
 }
+// Carried rows whose Apply To isn't one the app knows (typed into a file by hand, or from a newer
+// version) still go to Variable — but never silently: the message names them.
+function unknownTargetNote(rows) {
+  const odd = rows.filter(r => String(r.targetSection ?? '').trim() !== '' && !Object.keys(NEXTMONTH_TARGET_MAP).some(k => sameText(k, r.targetSection)));
+  if (!odd.length) return '';
+  const one = odd.length === 1, vals = [...new Set(odd.map(r => `"${String(r.targetSection).trim()}"`))];
+  return ` ${odd.map(r => `"${r.source || 'an entry'}"`).join(', ')} had an Apply To the app doesn't recognise (${vals.join(', ')}), so ${one ? 'it was' : 'they were'} added to Variable — move ${one ? 'it' : 'them'} if that's wrong.`;
+}
 // The row a staged Next Month entry becomes in the next month (status Pending — it is not paid yet).
 // One builder for both ways an entry moves: opening the next month, and saving this one.
 function carriedRowFrom(src, targetKey, fromLabel, targetMonthIdx) {
@@ -886,6 +902,7 @@ async function migrateFromPreviousMonth(prev) {
     // could not be marked Migrated (CERT-DRIVE-3).
     const received = new Set(Array.isArray(monthExtras._carriedSourceIds) ? monthExtras._carriedSourceIds.map(String) : []);
     let alreadyReceived = 0;
+    const carriedSrc = [];
     staged.forEach(src => {
       // matched like status is: case and stray spaces don't matter (DEFECT-06)
       const targetKey = nextmonthTargetKey(src);
@@ -901,8 +918,10 @@ async function migrateFromPreviousMonth(prev) {
 
       const row = carriedRowFrom(src, targetKey, prevLabel, currentMonth.month);
       data[targetKey].push(row);
+      carriedSrc.push(src);
       migrated++;
     });
+    const oddNote = unknownTargetNote(carriedSrc);
 
     // The user already has unsaved edits: auto-saving would upload them without being
     // asked (and could resurrect edits they're about to discard). Show the carried rows as
@@ -920,7 +939,7 @@ async function migrateFromPreviousMonth(prev) {
       pendingCarrySource = { seq, id: prevId, name: prevName, data: prevData, rev: prev.rev, modified: prev.modified };
       if (migrated > 0) {
         markDirty(); switchTab(currentTab);
-        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep.` + receivedNote, 'info', receivedNote ? 8000 : 3500);
+        showToast(`Carried ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel} — tap Save to keep.` + receivedNote + oddNote, 'info', receivedNote || oddNote ? 10000 : 3500);
       }
       return;
     }
@@ -940,7 +959,7 @@ async function migrateFromPreviousMonth(prev) {
     if (migrated > 0) {
       switchTab(currentTab); // re-render so migrated rows show immediately
       showToast(`Migrated ${migrated} ${migrated===1?'entry':'entries'} from ${prevLabel.split(' ')[0]} → ${targetMonth} and saved` +
-        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`) + receivedNote, sourceMarked ? 'success' : 'info', receivedNote ? 8000 : 3500);
+        (sourceMarked ? '' : ` — ${prevLabel.split(' ')[0]} was changed elsewhere, so it was not updated (nothing was overwritten)`) + receivedNote + oddNote, sourceMarked && !oddNote ? 'success' : 'info', receivedNote || oddNote ? 10000 : 3500);
     }
   } catch (e) {
     console.error('Migration error:', e);
@@ -1081,7 +1100,11 @@ function monthDataFrom(obj) {
       ...row,
       // _id is interpolated into inline handlers — regenerate anything that isn't a plain token
       _id: uniqueId((typeof row._id === 'string' && /^[\w-]+$/.test(row._id)) ? row._id : (k+'_'+i+'_'+Date.now())),
-      ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {})
+      ...(k === 'lending' ? { balance: String(lendBalance(row)) } : {}),
+      // "Apply To" is stored as "Semi Fixed" (what every app version reads) and only SHOWN as
+      // "Bills & Utilities"; a file holding the new name is read back to the stored one. Ids above
+      // were taken from the row as stored, so they don't change.
+      ...(k === 'nextmonth' && sameText(row.targetSection, 'Bills & Utilities') ? { targetSection: 'Semi Fixed' } : {})
     }));
   });
   return out;
@@ -1312,12 +1335,16 @@ async function syncNextMonthOnce(src) {
   if (confirmed.size !== staged.length) return { state: 'pending', why: `${monthLabel(target)} could not be confirmed` };
   const synced = new Map(staged.map(r => [String(r._id), syncedContent(r)]));
   const mark = await markSourceMigrated(src, sRead, confirmed, synced);
-  return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark, synced };
+  // all synced rows, not only the ones added just now: after an unclear create they were added
+  // by the attempt whose answer was lost, and must still be named
+  const odd = unknownTargetNote(staged);
+  return { state: mark ? 'done' : 'source', staged: staged.length, added: added.length, created, confirmed, mark, synced, odd };
 }
 // What of a staged row reaches the next month — to notice a row edited while it was being synced
 function syncedContent(r) {
-  return JSON.stringify(['source', 'amount', 'date', 'category', 'paymentMode', 'description', 'remarks', 'targetSection']
-    .map(k => String(r[k] ?? '')).concat(accountUsedOf(r)));
+  // the target as a section, not its text: "Semi Fixed" on Drive and "Bills & Utilities" here are the same
+  return JSON.stringify(['source', 'amount', 'date', 'category', 'paymentMode', 'description', 'remarks']
+    .map(k => String(r[k] ?? '')).concat(nextmonthTargetKey(r), accountUsedOf(r)));
 }
 // The open tab shows the rows Migrated too — only if what we changed on Drive was exactly the
 // version this tab has (otherwise its next Save asks as usual). Returns the rows edited on screen
@@ -1356,7 +1383,7 @@ async function syncAndReport(src, fromSave) {
   try { r = await syncNextMonthOnce(src); }
   catch (e) { console.error('Next Month sync failed:', e); r = { state: 'pending', why: e.message }; }
   finally { nextSyncBusy--; }
-  const safe = `Your entries are safe (still Staged in ${me}) — tap Sync now in the Next Month tab to retry.`;
+  const safe = `Your entries are safe (still Staged in ${me}) — tap Sync now in the Carry to Next Month tab to retry.`;
   if (r.state === 'none') { setStatus('done', ''); if (fromSave) showToast('Saved to Google Drive!', 'success'); return r; }
   if (r.state === 'pending') {
     setStatus('pending', `${tLabel} sync is pending: ${r.why}. ${safe}`);
@@ -1376,18 +1403,18 @@ async function syncAndReport(src, fromSave) {
   const extra = k ? ` (${k} had been received there before and ${k === 1 ? 'was' : 'were'} not added again — only if you deleted ${k === 1 ? 'it' : 'them'} there on purpose and want ${k === 1 ? 'it' : 'them'} back, add ${k === 1 ? 'it' : 'them'} there by hand)` : '';
   if (edited.length) {
     setStatus('done', '');
-    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but ${edited.map(x => `"${x}"`).join(', ')} ${edited.length === 1 ? 'was' : 'were'} changed (here or on another device) while being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.`, 'error', 15000, true);
+    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}, but ${edited.map(x => `"${x}"`).join(', ')} ${edited.length === 1 ? 'was' : 'were'} changed (here or on another device) while being synced — ${tMonth} has the values as saved before the change. Update ${edited.length === 1 ? 'it' : 'them'} in ${tMonth} if needed.${r.odd}`, 'error', 15000, true);
     if (src.seq === loadSeq) { markDirty(); switchTab(currentTab); }
     return r;
   }
   const made = r.created ? ` (its file was created)` : '';
   if (r.state === 'source') {
     setStatus('done', '');
-    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}${made}${extra}. ${me} changed elsewhere, so they still show Staged here — the next sync marks them Migrated without adding them twice.`, 'info', 9000);
+    showToast(`${lead}${n} Next Month ${entries} synced to ${tLabel}${made}${extra}. ${me} changed elsewhere, so they still show Staged here — the next sync marks them Migrated without adding them twice.${r.odd}`, 'info', 9000);
     return r;
   }
   setStatus('done', '');
-  showToast(`${lead}${n} Next Month ${entries} synced to ${tMonth}${made}${extra}.`, 'success', 6000);
+  showToast(`${lead}${n} Next Month ${entries} synced to ${tMonth}${made}${extra}.${r.odd}`, r.odd ? 'info' : 'success', r.odd ? 12000 : 6000);
   return r;
 }
 // "Sync now" (Next Month tab): unsaved edits are saved first — only saved entries are synced
@@ -1772,7 +1799,7 @@ function restorePreviewHtml(obj, fileName) {
   const backup = monthDataFrom(obj);
   const diff = restoreDiff(data, backup);
   const a = computeTotals(data), b = computeTotals(backup);
-  const label = { income:'Income', savings:'Savings', fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected', lending:'Lending', nextmonth:'Next Month' };
+  const label = { income:'Income', savings:'Savings', fixed:'Fixed', semifixed:'Bills & Utilities', variable:'Variable', unexpected:'Unexpected', lending:'Lending', nextmonth:'Carry to Next Month' };
   const month = MONTHS[currentMonth.month] + ' ' + currentMonth.year;
   const fileMonth = obj._month && obj._year ? `${obj._month} ${obj._year}` : '';
   const warnings = [];
@@ -1818,9 +1845,9 @@ function exportExcel() {
   try {
     const wb = XLSX.utils.book_new();
     const sections = ['income','savings','fixed','semifixed','variable','unexpected','lending','nextmonth'];
-    const sheetNames = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Exp',
+    const sheetNames = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Bills & Utilities',
                         variable:'Variable Exp',unexpected:'Unexpected Exp',lending:'Lending & Borrowing',
-                        nextmonth:'Next Month (Reminder)'};
+                        nextmonth:'Carry to Next Month'};
     // Cells stay real numbers (SUM works); they just display as ₹ with two decimals
     const INR = '"₹"#,##0.00;-"₹"#,##0.00';
     const asMoney = (ws, skipCol = -1) => {
@@ -1839,7 +1866,7 @@ function exportExcel() {
       ['Withdrawn from Savings', t.withdrawn, '', 'Net Savings', t.netSaved, '', 'Projected Month-End', t.projected, '', 'Savings Rate (of Income Received)', pctText(t.q.savingsRate)],[''],
       ['Category', 'Paid', 'Pending', 'Delayed'],
       ['Fixed Expenses',      t.cat.fixed.paid,      t.cat.fixed.pending,      t.cat.fixed.delayed],
-      ['Semi Fixed Expenses', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
+      ['Bills & Utilities', t.cat.semifixed.paid,  t.cat.semifixed.pending,  t.cat.semifixed.delayed],
       ['Variable Expenses',   t.cat.variable.paid,   t.cat.variable.pending,   t.cat.variable.delayed],
       ['Unexpected Expenses', t.cat.unexpected.paid, t.cat.unexpected.pending, t.cat.unexpected.delayed],
       ['Total Expenses',      t.expPaid,             t.expPending,             t.expDelayed],
@@ -1860,6 +1887,7 @@ function exportExcel() {
           if (c.type === 'sno') return i+1;
           if (c.key === 'balance') return lendBalance(row);
           if (c.type === 'number') return (row[c.key] === '' || row[c.key] == null) ? '' : round2(row[c.key]);
+          if (c.key === 'targetSection') return targetLabel(row[c.key]) || '';
           return fieldValue(row, c.key) || '';
         }))
       ]), schema.findIndex(c => c.type === 'sno')), sheetNames[key]);
@@ -1975,9 +2003,9 @@ function switchTab(tab) {
   revealActiveTab();
   const c = document.getElementById('content');
   releaseTables(c);
-  const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Semi Fixed Expenses',
+  const titles = {income:'Income',savings:'Savings',fixed:'Fixed Expenses',semifixed:'Bills & Utilities',
                   variable:'Variable Expenses',unexpected:'Unexpected Expenses',lending:'Lending & Borrowing',
-                  nextmonth:'Next Month'};
+                  nextmonth:'Carry to Next Month'};
   // the account list feeds the Account Used dropdowns: read it (read-only) once a month is open
   if (currentFileId && planState === 'idle' && [...EXPENSE_SECTIONS, 'nextmonth'].includes(tab)) loadPlan();
   if (tab==='dashboard') renderDashboard(c); else if (tab==='insights') renderInsights(c);
@@ -2122,7 +2150,7 @@ function computeDueAlerts(d = data, today = new Date()) {
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const days = due => Math.round((due - t0) / 86400000);   // round() absorbs DST hour shifts
   const out = [];
-  const sectionLabel = { fixed:'Fixed', semifixed:'Semi Fixed' };
+  const sectionLabel = { fixed:'Fixed', semifixed:'Bills & Utilities' };
   LOAN_SECTIONS.forEach(k => (d[k] || []).forEach(r => {
     if (sameText(r.status, 'Paid')) return;
     const due = parseDueDate(r.dateToPay);
@@ -2153,7 +2181,7 @@ function renderDashboard(c) {
   const noFile = noFileCardHtml();
 
   const money = (v, cls) => v === 0 ? '<td class="num is-empty">-</td>' : `<td class="num ${v < 0 ? 'is-neg' : cls}">${fmt(v)}</td>`;
-  const catLabels = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+  const catLabels = { fixed:'Fixed', semifixed:'Bills & Utilities', variable:'Variable', unexpected:'Unexpected' };
   const head = (ic, label) => `<div class="stat-head"><span class="stat-ico">${icon(ic)}</span><div class="stat-label">${label}</div></div>`;
   const toPay = addMoney(t.expPending, t.expDelayed);
 
@@ -2259,7 +2287,7 @@ function renderDashboard(c) {
     if (stagedRows.length === 0) return '';
     const total = sum(stagedRows, 'amount');
     return `
-      ${sectionHead('arrowRightCircle', 'Next Month', 'not included in this month\'s balance')}
+      ${sectionHead('arrowRightCircle', 'Carry to Next Month', 'not included in this month\'s balance')}
       <div class="dash-panel">
         <div class="mini-grid">
           ${miniStat('Staged Entries', stagedRows.length, '--accent3')}
@@ -2415,7 +2443,7 @@ function comparisonHtml(t) {
   const rows = [
     ['Income Received', t.incomePaid, p.incomePaid, true],
     ['Expenses Paid',   t.expPaid,    p.expPaid,    false],
-    ...EXPENSE_SECTIONS.map(k => [`<span class="cmp-indent">${{fixed:'Fixed',semifixed:'Semi Fixed',variable:'Variable',unexpected:'Unexpected'}[k]}</span>`,
+    ...EXPENSE_SECTIONS.map(k => [`<span class="cmp-indent">${{fixed:'Fixed',semifixed:'Bills & Utilities',variable:'Variable',unexpected:'Unexpected'}[k]}</span>`,
                                   t.cat[k].paid, p.cat[k].paid, false]),
     ['Net Savings',     t.netSaved,   p.netSaved,   true],
     ['Net Balance',     t.net,        p.net,        true],
@@ -2482,9 +2510,14 @@ function cardDetailsHtml(key, row) {
 // master.json) is kept as an extra option so the cell shows what is really saved.
 function selectOptions(col, current) {
   const opts = colOpts(col);
-  const cur  = String(current ?? '');
+  let cur  = String(current ?? '');
+  // Apply To written as e.g. " semi FIXED " is the same section as "Semi Fixed" (that is how it is
+  // carried): select that option rather than adding a second "Bills & Utilities". Display only —
+  // the stored text changes only if the user picks another value.
+  if (col.key === 'targetSection' && !opts.includes(cur)) cur = opts.find(o => sameText(o, cur)) ?? cur;
   const extra = cur !== '' && !opts.includes(cur) ? [cur] : [];
   const label = o => {
+    if (col.key === 'targetSection') return targetLabel(o);
     if (o !== cur || !ACCOUNT_FIELDS.includes(col.key)) return o;
     const a = accountResolver()(o);
     return !a ? o : a.archived ? `${o} (archived)` : accountKey(a.name) !== accountKey(o) ? `${o} (now ${a.name})` : o;
@@ -2515,6 +2548,7 @@ function rowMatchesFilter(row, tokens, schema) {
     const v = row[col.key];
     if (v === undefined || v === null || v === '') return;
     parts.push(String(v));
+    if (col.key === 'targetSection') parts.push(targetLabel(v));   // found by the name shown too
     if (col.type === 'number' || col.type === 'readonly') {
       const n = toNum(v);
       if (Number.isFinite(n)) parts.push(fmt(n), round2(n).toFixed(2));
@@ -2702,7 +2736,7 @@ function renderSheetCards(c, key, title, rows, schema) {
   const cards = rows.map((row, i) => {
     const id      = row._id;
     const primary = row[primaryK] || '—';
-    const metaTxt  = row[metaK] || '\u00A0';
+    const metaTxt  = (metaK === 'targetSection' ? targetLabel(row[metaK]) : row[metaK]) || '\u00A0';
     const status   = row.status || '';
     const slug     = statusSlug(status);
     const amountTxt = (row.amount !== undefined && row.amount !== '')
@@ -2823,7 +2857,7 @@ function updateCell(key, rowId, field, value, el) {
     }
     if (field === metaK) {
       const m = card.querySelector('.row-card-meta');
-      if (m) m.textContent = value || '\u00A0';
+      if (m) m.textContent = (field === 'targetSection' ? targetLabel(value) : value) || '\u00A0';
     }
     if (field === DATE_FIELD[key] || field === PAYMENT_FIELD[key] || field === ACCOUNT_FIELD[key]) {
       const d = card.querySelector('.row-card-details');
@@ -2995,7 +3029,7 @@ function showAddRow(key, title) {
         let preset = '';
         if (key === 'nextmonth' && col.key === 'status')        preset = 'Staged';
         if (key === 'nextmonth' && col.key === 'targetSection') preset = 'Variable';
-        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${optionsHtml(col, colOpts(col), o=>`<option${o===preset?' selected':''}>${escHtml(o)}</option>`)}</select>`;
+        input = `<select class="form-select" name="${col.key}"><option value="">Select...</option>${optionsHtml(col, colOpts(col), o=>`<option value="${escAttr(o)}"${o===preset?' selected':''}>${escHtml(col.key === 'targetSection' ? targetLabel(o) : o)}</option>`)}</select>`;
       }
       else if (col.type==='date')     input = `<input type="date" class="form-input" name="${col.key}">`;
       else if (col.type==='number')   input = `<input type="text" inputmode="decimal" class="form-input" name="${col.key}" placeholder="0.00" autocomplete="off"${req}>`;
@@ -3127,7 +3161,7 @@ async function syncAddToMasterNow(key, newRow) {
 // Budgets and goals live in their own Drive file (PLAN_FILE) so month files and master.json keep
 // their format: an older version of the app open elsewhere can't drop them.
 const PLAN_FILE = 'Salary_Tracker_Plan.json';
-const SECTION_LABELS = { fixed:'Fixed', semifixed:'Semi Fixed', variable:'Variable', unexpected:'Unexpected' };
+const SECTION_LABELS = { fixed:'Fixed', semifixed:'Bills & Utilities', variable:'Variable', unexpected:'Unexpected' };
 function emptyPlan() { return { _schema: 1, budgets: { sections: {}, categories: [] }, goals: [], accounts: [] }; }
 let plan = emptyPlan();
 let planFile = null;            // { id, rev, modified } of PLAN_FILE, null while it doesn't exist
@@ -3726,7 +3760,7 @@ function renderInsights(c) {
     + `<p class="panel-note plan-note">${icon('info')} Budgets and goals are saved in <code>${PLAN_FILE}</code> in your Drive folder — separate from your month files.</p>`;
 }
 // ── Accounts tab (V2-20) ──
-const SECTION_ORDER_LABELS = { fixed: 'Fixed Expenses', semifixed: 'Semi Fixed Expenses', variable: 'Variable Expenses', unexpected: 'Unexpected Expenses' };
+const SECTION_ORDER_LABELS = { fixed: 'Fixed Expenses', semifixed: 'Bills & Utilities', variable: 'Variable Expenses', unexpected: 'Unexpected Expenses' };
 function kindClass(kind) {
   const k = String(kind || '').toLowerCase();
   return k.startsWith('credit') ? 'kind-credit' : k.startsWith('bank') ? 'kind-bank' : k.startsWith('cash') ? 'kind-cash' : 'kind-other';
@@ -3812,7 +3846,7 @@ function renderAccounts(c) {
     ${planState === 'ready' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openAccountsModal()">${icon('edit')} Manage accounts</button>` : ''}
     ${transfersHtml}
     ${accountTrendHtml()}
-    <p class="panel-note">Totals follow the Dashboard's rules: <strong>Paid</strong> counts as spent; Pending and Delayed are still to pay. Income, savings, lending and Next Month are not expenses. ${hasChanges ? 'Includes unsaved changes.' : ''}</p>`;
+    <p class="panel-note">Totals follow the Dashboard's rules: <strong>Paid</strong> counts as spent; Pending and Delayed are still to pay. Income, savings, lending and Carry to Next Month are not expenses. ${hasChanges ? 'Includes unsaved changes.' : ''}</p>`;
 }
 // Paid per account for the open month and up to 5 earlier months (read from Drive, never changed)
 function accountTrendHtml() {

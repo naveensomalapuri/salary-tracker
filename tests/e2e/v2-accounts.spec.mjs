@@ -66,7 +66,7 @@ test('ACC-01 one total per account across Fixed, Semi Fixed, Variable and Unexpe
   await openAccounts(page, app);
   await card(page, 'SBI CC').locator('summary').click();
   const body = card(page, 'SBI CC').locator('.acct-body');
-  await expect(body.locator('.acct-group-head')).toHaveText([/Fixed Expenses\s*₹5,000\.00/, /Semi Fixed Expenses\s*₹8,000\.00/, /Variable Expenses\s*₹5,500\.00/]);
+  await expect(body.locator('.acct-group-head')).toHaveText([/Fixed Expenses\s*₹5,000\.00/, /Bills & Utilities\s*₹8,000\.00/, /Variable Expenses\s*₹5,500\.00/]);
   await expect(body).toContainText('Groceries'); await expect(body).toContainText('2026-03-02 · Food');
   expect(app.consoleErrors).toEqual([]);
 });
@@ -152,7 +152,7 @@ test('ACC-05 create accounts: saved to the plan file in Drive and offered in eve
   await expect(page.locator('#accountsModal')).not.toHaveClass(/open/);
   expect(drive.content(PLAN).accounts).toEqual([{ id: expect.stringMatching(/^acc_[a-z0-9]+$/), name: 'SBI CC', kind: 'Credit card' }, { id: expect.stringMatching(/^acc_[a-z0-9]+$/), name: 'SBI Savings', kind: 'Bank account' }]);
   await expect(card(page, 'SBI CC')).toContainText('Credit card');
-  for (const tab of ['Fixed Exp', 'Semi Fixed', 'Variable', 'Unexpected']) {
+  for (const tab of ['Fixed Exp', 'Bills & Utilities', 'Variable', 'Unexpected']) {
     await app.tab(tab);
     await page.getByRole('button', { name: /Add Entry/ }).click();
     await expect(page.locator('#addRowForm [name="accountUsed"] option')).toContainText(['Select...', 'SBI CC', 'SBI Savings']);
@@ -316,7 +316,7 @@ test('ACC-12 the owner\'s example: SBI ₹17,000 · RBL ₹6,000 · ICICI ₹4,0
   await expect(page.locator('.acct-recon')).toContainText('Matches the Dashboard');
   await card(page, 'SBI').locator('summary').click();
   const body = card(page, 'SBI').locator('.acct-body');
-  await expect(body.locator('.acct-group-head')).toHaveText([/Fixed Expenses\s*₹12,000\.00/, /Semi Fixed Expenses\s*₹3,000\.00/, /Unexpected Expenses\s*₹2,000\.00/]);
+  await expect(body.locator('.acct-group-head')).toHaveText([/Fixed Expenses\s*₹12,000\.00/, /Bills & Utilities\s*₹3,000\.00/, /Unexpected Expenses\s*₹2,000\.00/]);
   await expect(body).toContainText('Auto Debit');                                          // payment mode shown with each entry
   // EMI 12,000 → 15,000: SBI +3,000
   await app.tab('Fixed Exp');
@@ -457,7 +457,7 @@ test('ACC-16 dropdowns: Payment Mode is how you paid, Account Used is which acco
   await page.keyboard.press('Escape');
   await app.tab('Next Month');
   await page.getByRole('button', { name: /Add Entry/ }).click();
-  await expect(form.locator('[name="targetSection"] option')).toHaveText(['Select...', 'Fixed', 'Semi Fixed', 'Unexpected', 'Variable']);
+  await expect(form.locator('[name="targetSection"] option')).toHaveText(['Select...', 'Bills & Utilities', 'Fixed', 'Unexpected', 'Variable']);
   await expect(form.locator('[name="targetSection"]')).toHaveValue('Variable');               // default unchanged
   await expect(form.locator('[name="status"]')).toHaveValue('Staged');
   await page.keyboard.press('Escape');

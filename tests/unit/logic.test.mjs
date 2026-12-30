@@ -64,7 +64,7 @@ describe('F-25 Due-soon alerts', () => {
       ['Late', 'Fixed', 200, -3],
       ['A', 'To receive', 400, 0],
       ['EMI', 'Fixed', 1000, 1],
-      ['Rent', 'Semi Fixed', 9000, 3],
+      ['Rent', 'Bills & Utilities', 9000, 3],
     ]);
   });
 });

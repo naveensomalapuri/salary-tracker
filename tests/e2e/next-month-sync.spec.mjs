@@ -90,7 +90,7 @@ test('SYNC-03 several entries to several sections, saved twice and double-clicke
   await start(page, drive, app, { april: masterTemplate() });
   await addNext(page, app, 'Phone bill', '799', 'Variable');
   await addNext(page, app, 'Car repair', '4500', 'Unexpected');
-  await addNext(page, app, 'Gym', '1500', 'Semi Fixed');
+  await addNext(page, app, 'Gym', '1500', 'Bills & Utilities');
   await page.locator('#saveBtn').dblclick();
   await expect(page.locator('#saveBtn')).toBeEnabled();
   await expect.poll(() => drive.content(MAR).nextmonth.every(r => r.status === 'Migrated')).toBe(true);

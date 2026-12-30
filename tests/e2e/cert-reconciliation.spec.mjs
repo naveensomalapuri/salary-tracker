@@ -174,7 +174,7 @@ test('CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/mont
 
   // 1. the expense tables as displayed (Account Used shown in every table) reconcile to the same account totals
   const shown = {};
-  for (const [tab, k] of [['Fixed Exp', 'fixed'], ['Semi Fixed', 'semifixed'], ['Variable', 'variable'], ['Unexpected', 'unexpected']]) {
+  for (const [tab, k] of [['Fixed Exp', 'fixed'], ['Bills & Utilities', 'semifixed'], ['Variable', 'variable'], ['Unexpected', 'unexpected']]) {
     await app.tab(tab);
     shown[k] = fromTable(await tableRows(page, app));
     expect(shown[k].length, `${tab} rows`).toBe(march()[k].length);
@@ -220,7 +220,7 @@ test('CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/mont
   await expect(page.locator('.stat-card.expenses')).toContainText('Still to pay: ₹2,099.00');
   const bd = await page.locator('.bd-table tbody tr').evaluateAll(trs => trs.map(t => [...t.cells].map(c => c.textContent.trim())));
   expect(bd.slice(0, 5)).toEqual([
-    ['Fixed', '₹19,999.99', '-', '-'], ['Semi Fixed', '₹3,899.00', '₹599.00', '-'],
+    ['Fixed', '₹19,999.99', '-', '-'], ['Bills & Utilities', '₹3,899.00', '₹599.00', '-'],
     ['Variable', '₹6,920.75', '-', '₹1,500.00'], ['Unexpected', '₹3,050.00', '-', '-'],
     ['Total Expenses', '₹33,869.74', '₹599.00', '₹1,500.00']]);
 
@@ -257,7 +257,7 @@ test('CERT-REC-E1 one month, every surface: tables → Accounts cards/recon/mont
   const find = label => { for (const row of wb.Dashboard) { const i = row.indexOf(label); if (i >= 0) return row[i + 1]; } };
   expect(find('Total Expenses (Paid)')).toBe(33869.74);
   const xlRows = {};
-  for (const [k, s] of Object.entries({ fixed: 'Fixed Expenses', semifixed: 'Semi Fixed Exp', variable: 'Variable Exp', unexpected: 'Unexpected Exp' })) {
+  for (const [k, s] of Object.entries({ fixed: 'Fixed Expenses', semifixed: 'Bills & Utilities', variable: 'Variable Exp', unexpected: 'Unexpected Exp' })) {
     const [, headers, ...rows] = wb[s];
     xlRows[k] = rows.map(x => Object.fromEntries(headers.map((h, i) => [h, x[i]]))).map(x => ({ amount: String(x['Amount (₹)']), status: x['Status'],
       accountUsed: x['Account Used'], paymentMode: x['Payment Mode'], transferTo: x['Card Bill / Transfer To'] }));
@@ -290,7 +290,7 @@ test('CERT-REC-E2 edits, reassignment, status change and delete before and after
   await app.tab('Unexpected');
   await (await rowCtl(page, app, 'unexpected_Shopping', `select[onchange*="'accountUsed'"]`)).selectOption('ICICI CC');
   // status change: Phone 599 Pending → Paid (counts for RBL CC via its earlier name)
-  await app.tab('Semi Fixed');
+  await app.tab('Bills & Utilities');
   await (await rowCtl(page, app, 'semifixed_Phone', `select[onchange*="'status'"]`)).selectOption('Paid');
   // By hand: SBI 12,000 + 3,000 = 15,000 · RBL 1,999.99 + 5,000 + 750 + 599 = 8,348.99 · ICICI 899 + 2,100.25 + 2,000 = 4,999.25
   //          HDFC 300 · Unassigned 450 · transfers 6,000 → 35,098.24 ; still to pay 1,500

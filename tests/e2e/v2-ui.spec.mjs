@@ -6,7 +6,7 @@ test('UI-V2-01 phone tab strip: a tapped tab is scrolled fully into view, and th
   drive.put('master.json', masterTemplate(), { id: MASTER_ID });
   drive.put('March-2026_Salary_Tracker.json', { ...masterTemplate(), _month: 'March', _year: 2026 });
   await app.open(); await app.signIn(); await app.waitLoaded();
-  for (const name of ['Lending', 'Next Month', 'Dashboard', 'Fixed Exp']) {
+  for (const name of ['Lending', 'Carry to Next Month', 'Dashboard', 'Fixed Exp']) {
     await page.locator('.tab-btn', { hasText: name }).first().click();
     await expect.poll(() => page.evaluate(() => {   // scroll-snap may settle a frame later
       const b = document.querySelector('.tab-btn.active').getBoundingClientRect(), n = document.querySelector('.tab-nav').getBoundingClientRect();

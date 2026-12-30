@@ -96,7 +96,7 @@ for (const size of SIZES) {
       await noPageOverflow('insights');
       await shot('02b-insights');
 
-      for (const [tab, file] of [['Income', '03-income'], ['Fixed Exp', '04-fixed'], ['Variable', '05-variable'], ['Lending', '06-lending'], ['Next Month', '07-nextmonth']]) {
+      for (const [tab, file] of [['Income', '03-income'], ['Fixed Exp', '04-fixed'], ['Variable', '05-variable'], ['Lending', '06-lending'], ['Carry to Next Month', '07-nextmonth']]) {
         await app.tab(tab);
         if (!(await app.isMobile())) await expect(page.locator('.dataTables_wrapper #dataTable')).toBeVisible();
         await noPageOverflow(tab);

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Minimal CSP: blocks plugins, <base> hijacking and form posts. Script/connect limits need a
+     real-device Google sign-in test first (docs/engineering/V2_SECURITY_REVIEW.md, SEC-V2-01). -->
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Salary Tracker – Naveen Somalapuri</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="styles.css?v=20261230sync1">
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" integrity="sha384-w9ufcIOKS67vY4KePhJtmWDp4+Ai5DMaHvqqF85VvjaGYSW2AhIbqorgKYqIJopv" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css" integrity="sha384-Br8U8P7zdzdZpqG+mfsw0m5gjgW15s3hAWgvk3K02ElfCYeOcWdLdXqixmQQTCmG" crossorigin="anonymous">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js" integrity="sha384-k5vbMeKHbxEZ0AEBTSdR7UjAgWCcUfrS8c0c5b2AfIh7olfhNkyCZYwOfzOQhauK" crossorigin="anonymous"></script>
+<script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js" integrity="sha384-y5ptZo0sYwJgUStlyGnNiHSb6Vlc0DSg8/pdnJFO8mH+UyxwS05IROFz7RU/0s1V" crossorigin="anonymous"></script>
+</head>
+<body>
+
+<!-- SPLASH -->
+<div id="splash">
+  <div class="logo-mark"><i data-icon="wallet"></i></div>
+  <h1 class="splash-title">Salary Tracker</h1>
+  <p class="splash-name">Naveen Somalapuri</p>
+  <p class="splash-sub">Monthly finances · From your phone</p>
+  <button class="btn-google" onclick="handleGoogleSignIn()">
+    <svg width="20" height="20" viewBox="0 0 48 48">
+      <path fill="#FFC107" d="M43.6 20H24v8h11.3C33.7 34.1 29.4 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 6 1.1 8.2 3L38 8.3C34.4 5 29.4 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21c11 0 20-8 20-21 0-1.3-.1-2.7-.4-4z"/>
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.3 18.9 12 24 12c3.1 0 6 1.1 8.2 3L38 8.3C34.4 5 29.4 3 24 3 16.3 3 9.7 7.9 6.3 14.7z"/>
+      <path fill="#4CAF50" d="M24 45c5.2 0 10-1.9 13.7-5.1l-6.3-5.3C29.6 36.3 26.9 37 24 37c-5.3 0-9.7-3-11.3-7.1l-6.5 5C9.6 41.1 16.3 45 24 45z"/>
+      <path fill="#1976D2" d="M43.6 20H24v8h11.3c-.8 2.4-2.3 4.5-4.3 5.9l6.3 5.3C41.4 35.6 44 30.2 44 24c0-1.3-.1-2.7-.4-4z"/>
+    </svg>
+    Continue with Google
+  </button>
+  <p class="splash-privacy"><i data-icon="checkCircle"></i> Your entries are stored only as files in your own Google Drive. This app has no server of its own and no access to your bank or SMS.</p>
+  <p class="splash-note">
+    <i data-icon="lightbulb"></i> First time? After sign-in configure your<br>
+    Master JSON file ID and folder once.<br><br>
+    <a href="#" onclick="openSetupFromSplash();return false"><i data-icon="settings"></i> Configure settings →</a>
+  </p>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <header class="app-header">
+    <div class="header-top">
+      <div class="header-logo">
+        <span class="header-logo-main"><i data-icon="wallet"></i> Salary Tracker</span>
+        <span class="header-logo-name">Naveen Somalapuri</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" onclick="showMonthPicker()" title="Change Month" aria-label="Change Month"><i data-icon="calendar"></i></button>
+        <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Toggle Day/Night" aria-label="Toggle day / night theme">
+          <div class="toggle-track-day"></div>
+          <div class="toggle-thumb"><i data-icon="moon" class="t-moon"></i><i data-icon="sun" class="t-sun"></i></div>
+        </button>
+        <button type="button" class="icon-btn" onclick="openSettingsModal()" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+        <button type="button" class="icon-btn" onclick="signOut()" title="Sign Out" aria-label="Sign Out"><i data-icon="user"></i></button>
+      </div>
+    </div>
+    <div class="month-bar">
+      <div class="month-display" id="monthDisplay">Loading...</div>
+      <div class="file-status" id="fileStatus"><div class="dot"></div><span>No file</span></div>
+    </div>
+    <div class="tab-nav-wrap">
+      <nav class="tab-nav">
+        <button class="tab-btn active"  onclick="switchTab('dashboard')" aria-current="page">Dashboard</button>
+        <button class="tab-btn"         onclick="switchTab('insights')">Insights</button>
+        <button class="tab-btn"         onclick="switchTab('accounts')">Accounts</button>
+        <button class="tab-btn"         onclick="switchTab('income')">Income</button>
+        <button class="tab-btn"         onclick="switchTab('savings')">Savings</button>
+        <button class="tab-btn"         onclick="switchTab('fixed')">Fixed Exp</button>
+        <button class="tab-btn"         onclick="switchTab('semifixed')">Semi Fixed</button>
+        <button class="tab-btn"         onclick="switchTab('variable')">Variable</button>
+        <button class="tab-btn"         onclick="switchTab('unexpected')">Unexpected</button>
+        <button class="tab-btn"         onclick="switchTab('nextmonth')">Next Month</button>
+        <button class="tab-btn"         onclick="switchTab('lending')">Lending</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="session-bar" id="sessionBar" role="alert" hidden>
+    <i data-icon="alertCircle" aria-hidden="true"></i>
+    <span class="session-text"><strong>Google session expired.</strong> Unsaved changes are kept — reconnect to save.</span>
+    <button type="button" class="btn btn-primary btn-sm" onclick="reconnectGoogle()">Continue</button>
+  </div>
+
+  <div class="session-bar remote-bar" id="remoteBar" role="status" hidden>
+    <i data-icon="history" aria-hidden="true"></i>
+    <span class="session-text" id="remoteText"></span>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="downloadDriveCopy()"><i data-icon="download"></i> Drive copy</button>
+    <button type="button" class="btn btn-primary btn-sm" id="remoteLoad" onclick="loadLatest()">Load latest</button>
+  </div>
+
+  <div class="content" id="content"></div>
+
+  <div class="sync-bar" id="syncBar" role="region" aria-label="Unsaved changes">
+    <div class="sync-label"><span class="pulse" aria-hidden="true"></span><span>Unsaved changes<small>Save to Google Drive to keep them</small></span></div>
+    <button class="btn btn-secondary" onclick="discardChanges()"><i data-icon="x"></i> Discard</button>
+    <button class="btn btn-primary"   id="saveBtn" onclick="saveToGDrive()"><i data-icon="cloudUpload"></i> Save</button>
+    <button class="btn btn-export"    onclick="exportExcel()"><i data-icon="sheet"></i> Excel</button>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay" id="settingsModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="settings"></i> Settings</h2>
+    <section class="settings-group" aria-labelledby="setDataTitle">
+    <h3 class="settings-group-title" id="setDataTitle">Master template &amp; backups</h3>
+    <button class="btn btn-secondary btn-block" onclick="editMasterJson()"><i data-icon="edit"></i> Edit Master JSON</button>
+    <button class="btn btn-secondary btn-block" onclick="downloadMonthJson()"><i data-icon="save"></i> Download this month (JSON backup)</button>
+    <p class="form-hint">Saves a copy of the open month to this device — the same JSON that Save writes to Drive, including any unsaved changes. Nothing is uploaded.</p>
+    <button class="btn btn-secondary btn-block" onclick="startRestore()"><i data-icon="history"></i> Restore from a backup file…</button>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden onchange="onRestoreFile(this)">
+    <p class="form-hint">Shows what would change first. The backup only replaces the open month as unsaved changes — Save to keep it, Discard to undo.</p>
+    </section>
+    <section class="settings-group" aria-labelledby="setDriveTitle">
+    <h3 class="settings-group-title" id="setDriveTitle">Google Drive connection</h3>
+    <div class="info-box">
+      <strong><i data-icon="clipboard"></i> One-time setup:</strong>
+      <ol>
+        <li>Upload <code>master.json</code> to your Google Drive folder</li>
+        <li>Get its File ID from the share link</li>
+        <li>Paste below and save</li>
+      </ol>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cfgClientId">Google OAuth Client ID</label>
+      <input type="text" class="form-input" id="cfgClientId" placeholder="xxxxx.apps.googleusercontent.com">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cfgMasterId">Master JSON File ID</label>
+      <input type="text" class="form-input" id="cfgMasterId" placeholder="1HVNQDFpcYlt...">
+      <p class="form-hint">Share link → copy the ID between /d/ and /view</p>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="cfgFolderId">Destination Folder ID</label>
+      <input type="text" class="form-input" id="cfgFolderId" placeholder="1FpSq1CK...">
+      <p class="form-hint">Drive folder URL → copy ID after /folders/</p>
+    </div>
+    </section>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('settingsModal')">Cancel</button>
+      <button class="btn btn-primary"   onclick="saveSettings()"><i data-icon="save"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- MONTH PICKER -->
+<div class="modal-overlay" id="monthModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title">Select Month</h2>
+    <div class="year-selector">
+      <button class="year-btn" onclick="changeYear(-1)" title="Previous year"><i data-icon="chevronLeft"></i></button>
+      <div class="year-display" id="yearDisplay">2026</div>
+      <button class="year-btn" onclick="changeYear(1)" title="Next year"><i data-icon="chevronRight"></i></button>
+    </div>
+    <div class="month-grid" id="monthGrid"></div>
+    <button class="btn btn-primary btn-block" onclick="applyMonth()">Apply</button>
+  </div>
+</div>
+
+<!-- ADD ROW MODAL -->
+<div class="modal-overlay" id="addRowModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title" id="addRowTitle">Add Entry</h2>
+    <div id="addRowForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('addRowModal')">Cancel</button>
+      <button class="btn btn-primary"   onclick="submitAddRow()">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- MASTER JSON EDITOR MODAL -->
+<div class="modal-overlay" id="masterJsonModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="edit"></i> Edit Master JSON</h2>
+    <p class="modal-lead">
+      Loaded live from your Drive. Edit rows/amounts then save back.
+    </p>
+    <div class="tool-row">
+      <button class="btn btn-secondary btn-sm" onclick="formatMasterJson()"><i data-icon="alignLeft"></i> Format</button>
+      <button class="btn btn-secondary btn-sm" onclick="validateMasterJson()"><i data-icon="checkCircle"></i> Validate</button>
+    </div>
+    <textarea id="masterJsonEditor" class="json-editor" spellcheck="false" aria-label="Master JSON"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('masterJsonModal')">Cancel</button>
+      <button class="btn btn-primary"   onclick="saveMasterJson()"><i data-icon="cloudUpload"></i> Save to Drive</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESTORE PREVIEW MODAL -->
+<div class="modal-overlay" id="restoreModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="history"></i> Restore from backup?</h2>
+    <div id="restoreBody"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="cancelRestore()">Cancel</button>
+      <button class="btn btn-primary" id="restoreConfirm" onclick="applyRestore()"><i data-icon="check"></i> Restore as unsaved changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- BUDGETS MODAL -->
+<div class="modal-overlay" id="budgetModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="gauge"></i> Monthly budgets</h2>
+    <div id="budgetForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('budgetModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveBudgets()"><i data-icon="save"></i> Save budgets</button>
+    </div>
+  </div>
+</div>
+
+<!-- GOAL MODAL -->
+<div class="modal-overlay" id="accountsModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="wallet"></i> Your accounts</h2>
+    <div id="accountsForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal('accountsModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAccounts()"><i data-icon="save"></i> Save accounts</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="goalModal" inert>
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title"><i data-icon="target"></i> <span id="goalModalTitle">Savings goal</span></h2>
+    <div id="goalForm"></div>
+    <div class="btn-row">
+      <button class="btn btn-danger" id="goalDelete" onclick="deleteGoal()"><i data-icon="trash"></i> Delete</button>
+      <button class="btn btn-secondary" onclick="closeModal('goalModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveGoal()"><i data-icon="save"></i> Save goal</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM MODAL (used for delete/add → master sync prompts) -->
+<div class="modal-overlay" id="confirmModal" inert>
+  <div class="modal confirm-modal">
+    <div class="modal-handle"></div>
+    <h2 class="modal-title" id="confirmModalTitle"></h2>
+    <p class="confirm-modal-body" id="confirmModalBody"></p>
+    <div class="confirm-modal-actions">
+      <button class="btn btn-secondary" id="confirmModalNo"><i data-icon="x"></i> No</button>
+      <button class="btn btn-primary"   id="confirmModalYes"><i data-icon="check"></i> Yes</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="script.js?v=20261230sync1"></script>
+</body>
+</html>
